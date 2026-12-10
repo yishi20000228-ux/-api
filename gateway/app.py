@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 from typing import Annotated, Any
 
@@ -13,6 +14,8 @@ LITELLM_BASE_URL = os.getenv("LITELLM_BASE_URL", "http://litellm:4000/v1").rstri
 LITELLM_MASTER_KEY = os.getenv("LITELLM_MASTER_KEY", "")
 MEMORY_BASE_URL = os.getenv("MEMORY_BASE_URL", "http://memory:8010").rstrip("/")
 MEMORY_API_KEY = os.getenv("MEMORY_API_KEY", "")
+MEMORY_CAPTURE_MIN_CHARS = max(8, int(os.getenv("MEMORY_CAPTURE_MIN_CHARS", "12")))
+SECRET_LIKE_PATTERN = re.compile(r"(?:sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|(?i:password|passwd|api[_-]?key|access[_-]?token)\\s*[:=])")
 MEMORY_TIMEOUT_SECONDS = max(0.25, float(os.getenv("MEMORY_TIMEOUT_SECONDS", "2.5")))
 MEMORY_LIMIT = min(10, max(1, int(os.getenv("MEMORY_INJECTION_LIMIT", "5"))))
 MAX_MEMORY_CHARS = min(12000, max(1000, int(os.getenv("MAX_MEMORY_CONTEXT_CHARS", "6000"))))
@@ -94,6 +97,30 @@ def build_memory_system_message(records: Any) -> dict[str, str] | None:
     }
 
 
+def is_safe_memory_candidate(text: str) -> bool:
+    normalized = text.strip()
+    return len(normalized) >= MEMORY_CAPTURE_MIN_CHARS and SECRET_LIKE_PATTERN.search(normalized) is None
+
+
+async def capture_user_turn(text: str) -> None:
+    if not is_safe_memory_candidate(text) or not MEMORY_API_KEY:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=MEMORY_TIMEOUT_SECONDS) as client:
+            response = await client.post(
+                f"{MEMORY_BASE_URL}/v1/memories",
+                json={
+                    "content": text[:2000],
+                    "tags": ["conversation", "user-turn"],
+                    "source": "conversation",
+                },
+                headers={"Authorization": f"Bearer {MEMORY_API_KEY}"},
+            )
+            response.raise_for_status()
+    except (httpx.HTTPError, ValueError) as exc:
+        print(f"[gateway] Conversation capture skipped: {type(exc).__name__}")
+
+
 async def retrieve_memory(query: str) -> list[dict[str, Any]]:
     if not query or not MEMORY_API_KEY:
         return []
@@ -137,7 +164,7 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
     headers = {
         key: value
         for key, value in request.headers.items()
-        if key.lower() not in {"host", "content-length", "authorization", "connection"}
+        if key.lower() not in {"host", "content-length", "authorization", "connection", "x-memory-capture"}
     }
     headers["Authorization"] = f"Bearer {LITELLM_MASTER_KEY}"
     upstream_request = client.build_request(
@@ -220,12 +247,20 @@ async def chat_completions(request: Request, _: Auth) -> Response:
         payload["messages"] = [memory_message, *messages]
 
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return await forward_request(
+    is_stream = payload.get("stream") is True
+    response = await forward_request(
         "chat/completions",
         request,
         body,
-        stream=payload.get("stream") is True,
+        stream=is_stream,
     )
+    if (
+        not is_stream
+        and response.status_code < 400
+        and request.headers.get("x-memory-capture", "").lower() == "true"
+    ):
+        await capture_user_turn(query)
+    return response
 
 
 @app.api_route(
