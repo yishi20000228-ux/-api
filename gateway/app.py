@@ -223,6 +223,14 @@ async def health() -> dict[str, Any]:
                 headers = {"Authorization": f"Bearer {LITELLM_MASTER_KEY}"} if name == "litellm" else {}
                 response = await client.get(url, headers=headers)
                 result[name] = "reachable" if response.status_code < 500 else "error"
+                if name == "memory" and response.status_code < 500:
+                    try:
+                        memory_health = response.json()
+                        result["memory_semantic"] = bool(memory_health.get("semantic_search"))
+                        result["memory_semantic_status"] = memory_health.get("semantic_status", "unknown")
+                    except ValueError:
+                        result["memory_semantic"] = False
+                        result["memory_semantic_status"] = "health response was not JSON"
             except httpx.HTTPError:
                 result[name] = "unavailable"
     return result
