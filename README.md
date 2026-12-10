@@ -1,47 +1,41 @@
 # AI API Hub
 
-一个以本地优先为原则、面向 Windows + Android 的统一 AI API 与长期记忆项目。
+一个独立运行的统一 AI API 与长期记忆软件，目标设备为 Windows + Android。
 
-目标不是伪装成某家官方 API，而是把多个真实上游统一成一个 OpenAI 兼容入口，同时明确区分网页会话、本地推理和官方 API 的能力边界。
+它不依赖用户电脑上已有的 Token-Free Gateway、Edge 登录态、OCS、3456/8070/8081 等本地服务。模型通过用户单独配置的官方/兼容 API 接入，也可以选择运行独立的本地 Ollama 模型。
 
 ## 当前实现
 
-- LiteLLM Proxy：统一模型入口，提供 OpenAI 兼容路由、重试和后续扩展能力。
-- 动态模型发现：启动时读取 TFG 的 /v1/models，只把当前授权的模型注册到统一 API。
-- Token-Free Gateway：可选网页会话上游，在 Windows 本机通过 Chrome 授权；LiteLLM 代理到它。
-- Ollama：可选本地推理备用模型。
-- 可选真实官方 API 或任意 OpenAI 兼容服务：配置自己的密钥和模型名后，启动脚本会生成对应路由。
-- Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、写入、搜索、导出和删除。
-- Docker Compose：启动 LiteLLM 与记忆服务；默认只监听本机地址。
+- LiteLLM Proxy：统一 OpenAI 兼容 API 路由。
+- 独立 Provider 配置：最多配置 8 个 OpenAI-compatible API 上游，凭证保存在本机 `.env`。
+- Ollama：可选本地推理服务，独立 Docker 容器。
+- Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、单条读取、写入、搜索、导出和删除。
+- Kurolace：首次启动自动下载上游 INT8 ONNX 粗排与精排模型，逐个核验 GitHub Release 发布的 SHA-256；下载失败时自动退回 FTS5/关键词检索。
+- Memory-aware chat gateway：检索相关记忆并注入 Chat Completions 上下文；直接 API 仍保留。UI 可单独选择是否自动保存用户发言（默认关闭），只对成功的非流式对话启用。
+- 简洁中文 Web UI / PWA：对话、模型切换、记忆召回/用户发言自动保存、记忆搜索/编辑/导出/删除、连接检测；Windows 可通过 Edge 安装，Android 提供 Capacitor APK 客户端。UI 默认将 API Hub 密钥保存在当前浏览器会话；用户可主动勾选长期记住后写入本机 localStorage。记忆服务密钥留在 Docker 内部，不暴露给浏览器。
+- Android APK：GitHub Actions 自动构建 debug APK；APK 是连接 Windows/服务器后端的客户端，不在手机本机运行 Docker 服务。手机与后端主机需在可信局域网内，Android 设置页填写服务地址。若其他 Android 客户端需直接调用 API，可单独启用 `API_BIND_ADDRESS=0.0.0.0`，默认仍只监听本机。
+- Docker Compose：独立启动 UI、API、记忆服务和聊天网关，默认仅监听本机。
 
 ## 快速开始
 
-请按 docs/QUICKSTART-WINDOWS.md 操作。先复制 .env.example 为 .env，为三个服务密钥分别生成强随机值，再启动 TFG 和 Docker Compose。
+按 `docs/QUICKSTART-WINDOWS.md` 配置。首次运行 `scripts/start.ps1` 会自动生成 API Hub 客户端密钥、LiteLLM 管理密钥和记忆服务密钥；只把打印出的 API Hub key 填入 UI、Android 和 4010 端口客户端。启动后打开 `http://127.0.0.1:8080` 使用图形界面。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型（默认 qwen2.5:3b，需要下载模型权重）。
 
-API 地址：http://127.0.0.1:4000/v1
-记忆服务：http://127.0.0.1:8010
-
-## 项目参考
-
-- LiteLLM：https://github.com/BerriAI/litellm
-- Token-Free Gateway：https://github.com/andeya/token-free-gateway
-- Ollama：https://github.com/ollama/ollama
-- Mem0：https://github.com/mem0ai/mem0
-
-Kurolace 已作为可选本地语义记忆引擎接入：使用其 ONNX Bi-Encoder 召回候选记忆，再用 Tiny Cross-Encoder 重排。模型权重需单独下载，不会提交到本仓库；未安装权重时，记忆服务自动退回 SQLite FTS/中文子串检索。
+- 直接 LiteLLM API（仅本机管理/调试，需要 `LITELLM_MASTER_KEY`）：`http://127.0.0.1:4000/v1`
+- 带记忆 API：`http://127.0.0.1:4010/v1`
+- 记忆管理原始 API：`http://127.0.0.1:8010`（使用 `.env` 中的 `MEMORY_API_KEY`；UI 通过网关使用 API Hub key）
 
 ## 重要边界
 
-OpenAI 兼容只代表接口协议相近，不代表模型能力完全相同。工具调用、图片、音频、结构化输出、上下文长度、可用性和限额由具体上游决定。网页端会话不是官方 API，也不保证无限额度或长期稳定。项目不会尝试绕过服务商限制。
+OpenAI 兼容只代表接口协议相近，不代表模型能力完全相同。工具调用、图片、音频、结构化输出、上下文长度、可用性和限额由具体上游决定。免费额度由服务商控制，本项目不绕过限制，也不承诺无限免费。
 
-自动从聊天中提取记忆、将检索记忆自动注入聊天提示词，以及 Android 独立客户端/加密同步，仍是后续里程碑。当前记忆服务具备 CRUD、导出、中文关键词检索；安装 Kurolace 权重后可启用本地语义召回和精排，但尚未自动接入模型聊天请求。
+4010 会把检索到的记忆片段发送给当前选择的模型服务商；不要把密码、Cookie、恢复码或 API 密钥写入记忆。敏感对话可关闭 UI 的“记忆召回”开关，或在 4010 请求中发送 `X-Memory-Recall: false`；不需要把 LiteLLM 管理密钥交给客户端。SQLite 记忆数据库目前未做静态加密。
 
-## 安全原则
+## 参考项目
 
-- 不提交 .env、浏览器 Cookie 或会话令牌。
-- 当前 SQLite 记忆文件尚未做字段级加密；建议启用 Windows BitLocker/设备磁盘加密，不要存储密码、恢复码或 API 密钥。
-- API 密钥必须分开设置。
-- 默认仅本机访问，不把 Chrome CDP、TFG 或记忆服务暴露到公网。
-- 允许用户导出和删除自己的长期记忆。
+- LiteLLM：https://github.com/BerriAI/litellm
+- Ollama：https://github.com/ollama/ollama
+- Kurolace memory models：https://github.com/bxbyfy-hash/kurolace-memory-models
+- PDiTO LLM Gateway（SSE / request tracing design reference）：https://github.com/PDiTO/llm-gateway
+- tanxena llmgw（streaming reliability design reference）：https://github.com/tanxena/llmgw
 
-本项目代码采用 MIT License。第三方依赖保留其各自许可证。
+第三方组件保留各自许可证。本项目代码采用 MIT License。

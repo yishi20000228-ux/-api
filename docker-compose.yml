@@ -1,18 +1,20 @@
 services:
   litellm:
-    image: ghcr.io/berriai/litellm:main-stable
+    image: ghcr.io/berriai/litellm:v1.113.1
     command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
-      TFG_API_KEY: ${TFG_API_KEY:?Set TFG_API_KEY in .env}
-      TFG_BASE_URL: ${TFG_BASE_URL:-http://host.docker.internal:3456/v1}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      CUSTOM_API_BASE_URL: ${CUSTOM_API_BASE_URL:-}
-      CUSTOM_API_KEY: ${CUSTOM_API_KEY:-}
+      PROVIDER_1_API_KEY: ${PROVIDER_1_API_KEY:-}
+      PROVIDER_2_API_KEY: ${PROVIDER_2_API_KEY:-}
+      PROVIDER_3_API_KEY: ${PROVIDER_3_API_KEY:-}
+      PROVIDER_4_API_KEY: ${PROVIDER_4_API_KEY:-}
+      PROVIDER_5_API_KEY: ${PROVIDER_5_API_KEY:-}
+      PROVIDER_6_API_KEY: ${PROVIDER_6_API_KEY:-}
+      PROVIDER_7_API_KEY: ${PROVIDER_7_API_KEY:-}
+      PROVIDER_8_API_KEY: ${PROVIDER_8_API_KEY:-}
     volumes:
       - ./config/litellm.generated.yaml:/app/config.yaml:ro
     ports:
-      # Localhost only by default. Change to 0.0.0.0:4000:4000 only for trusted LAN use.
       - "127.0.0.1:4000:4000"
     restart: unless-stopped
 
@@ -29,12 +31,45 @@ services:
       - memory_data:/data
       - ./models:/models:ro
     ports:
-      # Localhost only by default. Do not expose this service directly to the public internet.
       - "127.0.0.1:8010:8010"
     restart: unless-stopped
 
+  chat-gateway:
+    build:
+      context: ./gateway
+    environment:
+      LITELLM_BASE_URL: http://litellm:4000/v1
+      API_HUB_KEY: ${API_HUB_KEY:?Set API_HUB_KEY in .env}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+      MEMORY_BASE_URL: http://memory:8010
+      MEMORY_API_KEY: ${MEMORY_API_KEY:?Set MEMORY_API_KEY in .env}
+      MEMORY_TIMEOUT_SECONDS: 2.5
+      MEMORY_INJECTION_LIMIT: 5
+      MAX_MEMORY_CONTEXT_CHARS: 6000
+      MAX_REQUEST_BYTES: ${MAX_REQUEST_BYTES:-10485760}
+      STREAM_IDLE_TIMEOUT_SECONDS: ${STREAM_IDLE_TIMEOUT_SECONDS:-90}
+      UPSTREAM_READ_TIMEOUT_SECONDS: ${UPSTREAM_READ_TIMEOUT_SECONDS:-300}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+    ports:
+      - "${API_BIND_ADDRESS:-127.0.0.1}:4010:4010"
+    depends_on:
+      - litellm
+      - memory
+    restart: unless-stopped
+
+  ui:
+    build:
+      context: ./ui
+    ports:
+      - "${UI_BIND_ADDRESS:-127.0.0.1}:8080:8080"
+    depends_on:
+      - chat-gateway
+      - memory
+      - litellm
+    restart: unless-stopped
+
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.21
     profiles: ["local-model"]
     volumes:
       - ollama_data:/root/.ollama

@@ -1,0 +1,197 @@
+const $ = (s) => document.querySelector(s);
+const loadMessages = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("api-hub-messages") || "[]");
+    return Array.isArray(saved) ? saved.filter((m) => m && ["user","assistant"].includes(m.role) && typeof m.content === "string") : [];
+  } catch { return []; }
+};
+const state = { messages: loadMessages(), models: [], memories: [], busy: false };
+let editingMemoryId = null;
+const KEY_NAME = "api-hub-key";
+const SERVER_NAME = "api-hub-server";
+const key = () => sessionStorage.getItem(KEY_NAME) || localStorage.getItem(KEY_NAME) || "";
+const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
+const endpoint = (path) => serverBase() + path;
+const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function setStatus(text, ok=false) { $("#connection-label").textContent=text; $(".status-dot").classList.toggle("ok",ok); }
+function showPage(name) {
+  document.querySelectorAll(".page").forEach((x)=>x.classList.toggle("active",x.id==="page-"+name));
+  document.querySelectorAll(".nav").forEach((x)=>x.classList.toggle("active",x.dataset.page===name));
+  $("#page-title").textContent=({chat:"对话",memories:"长期记忆",settings:"连接设置"})[name];
+  if(name==="memories") loadMemories();
+  if(name==="settings") checkHealth();
+}
+document.querySelectorAll(".nav").forEach((b)=>b.addEventListener("click",()=>showPage(b.dataset.page)));
+$("#mobile-settings").addEventListener("click",()=>showPage("settings"));
+async function api(path,opts={}) {
+  const {rawResponse=false,...fetchOptions}=opts;
+  const r=await fetch(endpoint(path),{...fetchOptions,headers:{...headers(),...(opts.headers||{})}});
+  if(rawResponse && r.ok) return r;
+  const t=await r.text(); let data;
+  try { data=JSON.parse(t); } catch { data=t; }
+  if(!r.ok) throw new Error(data?.detail||data?.error?.message||data?.message||("HTTP "+r.status));
+  return data;
+}
+async function loadModels() {
+  const data=await api("/api/v1/models");
+  state.models=data.data||data.models||[];
+  const select=$("#model-select"); select.innerHTML="";
+  state.models.forEach((m)=>{const o=document.createElement("option");o.value=m.id;o.textContent=m.id;select.append(o);});
+  if(!state.models.length) select.innerHTML='<option value="">没有可用模型</option>';
+  setStatus("已连接",true);
+}
+async function checkHealth() {
+  try {
+    const h=await fetch(endpoint("/health")).then((r)=>r.json());
+    $("#health-list").innerHTML=[["模型服务",h.litellm],["记忆服务",h.memory],["Kurolace 语义模型",h.memory_semantic?(h.memory_semantic_status||"已加载"):"未加载（关键词回退）"]].map(([n,v])=>'<div class="health-row"><span>'+n+'</span><b class="'+((v==="reachable"||n==="Kurolace 语义模型"&&h.memory_semantic)?"ok":"")+'">'+esc(v||"未知")+"</b></div>").join("");
+  } catch { $("#health-list").innerHTML='<div class="health-row">无法读取服务状态</div>'; }
+}
+async function testConnection() {
+  if(!key()) throw new Error("请先输入 API Hub 密钥");
+  await loadModels();
+  await api("/memory/v1/memories?limit=1");
+  await checkHealth();
+}
+$("#save-settings").addEventListener("click",async()=>{
+  const v=$("#api-key").value.trim(); const server=$("#server-url").value.trim().replace(/\/+$/, "");
+  if(v) {
+    if($("#remember-key").checked) { localStorage.setItem(KEY_NAME,v); sessionStorage.removeItem(KEY_NAME); }
+    else { sessionStorage.setItem(KEY_NAME,v); localStorage.removeItem(KEY_NAME); }
+  }
+  if(server) localStorage.setItem(SERVER_NAME,server); else localStorage.removeItem(SERVER_NAME);
+  $("#settings-status").textContent="正在测试…";
+  try { await testConnection(); $("#settings-status").textContent="连接成功"; $("#settings-status").classList.add("success"); $("#settings-status").classList.remove("error"); }
+  catch(e) { $("#settings-status").textContent=e.message; $("#settings-status").classList.add("error"); $("#settings-status").classList.remove("success"); setStatus("连接失败"); }
+});
+$("#forget-settings").addEventListener("click",()=>{
+  localStorage.removeItem(KEY_NAME); sessionStorage.removeItem(KEY_NAME); localStorage.removeItem(SERVER_NAME); $("#api-key").value=""; $("#server-url").value=""; $("#remember-key").checked=false;
+  $("#model-select").innerHTML='<option value="">先配置 API 连接</option>';
+  setStatus("尚未连接"); $("#settings-status").textContent="已清除当前浏览器保存的密钥";
+});
+$("#refresh-health").addEventListener("click",checkHealth);
+function renderMessages() {
+  const root=$("#messages");
+  if(state.messages.length>120) state.messages=state.messages.slice(-120);
+  try { localStorage.setItem("api-hub-messages", JSON.stringify(state.messages)); } catch { /* Keep the current chat usable if browser storage is full. */ }
+  root.innerHTML=state.messages.length
+    ? state.messages.map((m)=>'<div class="bubble '+(m.role==="user"?"user":"assistant")+'"><div class="role">'+(m.role==="user"?"你":"AI")+"</div>"+esc(m.content)+"</div>").join("")
+    : '<div class="welcome"><div class="welcome-icon">✳</div><h2>准备好开始了</h2><p>连接一个模型服务商，就可以在这里聊天。</p></div>';
+  root.scrollTop=root.scrollHeight;
+}
+async function consumeSSE(response, onDelta) {
+  const reader=response.body.getReader(); const decoder=new TextDecoder(); let buffer=""; let finished=false;
+  try {
+    while(!finished) {
+      const {value,done}=await reader.read(); if(done) break;
+      buffer+=decoder.decode(value,{stream:true});
+      buffer=buffer.replace(/\r\n/g,"\n");
+      let boundary;
+      while((boundary=buffer.indexOf("\n\n"))>=0) {
+        const event=buffer.slice(0,boundary); buffer=buffer.slice(boundary+2);
+        for(const line of event.split("\n")) {
+          if(!line.startsWith("data:")) continue;
+          const raw=line.slice(5).trim(); if(!raw) continue;
+          if(raw==="[DONE]") { finished=true; break; }
+          let payload; try { payload=JSON.parse(raw); } catch { continue; }
+          if(payload.error) throw new Error(payload.error.message||"上游流式响应失败");
+          const delta=payload.choices?.[0]?.delta?.content;
+          if(typeof delta==="string" && delta) onDelta(delta);
+        }
+        if(finished) break;
+      }
+    }
+  } catch(error) {
+    await reader.cancel().catch(()=>{});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+async function sendChat(e) {
+  e.preventDefault(); if(state.busy) return;
+  const text=$("#prompt").value.trim(); if(!text) return;
+  if(!key()) { showPage("settings"); $("#settings-status").textContent="请先配置 API 密钥"; return; }
+  if(!$("#model-select").value) { try { await loadModels(); } catch(err) { alert(err.message); return; } }
+  state.messages.push({role:"user",content:text}); $("#prompt").value=""; renderMessages();
+  const requestMessages=state.messages.map((message)=>({...message}));
+  const assistant={role:"assistant",content:""}; state.messages.push(assistant);
+  state.busy=true; $("#send-btn").disabled=true;
+  const memory=$("#memory-toggle").checked;
+  const capture=$("#memory-capture-toggle").checked;
+  const streaming=$("#stream-toggle").checked && !capture;
+  $("#chat-mode").textContent=memory?"记忆增强":(capture?"仅保存发言":"普通模式");
+  if(capture && $("#stream-toggle").checked) setStatus("本次为保存用户发言，已临时关闭流式输出");
+  try {
+    const route="/api/v1/chat/completions";
+    const response=await api(route,{
+      method:"POST",rawResponse:streaming,
+      headers:{"X-Memory-Capture":capture?"true":"false","X-Memory-Recall":memory?"true":"false"},
+      body:JSON.stringify({model:$("#model-select").value,messages:requestMessages,stream:streaming})
+    });
+    if(streaming) {
+      await consumeSSE(response,(token)=>{assistant.content+=token;renderMessages();});
+    } else {
+      const answer=response.choices?.[0]?.message?.content??"（模型没有返回文本内容）";
+      assistant.content=typeof answer==="string"?answer:JSON.stringify(answer);
+    }
+    if(!assistant.content) assistant.content="（模型没有返回文本内容）";
+    setStatus("请求完成",true);
+  } catch(err) {
+    assistant.content=(assistant.content?assistant.content+"\n\n":"")+"请求失败："+err.message;
+    setStatus("请求失败");
+  } finally { state.busy=false; $("#send-btn").disabled=false; renderMessages(); }
+}
+$("#chat-form").addEventListener("submit",sendChat);
+$("#clear-chat").addEventListener("click",()=>{if(!state.messages.length||confirm("清空当前设备保存的对话记录？")){state.messages=[];renderMessages();}});
+$("#prompt").addEventListener("keydown",(e)=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#chat-form").requestSubmit();}});
+async function loadMemories(query = "") {
+  const root=$("#memory-list"); root.innerHTML='<div class="empty-state">正在加载…</div>';
+  try {
+    const search=query.trim(); const path="/memory/v1/memories?limit=100"+(search?"&query="+encodeURIComponent(search):"");
+    const rows=await api(path);
+    state.memories=rows;
+    root.innerHTML=rows.length?rows.map((m)=>'<article class="memory-card"><div class="memory-main"><div class="memory-content">'+esc(m.content)+'</div><div class="memory-meta">'+esc((m.tags||[]).join(" · ")||"无标签")+" · "+esc(m.source||"manual")+'</div></div><div class="memory-actions"><button class="edit-memory" data-id="'+esc(m.id)+'">编辑</button><button class="delete-memory" data-id="'+esc(m.id)+'">删除</button></div></article>').join(""):'<div class="empty-state">还没有记忆。可以手动添加第一条。</div>';
+    root.querySelectorAll(".edit-memory").forEach((b)=>b.addEventListener("click",()=>{
+      const memory=state.memories.find((item)=>item.id===b.dataset.id);
+      if(!memory)return;
+      editingMemoryId=memory.id;
+      $("#memory-dialog-title").textContent="编辑记忆";
+      $("#save-memory").textContent="保存修改";
+      $("#memory-content").value=memory.content;
+      $("#memory-tags").value=(memory.tags||[]).join(", ");
+      $("#memory-dialog").showModal();
+    }));
+    root.querySelectorAll(".delete-memory").forEach((b)=>b.addEventListener("click",async()=>{
+      if(!confirm("确定删除这条记忆？")) return;
+      try { await api("/memory/v1/memories/"+encodeURIComponent(b.dataset.id),{method:"DELETE"}); await loadMemories(); }
+      catch(e) { alert(e.message); }
+    }));
+  } catch(e) { root.innerHTML='<div class="empty-state">'+esc(e.message)+"。请先到连接设置填写密钥。</div>"; }
+}
+$("#memory-search-form").addEventListener("submit",(e)=>{e.preventDefault();loadMemories($("#memory-query").value);});
+$("#clear-memory-search").addEventListener("click",()=>{$("#memory-query").value="";loadMemories();});
+$("#add-memory").addEventListener("click",()=>{editingMemoryId=null;$("#memory-dialog-title").textContent="添加一条记忆";$("#save-memory").textContent="保存记忆";$("#memory-content").value="";$("#memory-tags").value="";$("#memory-dialog").showModal();});
+$("#export-memories").addEventListener("click",async()=>{
+  try {
+    const data=await api("/memory/v1/memories/export");
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");link.href=url;link.download="api-hub-memories.json";link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  } catch(e) { alert(e.message); }
+});
+$("#memory-form").addEventListener("submit",async(e)=>{
+  if(e.submitter?.value==="cancel") return;
+  e.preventDefault(); const content=$("#memory-content").value.trim(); if(!content) return;
+  try {
+    const payload={content,tags:$("#memory-tags").value.split(",").map((x)=>x.trim()).filter(Boolean)};
+    if(editingMemoryId) await api("/memory/v1/memories/"+encodeURIComponent(editingMemoryId),{method:"PUT",body:JSON.stringify(payload)});
+    else await api("/memory/v1/memories",{method:"POST",body:JSON.stringify(payload)});
+    editingMemoryId=null; $("#memory-dialog").close(); $("#memory-content").value=""; $("#memory-tags").value=""; await loadMemories();
+  } catch(err) { alert(err.message); }
+});
+$("#api-key").value=key(); $("#server-url").value=serverBase(); $("#remember-key").checked=!!localStorage.getItem(KEY_NAME);
+renderMessages();
+if(key()) testConnection().catch(()=>setStatus("连接失败"));
+if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));

@@ -1,0 +1,19 @@
+{
+  "name": "api-hub-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Capacitor Android client for the standalone AI API Hub",
+  "scripts": {
+    "android:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/core": "9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.1"
+  },
+  "overrides": {
+    "tar": "8.1.7"
+  }
+}

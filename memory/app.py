@@ -6,9 +6,10 @@ import re
 import secrets
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Iterator
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
@@ -24,16 +25,26 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def connect() -> sqlite3.Connection:
+@contextmanager
+def connect() -> Iterator[sqlite3.Connection]:
+    """Open a short-lived SQLite connection and always commit/close it."""
     connection = sqlite3.connect(DB_PATH, timeout=15)
     connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA journal_mode=WAL")
-    connection.execute("PRAGMA foreign_keys=ON")
-    return connection
+    try:
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=15000")
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def init_db() -> None:
     with connect() as db:
+        db.execute("PRAGMA journal_mode=WAL")
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS memories (
@@ -134,6 +145,10 @@ def index_memory(memory_id: str, content: str) -> None:
         spans = [type("Span", (), {"text": content.strip()})()]
     vectors = ENGINE.encode([span.text for span in spans], max_length=256)
     if not vectors:
+        # If an update cannot be indexed, remove stale vectors so search falls
+        # back to the complete FTS corpus instead of returning outdated content.
+        with connect() as db:
+            db.execute("DELETE FROM memory_spans WHERE memory_id = ?", (memory_id,))
         return
     with connect() as db:
         db.execute("DELETE FROM memory_spans WHERE memory_id = ?", (memory_id,))
@@ -144,6 +159,18 @@ def index_memory(memory_id: str, content: str) -> None:
                 for index, vector in enumerate(vectors)
             ],
         )
+
+
+def safe_index_memory(memory_id: str, content: str) -> None:
+    """Keep CRUD successful when optional ONNX indexing is unavailable or fails."""
+    try:
+        index_memory(memory_id, content)
+    except Exception as exc:
+        # Remove stale vectors (e.g. after an update) so semantic search can
+        # detect the incomplete index and fall back to the complete FTS corpus.
+        with connect() as db:
+            db.execute("DELETE FROM memory_spans WHERE memory_id = ?", (memory_id,))
+        print(f"[memory] Could not index memory {memory_id}: {type(exc).__name__}: {exc}")
 
 
 def rebuild_missing_vectors() -> None:
@@ -167,6 +194,19 @@ def rebuild_missing_vectors() -> None:
             print(f"[memory] Could not index memory {row['id']}: {type(exc).__name__}: {exc}")
 
 
+def should_skip_reranker(cosine_scores: list[float]) -> bool:
+    """Apply Kurolace's high-confidence margin gate before expensive reranking."""
+    if len(cosine_scores) < 2:
+        return False
+    ordered = sorted((float(score) for score in cosine_scores), reverse=True)
+    return ordered[0] >= 0.78 and (ordered[0] - ordered[1]) >= 0.14
+
+
+def passes_false_positive_gate(rerank_scores: list[float]) -> bool:
+    """Reject a candidate set when even its strongest calibrated logit is weak."""
+    return bool(rerank_scores) and max(float(score) for score in rerank_scores) >= -2.0
+
+
 def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
     if not ENGINE.available:
         return None
@@ -177,6 +217,10 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
     np = ENGINE.numpy
 
     with connect() as db:
+        total_memories = db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
+        indexed_memories = db.execute("SELECT COUNT(DISTINCT memory_id) FROM memory_spans").fetchone()[0]
+        if indexed_memories < total_memories:
+            return None
         rows = db.execute(
             """
             SELECT m.*, s.text AS matched_span, s.embedding
@@ -205,23 +249,34 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
         except (ValueError, TypeError):
             continue
 
-    if not best:
+    if not best or len(best) < indexed_memories:
         return None
 
     candidate_count = min(max(limit * 3, 15), 60)
     candidates = sorted(best.values(), key=lambda item: float(item["cosine"]), reverse=True)[:candidate_count]
     candidate_texts = [str(item["matched_span"]) for item in candidates]
-    rerank_scores = ENGINE.score_pairs(query, candidate_texts, max_length=256, batch_size=4)
-
     cosine_values = [float(item["cosine"]) for item in candidates]
-    if rerank_scores and len(rerank_scores) == len(candidates):
-        cosine_norm = ENGINE.z_normalize(cosine_values)
-        rerank_norm = ENGINE.z_normalize([float(value) for value in rerank_scores])
-        combined = [0.40 * cosine_norm[i] + 0.60 * rerank_norm[i] for i in range(len(candidates))]
-        retrieval = "kurolace-embedding+reranker"
-    else:
+
+    if should_skip_reranker(cosine_values):
         combined = cosine_values
-        retrieval = "kurolace-embedding"
+        retrieval = "kurolace-embedding+margin-skip"
+    else:
+        try:
+            rerank_scores = ENGINE.score_pairs(query, candidate_texts, max_length=256, batch_size=4)
+        except Exception as exc:
+            print(f"[memory] Reranking failed; using embedding scores: {type(exc).__name__}: {exc}")
+            rerank_scores = []
+
+        if rerank_scores and len(rerank_scores) == len(candidates):
+            if not passes_false_positive_gate(rerank_scores):
+                return []
+            cosine_norm = ENGINE.z_normalize(cosine_values)
+            rerank_norm = ENGINE.z_normalize([float(value) for value in rerank_scores])
+            combined = [0.40 * cosine_norm[i] + 0.60 * rerank_norm[i] for i in range(len(candidates))]
+            retrieval = "kurolace-embedding+reranker"
+        else:
+            combined = cosine_values
+            retrieval = "kurolace-embedding-fallback"
 
     ranked = sorted(
         zip(candidates, combined),
@@ -249,9 +304,12 @@ rebuild_missing_vectors()
 
 @app.get("/health")
 def health() -> dict[str, object]:
+    with connect() as db:
+        db.execute("SELECT 1").fetchone()
     return {
         "status": "ok",
         "service": "memory",
+        "database": "reachable",
         "semantic_search": ENGINE.available,
         "semantic_status": ENGINE.status,
     }
@@ -273,7 +331,7 @@ def create_memory(payload: MemoryCreate, _: Auth) -> MemoryRecord:
             (memory_id, payload.content, tags_text),
         )
         row = db.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
-    index_memory(memory_id, payload.content)
+    safe_index_memory(memory_id, payload.content)
     return row_to_record(row)
 
 
@@ -344,7 +402,7 @@ def update_memory(memory_id: str, payload: MemoryUpdate, _: Auth) -> MemoryRecor
             (memory_id, content, " ".join(tags)),
         )
         updated = db.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
-    index_memory(memory_id, content)
+    safe_index_memory(memory_id, content)
     return row_to_record(updated)
 
 
@@ -358,10 +416,21 @@ def export_memories(_: Auth) -> dict[str, object]:
         "memories": [row_to_record(row).model_dump() for row in rows],
     }
 
+@app.get("/v1/memories/{memory_id}", response_model=MemoryRecord)
+def get_memory(memory_id: str, _: Auth) -> MemoryRecord:
+    with connect() as db:
+        row = db.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Memory not found.")
+    return row_to_record(row)
+
 
 @app.delete("/v1/memories/{memory_id}", status_code=204)
 def delete_memory(memory_id: str, _: Auth) -> Response:
     with connect() as db:
+        row = db.execute("SELECT id FROM memories WHERE id = ?", (memory_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Memory not found.")
         db.execute("DELETE FROM memories_fts WHERE id = ?", (memory_id,))
         db.execute("DELETE FROM memory_spans WHERE memory_id = ?", (memory_id,))
         db.execute("DELETE FROM memories WHERE id = ?", (memory_id,))

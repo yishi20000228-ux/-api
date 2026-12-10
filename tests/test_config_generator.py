@@ -1,0 +1,73 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+import generate_config
+
+
+def test_generate_provider_and_local_routes(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "LITELLM_MASTER_KEY=local-test-master-key\n"
+        "PROVIDER_1_ALIAS=deepseek-chat\n"
+        "PROVIDER_1_BASE_URL=https://api.example.invalid/v1\n"
+        "PROVIDER_1_API_KEY=provider-secret\n"
+        "PROVIDER_1_MODEL=deepseek-chat\n"
+        "ENABLE_LOCAL_MODEL=true\n"
+        "LOCAL_MODEL_NAME=qwen2.5:3b\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(generate_config, "ROOT", tmp_path)
+    monkeypatch.setattr(generate_config, "ENV_FILE", env_file)
+    monkeypatch.setattr(generate_config, "OUTPUT", tmp_path / "config" / "generated.yaml")
+    for name in (
+        "LITELLM_MASTER_KEY", "PROVIDER_1_ALIAS", "PROVIDER_1_BASE_URL",
+        "PROVIDER_1_API_KEY", "PROVIDER_1_MODEL", "ENABLE_LOCAL_MODEL", "LOCAL_MODEL_NAME",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    assert generate_config.main() == 0
+    output = (tmp_path / "config" / "generated.yaml").read_text(encoding="utf-8")
+    assert "deepseek-chat" in output
+    assert "openai/deepseek-chat" in output
+    assert "ollama_chat/qwen2.5:3b" in output
+    assert "os.environ/PROVIDER_1_API_KEY" in output
+
+
+def test_generator_rejects_partial_provider_config(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "LITELLM_MASTER_KEY=local-test-master-key\n"
+        "PROVIDER_1_BASE_URL=https://api.example.invalid/v1\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(generate_config, "ROOT", tmp_path)
+    monkeypatch.setattr(generate_config, "ENV_FILE", env_file)
+    monkeypatch.setattr(generate_config, "OUTPUT", tmp_path / "config" / "generated.yaml")
+    for name in ("LITELLM_MASTER_KEY", "PROVIDER_1_BASE_URL", "PROVIDER_1_API_KEY", "PROVIDER_1_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+
+    assert generate_config.main() == 3
+
+
+def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
+    config = (Path(__file__).parents[1] / "ui" / "nginx.conf").read_text(encoding="utf-8")
+    assert "location /api/" in config
+    assert "proxy_pass http://chat-gateway:4010/;" in config
+    assert "location /direct/" not in config
+    assert "proxy_pass http://litellm:4000/;" not in config
+    assert "client_max_body_size 10m;" in config
+    assert "proxy_read_timeout 360s;" in config
+    assert "connect-src 'self'" in config
+    assert "Access-Control-Allow-Origin $http_origin" not in config
+    assert 'map $http_origin $cors_origin' in config
+    assert '"http://localhost" $http_origin;' in config
+    assert "X-Memory-Recall" in config
+
+    app_js = (Path(__file__).parents[1] / "ui" / "app.js").read_text(encoding="utf-8")
+    assert 'const key = () => sessionStorage.getItem(KEY_NAME) || localStorage.getItem(KEY_NAME)' in app_js
+    assert 'const route="/api/v1/chat/completions"' in app_js
+    assert 'X-Memory-Recall' in app_js
+    assert '"/direct/v1/chat/completions"' not in app_js
+    assert "location /memory/" in config
+    assert "proxy_pass http://chat-gateway:4010/memory/;" in config
