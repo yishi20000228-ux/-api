@@ -9,7 +9,7 @@ const state = { messages: loadMessages(), models: [], memories: [], busy: false 
 let editingMemoryId = null;
 const KEY_NAME = "api-hub-key";
 const SERVER_NAME = "api-hub-server";
-const key = () => localStorage.getItem(KEY_NAME) || "";
+const key = () => sessionStorage.getItem(KEY_NAME) || localStorage.getItem(KEY_NAME) || "";
 const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
 const endpoint = (path) => serverBase() + path;
 const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
@@ -25,10 +25,12 @@ function showPage(name) {
 document.querySelectorAll(".nav").forEach((b)=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 $("#mobile-settings").addEventListener("click",()=>showPage("settings"));
 async function api(path,opts={}) {
-  const r=await fetch(endpoint(path),{...opts,headers:{...headers(),...(opts.headers||{})}});
+  const {rawResponse=false,...fetchOptions}=opts;
+  const r=await fetch(endpoint(path),{...fetchOptions,headers:{...headers(),...(opts.headers||{})}});
+  if(rawResponse && r.ok) return r;
   const t=await r.text(); let data;
   try { data=JSON.parse(t); } catch { data=t; }
-  if(!r.ok) throw new Error(data?.detail||data?.error?.message||("HTTP "+r.status));
+  if(!r.ok) throw new Error(data?.detail||data?.error?.message||data?.error?.message||("HTTP "+r.status));
   return data;
 }
 async function loadModels() {
@@ -52,13 +54,18 @@ async function testConnection() {
   await checkHealth();
 }
 $("#save-settings").addEventListener("click",async()=>{
-  const v=$("#api-key").value.trim(); const server=$("#server-url").value.trim().replace(/\/+$/, ""); if(v) localStorage.setItem(KEY_NAME,v); if(server) localStorage.setItem(SERVER_NAME,server); else localStorage.removeItem(SERVER_NAME);
+  const v=$("#api-key").value.trim(); const server=$("#server-url").value.trim().replace(/\/+$/, "");
+  if(v) {
+    if($("#remember-key").checked) { localStorage.setItem(KEY_NAME,v); sessionStorage.removeItem(KEY_NAME); }
+    else { sessionStorage.setItem(KEY_NAME,v); localStorage.removeItem(KEY_NAME); }
+  }
+  if(server) localStorage.setItem(SERVER_NAME,server); else localStorage.removeItem(SERVER_NAME);
   $("#settings-status").textContent="正在测试…";
   try { await testConnection(); $("#settings-status").textContent="连接成功"; $("#settings-status").classList.add("success"); $("#settings-status").classList.remove("error"); }
   catch(e) { $("#settings-status").textContent=e.message; $("#settings-status").classList.add("error"); $("#settings-status").classList.remove("success"); setStatus("连接失败"); }
 });
 $("#forget-settings").addEventListener("click",()=>{
-  localStorage.removeItem(KEY_NAME); localStorage.removeItem(SERVER_NAME); $("#api-key").value=""; $("#server-url").value="";
+  localStorage.removeItem(KEY_NAME); sessionStorage.removeItem(KEY_NAME); localStorage.removeItem(SERVER_NAME); $("#api-key").value=""; $("#server-url").value=""; $("#remember-key").checked=false;
   $("#model-select").innerHTML='<option value="">先配置 API 连接</option>';
   setStatus("尚未连接"); $("#settings-status").textContent="已清除当前浏览器保存的密钥";
 });
@@ -72,21 +79,61 @@ function renderMessages() {
     : '<div class="welcome"><div class="welcome-icon">✳</div><h2>准备好开始了</h2><p>连接一个模型服务商，就可以在这里聊天。</p></div>';
   root.scrollTop=root.scrollHeight;
 }
+async function consumeSSE(response, onDelta) {
+  const reader=response.body.getReader(); const decoder=new TextDecoder(); let buffer=""; let finished=false;
+  while(!finished) {
+    const {value,done}=await reader.read(); if(done) break;
+    buffer+=decoder.decode(value,{stream:true}).replace(/\\r\\n/g,"\\n");
+    let boundary;
+    while((boundary=buffer.indexOf("\\n\\n"))>=0) {
+      const event=buffer.slice(0,boundary); buffer=buffer.slice(boundary+2);
+      for(const line of event.split("\\n")) {
+        if(!line.startsWith("data:")) continue;
+        const raw=line.slice(5).trim(); if(!raw) continue;
+        if(raw==="[DONE]") { finished=true; break; }
+        let payload; try { payload=JSON.parse(raw); } catch { continue; }
+        if(payload.error) throw new Error(payload.error.message||"上游流式响应失败");
+        const delta=payload.choices?.[0]?.delta?.content;
+        if(typeof delta==="string" && delta) onDelta(delta);
+      }
+      if(finished) break;
+    }
+  }
+}
 async function sendChat(e) {
   e.preventDefault(); if(state.busy) return;
   const text=$("#prompt").value.trim(); if(!text) return;
   if(!key()) { showPage("settings"); $("#settings-status").textContent="请先配置 API 密钥"; return; }
   if(!$("#model-select").value) { try { await loadModels(); } catch(err) { alert(err.message); return; } }
   state.messages.push({role:"user",content:text}); $("#prompt").value=""; renderMessages();
+  const requestMessages=state.messages.map((message)=>({...message}));
+  const assistant={role:"assistant",content:""}; state.messages.push(assistant);
   state.busy=true; $("#send-btn").disabled=true;
-  const memory=$("#memory-toggle").checked; $("#chat-mode").textContent=memory?"记忆增强":"普通模式";
+  const memory=$("#memory-toggle").checked;
+  const capture=$("#memory-capture-toggle").checked;
+  const streaming=$("#stream-toggle").checked && !capture;
+  const useGateway=memory||capture;
+  $("#chat-mode").textContent=memory?"记忆增强":(capture?"仅保存发言":"普通模式");
+  if(capture && $("#stream-toggle").checked) setStatus("本次为保存用户发言，已临时关闭流式输出");
   try {
-    const endpoint=memory?"/api/v1/chat/completions":"/direct/v1/chat/completions";
-    const data=await api(endpoint,{method:"POST",headers:{"X-Memory-Capture":$("#memory-capture-toggle").checked?"true":"false"},body:JSON.stringify({model:$("#model-select").value,messages:state.messages,stream:false})});
-    const answer=data.choices?.[0]?.message?.content??"（模型没有返回文本内容）";
-    state.messages.push({role:"assistant",content:typeof answer==="string"?answer:JSON.stringify(answer)});
-  } catch(err) { state.messages.push({role:"assistant",content:"请求失败："+err.message}); }
-  finally { state.busy=false; $("#send-btn").disabled=false; renderMessages(); }
+    const route=useGateway?"/api/v1/chat/completions":"/direct/v1/chat/completions";
+    const response=await api(route,{
+      method:"POST",rawResponse:streaming,
+      headers:{"X-Memory-Capture":capture?"true":"false","X-Memory-Recall":memory?"true":"false"},
+      body:JSON.stringify({model:$("#model-select").value,messages:requestMessages,stream:streaming})
+    });
+    if(streaming) {
+      await consumeSSE(response,(token)=>{assistant.content+=token;renderMessages();});
+    } else {
+      const answer=response.choices?.[0]?.message?.content??"（模型没有返回文本内容）";
+      assistant.content=typeof answer==="string"?answer:JSON.stringify(answer);
+    }
+    if(!assistant.content) assistant.content="（模型没有返回文本内容）";
+    setStatus("请求完成",true);
+  } catch(err) {
+    assistant.content=(assistant.content?assistant.content+"\\n\\n":"")+"请求失败："+err.message;
+    setStatus("请求失败");
+  } finally { state.busy=false; $("#send-btn").disabled=false; renderMessages(); }
 }
 $("#chat-form").addEventListener("submit",sendChat);
 $("#clear-chat").addEventListener("click",()=>{if(!state.messages.length||confirm("清空当前设备保存的对话记录？")){state.messages=[];renderMessages();}});
@@ -137,7 +184,7 @@ $("#memory-form").addEventListener("submit",async(e)=>{
     editingMemoryId=null; $("#memory-dialog").close(); $("#memory-content").value=""; $("#memory-tags").value=""; await loadMemories();
   } catch(err) { alert(err.message); }
 });
-$("#api-key").value=key(); $("#server-url").value=serverBase();
+$("#api-key").value=key(); $("#server-url").value=serverBase(); $("#remember-key").checked=!!localStorage.getItem(KEY_NAME);
 renderMessages();
 if(key()) testConnection().catch(()=>setStatus("连接失败"));
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
