@@ -537,6 +537,18 @@ def metrics(_: Auth) -> Response:
     )
 
 
+@app.get("/free-chat/providers")
+async def free_chat_providers(_: Auth) -> dict[str, Any]:
+    """List official free-chat integration candidates; this endpoint does not probe providers."""
+    from gateway.free_chat_catalog import list_free_chat_candidates
+
+    return {
+        "scope": "official_free-chat-only",
+        "note": "Candidate metadata only; provider connectivity and free-tier eligibility are not verified.",
+        "providers": list_free_chat_candidates(),
+    }
+
+
 @app.get("/health")
 async def health() -> dict[str, Any]:
     result: dict[str, Any] = {"status": "ok", "service": "memory-aware-gateway"}
