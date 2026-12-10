@@ -93,3 +93,44 @@ def test_kurolace_margin_skip_gate():
     assert passes_false_positive_gate([-2.1, -1.9]) is True
     assert passes_false_positive_gate([-2.5, -2.01]) is False
     assert passes_false_positive_gate([]) is False
+
+
+
+def test_sqlite_connection_context_closes_connection():
+    connection = None
+    with memory_module.connect() as db:
+        connection = db
+        assert db.execute("SELECT 1").fetchone()[0] == 1
+    try:
+        connection.execute("SELECT 1")
+    except Exception as exc:
+        assert isinstance(exc, memory_module.sqlite3.ProgrammingError)
+    else:
+        raise AssertionError("SQLite connection must be closed after context exit")
+
+
+def test_empty_semantic_reindex_clears_stale_vectors(monkeypatch):
+    class EmptyEngine:
+        available = True
+
+        @staticmethod
+        def encode(_texts, max_length=256):
+            return []
+
+    created = client.post(
+        "/v1/memories",
+        headers=AUTH,
+        json={"content": "这条记忆稍后会测试空向量重建", "tags": ["reindex"]},
+    )
+    assert created.status_code == 201
+    memory_id = created.json()["id"]
+    with memory_module.connect() as db:
+        db.execute(
+            "INSERT INTO memory_spans(memory_id, ordinal, text, embedding) VALUES (?, ?, ?, ?)",
+            (memory_id, 0, "stale vector", b"stale"),
+        )
+    monkeypatch.setattr(memory_module, "ENGINE", EmptyEngine())
+    memory_module.index_memory(memory_id, "更新后的内容")
+    with memory_module.connect() as db:
+        count = db.execute("SELECT COUNT(*) FROM memory_spans WHERE memory_id=?", (memory_id,)).fetchone()[0]
+    assert count == 0
