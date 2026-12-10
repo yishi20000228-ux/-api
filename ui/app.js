@@ -71,7 +71,7 @@ async function sendChat(e) {
   const memory=$("#memory-toggle").checked; $("#chat-mode").textContent=memory?"记忆增强":"普通模式";
   try {
     const endpoint=memory?"/api/v1/chat/completions":"/direct/v1/chat/completions";
-    const data=await api(endpoint,{method:"POST",body:JSON.stringify({model:$("#model-select").value,messages:state.messages,stream:false})});
+    const data=await api(endpoint,{method:"POST",headers:{"X-Memory-Capture":$("#memory-capture-toggle").checked?"true":"false"},body:JSON.stringify({model:$("#model-select").value,messages:state.messages,stream:false})});
     const answer=data.choices?.[0]?.message?.content??"（模型没有返回文本内容）";
     state.messages.push({role:"assistant",content:typeof answer==="string"?answer:JSON.stringify(answer)});
   } catch(err) { state.messages.push({role:"assistant",content:"请求失败："+err.message}); }
