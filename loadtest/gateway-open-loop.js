@@ -8,7 +8,7 @@ const unexpectedStatus = new Rate("api_hub_unexpected_status_rate");
 
 function positiveInteger(value, fallback) {
   const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.max(1, Math.floor(parsed)) : fallback;
 }
 
 const rate = positiveInteger(__ENV.RATE, 2);
