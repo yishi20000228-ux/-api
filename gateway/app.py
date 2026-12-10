@@ -37,7 +37,7 @@ app.add_middleware(
     allow_origins=CORS_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Memory-Capture"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Memory-Capture", "X-Memory-Recall"],
     expose_headers=["X-Request-ID", "Retry-After"],
 )
 
@@ -222,7 +222,7 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
     headers = {
         key: value
         for key, value in request.headers.items()
-        if key.lower() not in {"host", "content-length", "authorization", "connection", "x-memory-capture", "x-request-id"}
+        if key.lower() not in {"host", "content-length", "authorization", "connection", "x-memory-capture", "x-memory-recall", "x-request-id"}
     }
     headers["Authorization"] = f"Bearer {LITELLM_MASTER_KEY}"
     headers["X-Request-ID"] = request.state.request_id
@@ -297,6 +297,7 @@ async def forward_memory_request(path: str, request: Request, body: bytes) -> Re
         }
         headers["Authorization"] = f"Bearer {MEMORY_API_KEY}"
         headers["X-Request-ID"] = request.state.request_id
+        headers["X-Request-ID"] = request.state.request_id
         try:
             upstream = await client.request(
                 request.method,
@@ -359,7 +360,8 @@ async def chat_completions(request: Request, _: Auth) -> Response:
         raise HTTPException(status_code=400, detail="Request body must be a JSON object.")
 
     query = extract_last_user_text(payload.get("messages"))
-    records = await retrieve_memory(query)
+    recall_enabled = request.headers.get("x-memory-recall", "true").lower() != "false"
+    records = await retrieve_memory(query) if recall_enabled else []
     memory_message = build_memory_system_message(records)
     if memory_message:
         messages = payload.get("messages")
