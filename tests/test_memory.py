@@ -139,6 +139,11 @@ def test_empty_semantic_reindex_clears_stale_vectors(monkeypatch):
 def test_semantic_search_vectorizes_scores_and_fetches_only_top_records(monkeypatch):
     import numpy as np
 
+    # Keep this performance-focused test independent from earlier test records.
+    with memory_module.connect() as db:
+        db.execute("DELETE FROM memories_fts")
+        db.execute("DELETE FROM memories")
+
     class FakeEngine:
         available = True
         numpy = np
