@@ -24,17 +24,20 @@ const endpoint = (path) => connectionMode() === "standalone" ? providerBase() + 
 const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
 async function loadSecureKey() {
   try {
-    if (secureStore()) {
+    if (isNative()) {
+      if (!secureStore()) throw new Error("Android 安全存储插件未加载，已阻止不安全的密钥保存。");
       const result = await secureStore().get({ key: KEY_NAME });
       runtimeKey = result?.value || "";
     } else runtimeKey = sessionStorage.getItem(KEY_NAME) || "";
-  } catch { runtimeKey = ""; }
+  } catch(error) { runtimeKey = ""; if(isNative()) setStatus(error.message); }
 }
 async function saveSecureKey(value) {
-  runtimeKey = value;
-  if (secureStore()) await secureStore().set({ key: KEY_NAME, value });
-  else if (value) sessionStorage.setItem(KEY_NAME, value);
+  if (isNative()) {
+    if (!secureStore()) throw new Error("Android 安全存储插件未加载，不能保存 API 密钥。");
+    await secureStore().set({ key: KEY_NAME, value });
+  } else if (value) sessionStorage.setItem(KEY_NAME, value);
   else sessionStorage.removeItem(KEY_NAME);
+  runtimeKey = value;
 }
 async function removeSecureKey() {
   runtimeKey = "";
