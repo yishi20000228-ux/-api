@@ -36,7 +36,7 @@ On first start, the script downloads the two Kurolace ONNX INT8 model archives f
 
 Open:
 
-- UI: `http://127.0.0.1:8080`
+- UI: `http://127.0.0.1:8080` (in Microsoft Edge, use **⋯ → Apps → Install this site as an app** to pin it as a Windows app)
 - Direct OpenAI-compatible API: `http://127.0.0.1:4000/v1`
 - Memory-aware OpenAI-compatible API: `http://127.0.0.1:4010/v1`
 - Raw memory API (advanced): `http://127.0.0.1:8010`
