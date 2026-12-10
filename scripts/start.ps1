@@ -19,12 +19,37 @@ Get-Content ".env" | ForEach-Object {
         $envValues[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'")
     }
 }
+function New-LocalSecret {
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $bytes = New-Object byte[] 32
+    $rng.GetBytes($bytes)
+    $rng.Dispose()
+    return [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+$envLines = @(Get-Content ".env")
+$secretsChanged = $false
 foreach ($name in @("LITELLM_MASTER_KEY", "MEMORY_API_KEY")) {
     $value = $envValues[$name]
     if ([string]::IsNullOrWhiteSpace($value) -or $value -match "change-this" -or $value.Length -lt 24) {
-        throw "$name in .env must be a random secret of at least 24 characters."
+        $value = New-LocalSecret
+        $envValues[$name] = $value
+        $found = $false
+        for ($i = 0; $i -lt $envLines.Count; $i++) {
+            if ($envLines[$i] -match ("^" + [regex]::Escape($name) + "=")) {
+                $envLines[$i] = "$name=$value"
+                $found = $true
+            }
+        }
+        if (-not $found) { $envLines += "$name=$value" }
+        $secretsChanged = $true
     }
 }
+if ($secretsChanged) {
+    [System.IO.File]::WriteAllLines((Resolve-Path ".env"), $envLines, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "Generated strong local service keys and saved them to .env." -ForegroundColor Green
+}
+Write-Host "API Hub key for the UI: $($envValues['LITELLM_MASTER_KEY'])" -ForegroundColor Cyan
 
 python "scripts/generate_config.py"
 if ($LASTEXITCODE -ne 0) {
