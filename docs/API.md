@@ -72,7 +72,16 @@ The raw memory service at port 8010 uses `Authorization: Bearer <MEMORY_API_KEY>
 - `GET /health` on port 8080: gateway/UI-facing dependency health summary (LiteLLM, memory, and semantic-memory status).
 - `GET /health` on port 8010: memory database and semantic engine status.
 - The memory-aware gateway also exposes `GET /health` on port 4010.
+- Authenticated `GET /metrics` on port 4010 exports Prometheus counters and histograms for HTTP response-start latency, upstream response-start latency, stream duration, in-flight requests, admission rejections, memory recall latency, and background capture outcomes.
+- Metrics require `Authorization: Bearer <API_HUB_KEY>`. Labels are bounded route names and status/method values; prompts, keys, IDs, and raw URLs are never labels.
 - Responses from the memory-aware gateway include `X-Request-ID`.
+
+Local closed-loop benchmark (actual model requests may incur provider charges):
+
+    $env:API_HUB_KEY = "your-api-hub-key"
+    python .\\scripts\\benchmark_gateway.py --model deepseek-chat --requests 10 --concurrency 2 --max-tokens 32 --output .\\benchmark-result.json
+
+The script reports request latency percentiles, streaming TTFT, throughput and status counts. It deliberately uses a small default workload. It is a fixed-concurrency smoke/benchmark tool, not an open-loop saturation test; use a dedicated k6/xk6-llm setup for arrival-rate and token-throughput studies.
 
 ## Browser origins and LAN use
 
