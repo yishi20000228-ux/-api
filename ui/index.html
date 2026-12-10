@@ -26,7 +26,7 @@
         <div class="composer-note">请求发送到你配置的模型服务商 · API 密钥仅保存在当前浏览器</div>
       </section>
       <section id="page-memories" class="page">
-        <div class="section-intro"><div><h2>长期记忆</h2><p>查看、添加或删除本地保存的记忆。</p></div><button id="add-memory" class="primary">＋ 添加记忆</button></div>
+        <div class="section-intro"><div><h2>长期记忆</h2><p>查看、添加或删除本地保存的记忆。</p></div><div class="actions"><button id="export-memories" class="quiet">导出</button><button id="add-memory" class="primary">＋ 添加记忆</button></div></div>
         <div id="memory-list" class="memory-list"><div class="empty-state">连接后加载记忆。</div></div>
       </section>
       <section id="page-settings" class="page">
@@ -44,6 +44,6 @@
       </section>
     </main>
   </div>
-  <dialog id="memory-dialog"><form method="dialog" id="memory-form"><div class="dialog-head"><h2>添加一条记忆</h2><button class="icon-btn" value="cancel" aria-label="关闭">×</button></div><label>记忆内容<textarea id="memory-content" rows="5" required maxlength="20000" placeholder="例如：我喜欢简洁的界面和中文回复。"></textarea></label><label>标签（用逗号分隔）<input id="memory-tags" placeholder="偏好,沟通"></label><div class="dialog-actions"><button class="quiet" value="cancel">取消</button><button id="save-memory" class="primary" value="default">保存记忆</button></div></form></dialog>
+  <dialog id="memory-dialog"><form method="dialog" id="memory-form"><div class="dialog-head"><h2 id="memory-dialog-title">添加一条记忆</h2><button class="icon-btn" value="cancel" aria-label="关闭">×</button></div><label>记忆内容<textarea id="memory-content" rows="5" required maxlength="20000" placeholder="例如：我喜欢简洁的界面和中文回复。"></textarea></label><label>标签（用逗号分隔）<input id="memory-tags" placeholder="偏好,沟通"></label><div class="dialog-actions"><button class="quiet" value="cancel">取消</button><button id="save-memory" class="primary" value="default">保存记忆</button></div></form></dialog>
   <script src="/app.js" defer></script>
 </body></html>
