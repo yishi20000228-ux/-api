@@ -30,6 +30,8 @@ jobs:
           python -m pip install -r memory/requirements.txt -r gateway/requirements.txt pytest
       - name: Compile Python modules
         run: python -m compileall -q memory gateway scripts tests
+      - name: Validate web UI JavaScript
+        run: node --check ui/app.js
       - name: Run tests
         run: python -m pytest -q
       - name: Build service images
