@@ -84,9 +84,8 @@ async def one_request(
                         if not choices:
                             continue
                         delta = choices[0].get("delta") or choices[0].get("message") or {}
-                        if delta.get("content"):
+                        if delta.get("content") and first_content_at is None:
                             first_content_at = time.perf_counter() - started
-                            break
         else:
             response = await client.post(url, headers=headers, json=payload)
             status = str(response.status_code)
