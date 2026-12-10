@@ -109,6 +109,19 @@ class MemoryRecord(BaseModel):
     retrieval: str | None = None
 
 
+class MemoryImportRecord(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    content: str = Field(min_length=1, max_length=20000)
+    tags: list[str] = Field(default_factory=list, max_length=30)
+    source: str = Field(default="import", max_length=80)
+    created_at: str = Field(min_length=1, max_length=80)
+    updated_at: str = Field(min_length=1, max_length=80)
+
+
+class MemoryImport(BaseModel):
+    memories: list[MemoryImportRecord] = Field(max_length=10000)
+
+
 def require_auth(authorization: Annotated[str | None, Header()] = None) -> None:
     expected = os.getenv("MEMORY_API_KEY", "")
     if not expected or expected.startswith("change-this"):
@@ -436,6 +449,37 @@ def export_memories(_: Auth) -> dict[str, object]:
         "exported_at": utc_now(),
         "memories": [row_to_record(row).model_dump() for row in rows],
     }
+
+
+@app.post("/v1/memories/import")
+def import_memories(payload: MemoryImport, _: Auth) -> dict[str, int]:
+    records = [item.model_dump() for item in payload.memories]
+    ids = [item["id"] for item in records]
+    if len(ids) != len(set(ids)):
+        raise HTTPException(status_code=400, detail="Backup contains duplicate memory IDs.")
+
+    # Validate the entire payload before this point, then replace all memory rows
+    # in one SQLite transaction so a failed import cannot leave a half-restored DB.
+    with connect() as db:
+        db.execute("DELETE FROM memories_fts")
+        db.execute("DELETE FROM memory_spans")
+        db.execute("DELETE FROM memories")
+        for item in records:
+            db.execute(
+                "INSERT INTO memories(id, content, tags, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    item["id"], item["content"], json.dumps(item["tags"], ensure_ascii=False),
+                    item["source"], item["created_at"], item["updated_at"],
+                ),
+            )
+            db.execute(
+                "INSERT INTO memories_fts(id, content, tags) VALUES (?, ?, ?)",
+                (item["id"], item["content"], " ".join(item["tags"])),
+            )
+
+    for item in records:
+        safe_index_memory(item["id"], item["content"])
+    return {"ok": 1, "count": len(records)}
 
 @app.get("/v1/memories/{memory_id}", response_model=MemoryRecord)
 def get_memory(memory_id: str, _: Auth) -> MemoryRecord:
