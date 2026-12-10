@@ -81,23 +81,31 @@ function renderMessages() {
 }
 async function consumeSSE(response, onDelta) {
   const reader=response.body.getReader(); const decoder=new TextDecoder(); let buffer=""; let finished=false;
-  while(!finished) {
-    const {value,done}=await reader.read(); if(done) break;
-    buffer+=decoder.decode(value,{stream:true}).replace(/\r\n/g,"\n");
-    let boundary;
-    while((boundary=buffer.indexOf("\n\n"))>=0) {
-      const event=buffer.slice(0,boundary); buffer=buffer.slice(boundary+2);
-      for(const line of event.split("\n")) {
-        if(!line.startsWith("data:")) continue;
-        const raw=line.slice(5).trim(); if(!raw) continue;
-        if(raw==="[DONE]") { finished=true; break; }
-        let payload; try { payload=JSON.parse(raw); } catch { continue; }
-        if(payload.error) throw new Error(payload.error.message||"上游流式响应失败");
-        const delta=payload.choices?.[0]?.delta?.content;
-        if(typeof delta==="string" && delta) onDelta(delta);
+  try {
+    while(!finished) {
+      const {value,done}=await reader.read(); if(done) break;
+      buffer+=decoder.decode(value,{stream:true});
+      buffer=buffer.replace(/\r\n/g,"\n");
+      let boundary;
+      while((boundary=buffer.indexOf("\n\n"))>=0) {
+        const event=buffer.slice(0,boundary); buffer=buffer.slice(boundary+2);
+        for(const line of event.split("\n")) {
+          if(!line.startsWith("data:")) continue;
+          const raw=line.slice(5).trim(); if(!raw) continue;
+          if(raw==="[DONE]") { finished=true; break; }
+          let payload; try { payload=JSON.parse(raw); } catch { continue; }
+          if(payload.error) throw new Error(payload.error.message||"上游流式响应失败");
+          const delta=payload.choices?.[0]?.delta?.content;
+          if(typeof delta==="string" && delta) onDelta(delta);
+        }
+        if(finished) break;
       }
-      if(finished) break;
     }
+  } catch(error) {
+    await reader.cancel().catch(()=>{});
+    throw error;
+  } finally {
+    reader.releaseLock();
   }
 }
 async function sendChat(e) {
