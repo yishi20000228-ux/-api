@@ -43,7 +43,7 @@ On first start, the script downloads the two Kurolace ONNX INT8 assets from the 
 - Memory-aware OpenAI-compatible API: `http://127.0.0.1:4010/v1`
 - Memory management API: `http://127.0.0.1:8010`
 
-Use the value of `LITELLM_MASTER_KEY` as the API key for ports 4000 and 4010 and the UI. The gateway securely proxies UI memory requests using the internal `MEMORY_API_KEY`.
+Use the value of `LITELLM_MASTER_KEY` as the API key for ports 4000 and 4010 and the UI. The gateway securely proxies UI memory requests using the internal `MEMORY_API_KEY`. Port 8010 is the raw memory-service API and uses `MEMORY_API_KEY` directly; most users should use the UI proxy instead.
 
 ## 4. Optional local model
 
