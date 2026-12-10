@@ -269,7 +269,10 @@ function currentBackupSettings() {
     mode: connectionMode(),
     providerUrl: providerBase(),
     model: providerModel(),
-    serverUrl: serverBase()
+    serverUrl: serverBase(),
+    memoryRecall: $("#memory-toggle").checked,
+    memoryCapture: $("#memory-capture-toggle").checked,
+    streaming: $("#stream-toggle").checked
   };
 }
 function validateBackup(value) {
@@ -294,11 +297,22 @@ function validateBackup(value) {
     };
   });
   const settings = value.settings && typeof value.settings === "object" && !Array.isArray(value.settings) ? value.settings : {};
+  const safeHttpUrl = (value, fallback, label) => {
+    if (typeof value !== "string" || !value.trim()) return fallback;
+    if (value.length > 2048) throw new Error(label + "地址过长");
+    let parsed;
+    try { parsed = new URL(value); } catch { throw new Error(label + "地址格式无效"); }
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error(label + "只允许 HTTP/HTTPS 地址，且不能内嵌账号密码");
+    return value.trim().replace(/\/+$/, "");
+  };
   const safeSettings = {
     mode: ["standalone", "gateway"].includes(settings.mode) ? settings.mode : connectionMode(),
-    providerUrl: typeof settings.providerUrl === "string" && settings.providerUrl.length <= 2048 ? settings.providerUrl : providerBase(),
+    providerUrl: safeHttpUrl(settings.providerUrl, providerBase(), "模型服务"),
     model: typeof settings.model === "string" && settings.model.length <= 256 ? settings.model : providerModel(),
-    serverUrl: typeof settings.serverUrl === "string" && settings.serverUrl.length <= 2048 ? settings.serverUrl : serverBase()
+    serverUrl: safeHttpUrl(settings.serverUrl, serverBase(), "API Hub 网关"),
+    memoryRecall: typeof settings.memoryRecall === "boolean" ? settings.memoryRecall : $("#memory-toggle").checked,
+    memoryCapture: typeof settings.memoryCapture === "boolean" ? settings.memoryCapture : $("#memory-capture-toggle").checked,
+    streaming: typeof settings.streaming === "boolean" ? settings.streaming : $("#stream-toggle").checked
   };
   return { chats, memories, settings: safeSettings };
 }
@@ -400,6 +414,9 @@ $("#backup-file").addEventListener("change", async (event) => {
     $("#provider-url").value = backup.settings.providerUrl;
     $("#provider-model").value = backup.settings.model;
     $("#server-url").value = backup.settings.serverUrl;
+    $("#memory-toggle").checked = backup.settings.memoryRecall;
+    $("#memory-capture-toggle").checked = backup.settings.memoryCapture;
+    $("#stream-toggle").checked = backup.settings.streaming;
     await loadMemories();
     $("#backup-status").textContent = "导入成功。API Key、Token 和密钥未被覆盖；请检查连接设置后测试连接。";
   } catch (error) {
