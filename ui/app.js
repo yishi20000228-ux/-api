@@ -86,10 +86,10 @@ async function sendChat(e) {
 $("#chat-form").addEventListener("submit",sendChat);
 $("#clear-chat").addEventListener("click",()=>{if(!state.messages.length||confirm("清空当前设备保存的对话记录？")){state.messages=[];renderMessages();}});
 $("#prompt").addEventListener("keydown",(e)=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#chat-form").requestSubmit();}});
-async function loadMemories() {
+async function loadMemories(query = "") {
   const root=$("#memory-list"); root.innerHTML='<div class="empty-state">正在加载…</div>';
   try {
-    const rows=await api("/memory/v1/memories?limit=100");
+    const search=query.trim(); const path="/memory/v1/memories?limit=100"+(search?"&query="+encodeURIComponent(search):"");\n    const rows=await api(path);
     state.memories=rows;
     root.innerHTML=rows.length?rows.map((m)=>'<article class="memory-card"><div class="memory-main"><div class="memory-content">'+esc(m.content)+'</div><div class="memory-meta">'+esc((m.tags||[]).join(" · ")||"无标签")+" · "+esc(m.source||"manual")+'</div></div><div class="memory-actions"><button class="edit-memory" data-id="'+esc(m.id)+'">编辑</button><button class="delete-memory" data-id="'+esc(m.id)+'">删除</button></div></article>').join(""):'<div class="empty-state">还没有记忆。可以手动添加第一条。</div>';
     root.querySelectorAll(".edit-memory").forEach((b)=>b.addEventListener("click",()=>{
@@ -109,7 +109,7 @@ async function loadMemories() {
     }));
   } catch(e) { root.innerHTML='<div class="empty-state">'+esc(e.message)+"。请先到连接设置填写密钥。</div>"; }
 }
-$("#add-memory").addEventListener("click",()=>{editingMemoryId=null;$("#memory-dialog-title").textContent="添加一条记忆";$("#save-memory").textContent="保存记忆";$("#memory-content").value="";$("#memory-tags").value="";$("#memory-dialog").showModal();});
+$("#memory-search-form").addEventListener("submit",(e)=>{e.preventDefault();loadMemories($("#memory-query").value);});\n$("#clear-memory-search").addEventListener("click",()=>{$("#memory-query").value="";loadMemories();});\n$("#add-memory").addEventListener("click",()=>{editingMemoryId=null;$("#memory-dialog-title").textContent="添加一条记忆";$("#save-memory").textContent="保存记忆";$("#memory-content").value="";$("#memory-tags").value="";$("#memory-dialog").showModal();});
 $("#export-memories").addEventListener("click",async()=>{
   try {
     const data=await api("/memory/v1/memories/export");
