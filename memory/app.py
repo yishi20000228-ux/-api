@@ -146,6 +146,16 @@ def index_memory(memory_id: str, content: str) -> None:
         )
 
 
+def safe_index_memory(memory_id: str, content: str) -> None:
+    """Keep CRUD successful when optional ONNX indexing is unavailable or fails."""
+    try:
+        index_memory(memory_id, content)
+    except Exception as exc:
+        # The canonical memory and FTS record are already committed. Semantic
+        # indexing is best-effort; keyword search remains available.
+        print(f"[memory] Could not index memory {memory_id}: {type(exc).__name__}: {exc}")
+
+
 def rebuild_missing_vectors() -> None:
     if not ENGINE.available:
         return
@@ -211,7 +221,11 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
     candidate_count = min(max(limit * 3, 15), 60)
     candidates = sorted(best.values(), key=lambda item: float(item["cosine"]), reverse=True)[:candidate_count]
     candidate_texts = [str(item["matched_span"]) for item in candidates]
-    rerank_scores = ENGINE.score_pairs(query, candidate_texts, max_length=256, batch_size=4)
+    try:
+        rerank_scores = ENGINE.score_pairs(query, candidate_texts, max_length=256, batch_size=4)
+    except Exception as exc:
+        print(f"[memory] Reranking failed; using embedding scores: {type(exc).__name__}: {exc}")
+        rerank_scores = []
 
     cosine_values = [float(item["cosine"]) for item in candidates]
     if rerank_scores and len(rerank_scores) == len(candidates):
@@ -273,7 +287,7 @@ def create_memory(payload: MemoryCreate, _: Auth) -> MemoryRecord:
             (memory_id, payload.content, tags_text),
         )
         row = db.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
-    index_memory(memory_id, payload.content)
+    safe_index_memory(memory_id, payload.content)
     return row_to_record(row)
 
 
@@ -344,7 +358,7 @@ def update_memory(memory_id: str, payload: MemoryUpdate, _: Auth) -> MemoryRecor
             (memory_id, content, " ".join(tags)),
         )
         updated = db.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
-    index_memory(memory_id, content)
+    safe_index_memory(memory_id, content)
     return row_to_record(updated)
 
 
@@ -358,10 +372,21 @@ def export_memories(_: Auth) -> dict[str, object]:
         "memories": [row_to_record(row).model_dump() for row in rows],
     }
 
+@app.get("/v1/memories/{memory_id}", response_model=MemoryRecord)
+def get_memory(memory_id: str, _: Auth) -> MemoryRecord:
+    with connect() as db:
+        row = db.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Memory not found.")
+    return row_to_record(row)
+
 
 @app.delete("/v1/memories/{memory_id}", status_code=204)
 def delete_memory(memory_id: str, _: Auth) -> Response:
     with connect() as db:
+        row = db.execute("SELECT id FROM memories WHERE id = ?", (memory_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Memory not found.")
         db.execute("DELETE FROM memories_fts WHERE id = ?", (memory_id,))
         db.execute("DELETE FROM memory_spans WHERE memory_id = ?", (memory_id,))
         db.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
