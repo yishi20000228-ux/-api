@@ -32,3 +32,7 @@ jobs:
         run: python -m compileall -q memory gateway scripts tests
       - name: Run tests
         run: python -m pytest -q
+      - name: Build service images
+        run: |
+          docker build -t ai-api-hub-memory ./memory
+          docker build -t ai-api-hub-chat-gateway ./gateway
