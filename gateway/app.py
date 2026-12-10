@@ -7,7 +7,7 @@ import secrets
 from typing import Annotated, Any
 
 import httpx
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
 LITELLM_BASE_URL = os.getenv("LITELLM_BASE_URL", "http://litellm:4000/v1").rstrip("/")
@@ -276,7 +276,7 @@ async def health() -> dict[str, Any]:
 
 
 @app.post("/v1/chat/completions")
-async def chat_completions(request: Request, background_tasks: BackgroundTasks, _: Auth) -> Response:
+async def chat_completions(request: Request, _: Auth) -> Response:
     try:
         payload = await request.json()
     except ValueError as exc:
@@ -306,7 +306,7 @@ async def chat_completions(request: Request, background_tasks: BackgroundTasks, 
         and response.status_code < 400
         and request.headers.get("x-memory-capture", "").lower() == "true"
     ):
-        background_tasks.add_task(capture_user_turn, query)
+        await capture_user_turn(query)
     return response
 
 
