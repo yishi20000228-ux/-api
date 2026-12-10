@@ -33,6 +33,25 @@ services:
       - "127.0.0.1:8010:8010"
     restart: unless-stopped
 
+  chat-gateway:
+    build:
+      context: ./gateway
+    environment:
+      LITELLM_BASE_URL: http://litellm:4000/v1
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+      MEMORY_BASE_URL: http://memory:8010
+      MEMORY_API_KEY: ${MEMORY_API_KEY:?Set MEMORY_API_KEY in .env}
+      MEMORY_TIMEOUT_SECONDS: 2.5
+      MEMORY_INJECTION_LIMIT: 5
+      MAX_MEMORY_CONTEXT_CHARS: 6000
+    ports:
+      # Optional memory-aware OpenAI-compatible endpoint; local only by default.
+      - "127.0.0.1:4010:4010"
+    depends_on:
+      - litellm
+      - memory
+    restart: unless-stopped
+
   ollama:
     image: ollama/ollama:latest
     profiles: ["local-model"]
