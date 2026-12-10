@@ -6,7 +6,7 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 }
 if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
-    Write-Host "Created .env. Set three separate strong keys, then run this script again." -ForegroundColor Yellow
+    Write-Host "Created .env. Set app keys and at least one model provider, then run again." -ForegroundColor Yellow
     exit 2
 }
 
@@ -16,16 +16,16 @@ Get-Content ".env" | ForEach-Object {
         $envValues[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'")
     }
 }
-foreach ($name in @("LITELLM_MASTER_KEY", "TFG_API_KEY", "MEMORY_API_KEY")) {
+foreach ($name in @("LITELLM_MASTER_KEY", "MEMORY_API_KEY")) {
     $value = $envValues[$name]
     if ([string]::IsNullOrWhiteSpace($value) -or $value -match "change-this" -or $value.Length -lt 24) {
-        throw "$name in .env must be a separate random secret of at least 24 characters."
+        throw "$name in .env must be a random secret of at least 24 characters."
     }
 }
 
 python "scripts/sync_tfg_models.py"
 if ($LASTEXITCODE -ne 0) {
-    throw "Model sync failed. Start Token-Free Gateway, authorize at least one provider, and check TFG_API_KEY."
+    throw "Provider configuration failed. Set PROVIDER_n_BASE_URL, PROVIDER_n_API_KEY and PROVIDER_n_MODEL, or enable the local model."
 }
 
 if ($envValues["ENABLE_LOCAL_MODEL"] -match "^(?i:true|1|yes)$") {
@@ -38,8 +38,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host ""
-Write-Host "AI API Hub is starting."
+Write-Host "Standalone AI API Hub is starting."
 Write-Host "Model API (direct): http://127.0.0.1:4000/v1"
 Write-Host "Model API (with memory): http://127.0.0.1:4010/v1"
 Write-Host "Memory API: http://127.0.0.1:8010"
-Write-Host "Use LITELLM_MASTER_KEY from .env as the OpenAI-compatible API key."
+Write-Host "No TFG, Edge CDP, OCS, or existing local adapters are required."
