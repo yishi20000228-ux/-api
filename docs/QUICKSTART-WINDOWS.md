@@ -60,6 +60,8 @@ Use any returned model ID in an OpenAI SDK client:
 
 The model list is refreshed when you run scripts/start.ps1. If you authorize another provider later, run that script again.
 
+Optional: set OPENAI_API_KEY and OPENAI_MODEL in .env to add a real official OpenAI API deployment. Or set CUSTOM_API_BASE_URL, CUSTOM_API_MODEL, and CUSTOM_API_KEY to add another OpenAI-compatible provider. These are optional and may incur provider charges.
+
 ## 5. Optional local Ollama model
 
 Start the optional model service:
@@ -79,3 +81,4 @@ By default, the API binds to Windows localhost only. To use it from Android on a
 - Web-session access is not an official API. Availability, limits, supported modalities and terms are decided by each upstream provider; unlimited or permanent access is not guaranteed.
 - Tools/function calling, images, audio, JSON modes and context size depend on the selected upstream model.
 - Memory is currently a separate authenticated store with create/read/update/delete, full-text search and export. Automatic extraction and injection into chat prompts are a later milestone.
+- The SQLite memory database is not yet encrypted at rest. Enable Windows disk encryption and avoid storing passwords or API secrets in it.
