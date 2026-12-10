@@ -25,6 +25,7 @@ $newModels = Join-Path $dataRoot "models"
 if ((Test-Path $oldModels) -and -not (Test-Path $newModels)) {
     Copy-Item $oldModels $newModels -Recurse
 }
+New-Item -ItemType Directory -Force -Path $newModels | Out-Null
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     throw "Docker Desktop is required. Install and start Docker Desktop, then rerun this script."
