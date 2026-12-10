@@ -28,26 +28,39 @@ MAX_REQUEST_BYTES = max(1024, int(os.getenv("MAX_REQUEST_BYTES", str(10 * 1024 *
 STREAM_IDLE_TIMEOUT_SECONDS = max(1.0, float(os.getenv("STREAM_IDLE_TIMEOUT_SECONDS", "90")))
 UPSTREAM_READ_TIMEOUT_SECONDS = max(30.0, float(os.getenv("UPSTREAM_READ_TIMEOUT_SECONDS", "300")))
 CORS_ORIGINS = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:8080,http://127.0.0.1:8080").split(",") if item.strip()]
-HTTP_LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=30.0)
+UPSTREAM_MAX_CONCURRENCY = max(1, int(os.getenv("UPSTREAM_MAX_CONCURRENCY", "48")))
+UPSTREAM_QUEUE_TIMEOUT_SECONDS = max(0.01, float(os.getenv("UPSTREAM_QUEUE_TIMEOUT_SECONDS", "0.25")))
+MODEL_HTTP_LIMITS = httpx.Limits(
+    max_connections=max(32, UPSTREAM_MAX_CONCURRENCY + 8),
+    max_keepalive_connections=max(8, min(UPSTREAM_MAX_CONCURRENCY // 2, 32)),
+    keepalive_expiry=30.0,
+)
+MEMORY_HTTP_LIMITS = httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=20.0)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Reuse one connection pool for model and memory upstreams per worker.
-    app.state.http_client = httpx.AsyncClient(
-        timeout=httpx.Timeout(
-            connect=15.0,
-            read=UPSTREAM_READ_TIMEOUT_SECONDS,
-            write=60.0,
-            pool=15.0,
-        ),
-        limits=HTTP_LIMITS,
+    # Keep slow model streams from consuming the connections reserved for memory and health traffic.
+    timeout = httpx.Timeout(
+        connect=15.0,
+        read=UPSTREAM_READ_TIMEOUT_SECONDS,
+        write=60.0,
+        pool=15.0,
     )
+    app.state.http_client = httpx.AsyncClient(timeout=timeout, limits=MODEL_HTTP_LIMITS)
+    app.state.memory_http_client = httpx.AsyncClient(
+        timeout=httpx.Timeout(connect=3.0, read=MEMORY_TIMEOUT_SECONDS, write=MEMORY_TIMEOUT_SECONDS, pool=3.0),
+        limits=MEMORY_HTTP_LIMITS,
+    )
+    app.state.upstream_semaphore = asyncio.Semaphore(UPSTREAM_MAX_CONCURRENCY)
     try:
         yield
     finally:
         await app.state.http_client.aclose()
+        await app.state.memory_http_client.aclose()
         app.state.http_client = None
+        app.state.memory_http_client = None
+        app.state.upstream_semaphore = None
 
 
 app = FastAPI(
@@ -188,13 +201,35 @@ def is_safe_memory_candidate(text: str) -> bool:
     return len(normalized) >= MEMORY_CAPTURE_MIN_CHARS and SECRET_LIKE_PATTERN.search(normalized) is None
 
 
-async def request_with_client(method: str, url: str, **kwargs: Any) -> httpx.Response:
-    client = getattr(app.state, "http_client", None)
+async def request_with_client(
+    method: str,
+    url: str,
+    *,
+    pool: str = "memory_http_client",
+    **kwargs: Any,
+) -> httpx.Response:
+    client = getattr(app.state, pool, None)
     if client is not None:
         return await client.request(method, url, **kwargs)
     # Keeps unit tests and direct function use safe outside the ASGI lifespan.
-    async with httpx.AsyncClient(limits=HTTP_LIMITS) as temporary_client:
+    limits = MODEL_HTTP_LIMITS if pool == "http_client" else MEMORY_HTTP_LIMITS
+    async with httpx.AsyncClient(limits=limits) as temporary_client:
         return await temporary_client.request(method, url, **kwargs)
+
+
+async def acquire_upstream_slot() -> bool:
+    semaphore = getattr(app.state, "upstream_semaphore", None)
+    if semaphore is None:
+        return False
+    try:
+        await asyncio.wait_for(semaphore.acquire(), timeout=UPSTREAM_QUEUE_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail="AI gateway is at its concurrency limit. Retry shortly.",
+            headers={"Retry-After": "1"},
+        ) from exc
+    return True
 
 
 async def capture_user_turn(text: str) -> None:
@@ -211,6 +246,7 @@ async def capture_user_turn(text: str) -> None:
             },
             headers={"Authorization": f"Bearer {MEMORY_API_KEY}"},
             timeout=MEMORY_TIMEOUT_SECONDS,
+            pool="memory_http_client",
         )
         response.raise_for_status()
     except (httpx.HTTPError, ValueError) as exc:
@@ -227,6 +263,7 @@ async def retrieve_memory(query: str) -> list[dict[str, Any]]:
             params={"query": query, "limit": MEMORY_LIMIT},
             headers={"Authorization": f"Bearer {MEMORY_API_KEY}"},
             timeout=MEMORY_TIMEOUT_SECONDS,
+            pool="memory_http_client",
         )
         response.raise_for_status()
         payload = response.json()
@@ -276,12 +313,17 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
         content=body if body else None,
         timeout=timeout,
     )
+    slot_acquired = await acquire_upstream_slot()
     try:
         upstream = await client.send(upstream_request, stream=stream)
-    except httpx.HTTPError as exc:
+    except BaseException as exc:
+        if slot_acquired:
+            app.state.upstream_semaphore.release()
         if owns_client:
             await client.aclose()
-        raise HTTPException(status_code=502, detail="AI model upstream is unavailable.") from exc
+        if isinstance(exc, httpx.HTTPError):
+            raise HTTPException(status_code=502, detail="AI model upstream is unavailable.") from exc
+        raise
 
     outgoing_headers = response_headers(upstream.headers)
     media_type = upstream.headers.get("content-type")
@@ -305,6 +347,8 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
                 await upstream.aclose()
                 if owns_client:
                     await client.aclose()
+                if slot_acquired:
+                    app.state.upstream_semaphore.release()
 
         outgoing_headers["Cache-Control"] = "no-cache"
         outgoing_headers["X-Accel-Buffering"] = "no"
@@ -328,6 +372,8 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
         await upstream.aclose()
         if owns_client:
             await client.aclose()
+        if slot_acquired:
+            app.state.upstream_semaphore.release()
 
 
 
@@ -349,6 +395,7 @@ async def forward_memory_request(path: str, request: Request, body: bytes) -> Re
             headers=headers,
             content=body if body else None,
             timeout=MEMORY_TIMEOUT_SECONDS,
+            pool="memory_http_client",
         )
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail="Memory service is unavailable.") from exc
@@ -378,7 +425,8 @@ async def health() -> dict[str, Any]:
     ):
         try:
             headers = {"Authorization": f"Bearer {LITELLM_MASTER_KEY}"} if name == "litellm" else {}
-            response = await request_with_client("GET", url, headers=headers, timeout=2.0)
+            pool = "http_client" if name == "litellm" else "memory_http_client"
+            response = await request_with_client("GET", url, headers=headers, timeout=2.0, pool=pool)
             result[name] = "reachable" if response.status_code < 500 else "error"
             if name == "memory" and response.status_code < 500:
                 try:
