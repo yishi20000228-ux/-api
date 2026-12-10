@@ -161,9 +161,12 @@ def list_memories(
                     (fts_query, limit),
                 ).fetchall()
             except sqlite3.OperationalError:
+                rows = []
+            if not rows:
+                like_query = f"%{query.strip()}%"
                 rows = db.execute(
-                    "SELECT * FROM memories WHERE content LIKE ? ORDER BY updated_at DESC LIMIT ?",
-                    (f"%{query.strip()}%", limit),
+                    "SELECT * FROM memories WHERE content LIKE ? OR tags LIKE ? ORDER BY updated_at DESC LIMIT ?",
+                    (like_query, like_query, limit),
                 ).fetchall()
     return [row_to_record(row) for row in rows]
 
