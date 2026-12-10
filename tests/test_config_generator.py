@@ -1,0 +1,50 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+import generate_config
+
+
+def test_generate_provider_and_local_routes(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "LITELLM_MASTER_KEY=local-test-master-key\n"
+        "PROVIDER_1_ALIAS=deepseek-chat\n"
+        "PROVIDER_1_BASE_URL=https://api.example.invalid/v1\n"
+        "PROVIDER_1_API_KEY=provider-secret\n"
+        "PROVIDER_1_MODEL=deepseek-chat\n"
+        "ENABLE_LOCAL_MODEL=true\n"
+        "LOCAL_MODEL_NAME=qwen2.5:3b\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(generate_config, "ROOT", tmp_path)
+    monkeypatch.setattr(generate_config, "ENV_FILE", env_file)
+    monkeypatch.setattr(generate_config, "OUTPUT", tmp_path / "config" / "generated.yaml")
+    for name in (
+        "LITELLM_MASTER_KEY", "PROVIDER_1_ALIAS", "PROVIDER_1_BASE_URL",
+        "PROVIDER_1_API_KEY", "PROVIDER_1_MODEL", "ENABLE_LOCAL_MODEL", "LOCAL_MODEL_NAME",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    assert generate_config.main() == 0
+    output = (tmp_path / "config" / "generated.yaml").read_text(encoding="utf-8")
+    assert "deepseek-chat" in output
+    assert "openai/deepseek-chat" in output
+    assert "ollama_chat/qwen2.5:3b" in output
+    assert "os.environ/PROVIDER_1_API_KEY" in output
+
+
+def test_generator_rejects_partial_provider_config(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "LITELLM_MASTER_KEY=local-test-master-key\n"
+        "PROVIDER_1_BASE_URL=https://api.example.invalid/v1\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(generate_config, "ROOT", tmp_path)
+    monkeypatch.setattr(generate_config, "ENV_FILE", env_file)
+    monkeypatch.setattr(generate_config, "OUTPUT", tmp_path / "config" / "generated.yaml")
+    for name in ("LITELLM_MASTER_KEY", "PROVIDER_1_BASE_URL", "PROVIDER_1_API_KEY", "PROVIDER_1_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+
+    assert generate_config.main() == 3
