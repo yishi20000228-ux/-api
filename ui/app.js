@@ -30,7 +30,7 @@ async function api(path,opts={}) {
   if(rawResponse && r.ok) return r;
   const t=await r.text(); let data;
   try { data=JSON.parse(t); } catch { data=t; }
-  if(!r.ok) throw new Error(data?.detail||data?.error?.message||data?.error?.message||("HTTP "+r.status));
+  if(!r.ok) throw new Error(data?.detail||data?.error?.message||data?.message||("HTTP "+r.status));
   return data;
 }
 async function loadModels() {
@@ -83,11 +83,11 @@ async function consumeSSE(response, onDelta) {
   const reader=response.body.getReader(); const decoder=new TextDecoder(); let buffer=""; let finished=false;
   while(!finished) {
     const {value,done}=await reader.read(); if(done) break;
-    buffer+=decoder.decode(value,{stream:true}).replace(/\\r\\n/g,"\\n");
+    buffer+=decoder.decode(value,{stream:true}).replace(/\r\n/g,"\n");
     let boundary;
-    while((boundary=buffer.indexOf("\\n\\n"))>=0) {
+    while((boundary=buffer.indexOf("\n\n"))>=0) {
       const event=buffer.slice(0,boundary); buffer=buffer.slice(boundary+2);
-      for(const line of event.split("\\n")) {
+      for(const line of event.split("\n")) {
         if(!line.startsWith("data:")) continue;
         const raw=line.slice(5).trim(); if(!raw) continue;
         if(raw==="[DONE]") { finished=true; break; }
@@ -131,7 +131,7 @@ async function sendChat(e) {
     if(!assistant.content) assistant.content="（模型没有返回文本内容）";
     setStatus("请求完成",true);
   } catch(err) {
-    assistant.content=(assistant.content?assistant.content+"\\n\\n":"")+"请求失败："+err.message;
+    assistant.content=(assistant.content?assistant.content+"\n\n":"")+"请求失败："+err.message;
     setStatus("请求失败");
   } finally { state.busy=false; $("#send-btn").disabled=false; renderMessages(); }
 }
