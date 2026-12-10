@@ -48,3 +48,13 @@ def test_generator_rejects_partial_provider_config(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
     assert generate_config.main() == 3
+
+
+def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
+    config = (Path(__file__).parents[1] / "ui" / "nginx.conf").read_text(encoding="utf-8")
+    assert "location /api/" in config
+    assert "proxy_pass http://chat-gateway:4010/;" in config
+    assert "location /direct/" in config
+    assert "proxy_pass http://litellm:4000/;" in config
+    assert "location /memory/" in config
+    assert "proxy_pass http://memory:8010/;" in config
