@@ -27,10 +27,10 @@ jobs:
           java-version: "21"
       - name: Install Capacitor
         run: npm install
-      - name: Inspect npm dependency advisories
+      - name: Fix and verify npm dependency advisories
         run: |
-          npm audit --json > npm-audit.json || true
-          node -e "const a=require('./npm-audit.json'); console.log(JSON.stringify(a.metadata?.vulnerabilities)); console.log(JSON.stringify(a.vulnerabilities,null,2));"
+          npm audit fix
+          npm audit --audit-level=high
       - name: Generate Android project
         run: npx cap add android
       - name: Allow private-LAN HTTP API URL
