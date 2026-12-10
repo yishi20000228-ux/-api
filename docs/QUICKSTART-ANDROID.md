@@ -37,3 +37,14 @@ Android APK 是独立客户端，不需要先启动 Windows 端 API Hub，也不
 - 独立模式依赖你配置的远端模型 API，不代表手机本地运行大模型。
 - 直连服务商时需要跨域访问许可；某些服务商可能不允许 WebView 跨域请求。
 - 流式输出和取消请求取决于 Android WebView 与上游服务商的实际响应行为，必须在目标手机上验证。
+
+
+## 从其他 App 分享网页回答
+
+Android 客户端支持接收系统分享菜单中的纯文本/HTML 文本：
+
+1. 在 ChatGPT、DeepSeek、浏览器等 App 中选中回答或网页文字。
+2. 点系统「分享」，选择 API Hub。
+3. 内容会作为一条用户消息追加到当前设备的聊天记录中；不会读取来源 App 的 Cookie 或登录 Token。
+
+这属于用户主动分享，不是后台自动读取其他 App。Android Chrome 不支持本项目的桌面 Chromium 扩展，因此自动 DOM 监控目前仅适用于 Windows Chrome/Edge。
