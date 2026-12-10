@@ -24,7 +24,7 @@ function New-LocalSecret {
     $bytes = New-Object byte[] 32
     $rng.GetBytes($bytes)
     $rng.Dispose()
-    return [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+    return "sk-" + [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
 }
 
 $envLines = @(Get-Content ".env")
