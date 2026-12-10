@@ -42,7 +42,10 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
       - name: Validate Docker Compose configuration
-        run: docker compose --env-file .env.example config -q
+        run: |
+          mkdir -p "$RUNNER_TEMP/api-hub-data/models"
+          touch "$RUNNER_TEMP/api-hub-data/litellm.generated.yaml"
+          API_HUB_DATA_DIR="$RUNNER_TEMP/api-hub-data" docker compose --env-file .env.example config -q
       - name: Build service images
         run: |
           docker build -t ai-api-hub-memory ./memory
