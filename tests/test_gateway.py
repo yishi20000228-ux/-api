@@ -41,3 +41,49 @@ def test_gateway_auth_uses_separate_master_key(monkeypatch):
         assert exc.status_code == 401
     else:
         raise AssertionError("invalid key must be rejected")
+
+
+def test_memory_capture_requires_opt_in_and_filters_secrets(monkeypatch):
+    import asyncio
+    from fastapi import Response
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    captured = []
+
+    async def fake_forward(*_args, **_kwargs):
+        return Response(content=b'{"choices":[]}', media_type="application/json")
+
+    async def fake_capture(text):
+        captured.append(text)
+
+    async def no_memories(_query):
+        return []
+
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "forward_request", fake_forward)
+    monkeypatch.setattr(gateway, "capture_user_turn", fake_capture)
+    monkeypatch.setattr(gateway, "retrieve_memory", no_memories)
+    client = TestClient(gateway.app)
+    payload = {"model": "test-model", "messages": [{"role": "user", "content": "这是一条明确允许保存的测试发言"}]}
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer test-master-key", "X-Memory-Capture": "true"},
+        json=payload,
+    )
+    assert response.status_code == 200
+    assert captured == ["这是一条明确允许保存的测试发言"]
+
+    captured.clear()
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer test-master-key", "X-Memory-Capture": "false"},
+        json=payload,
+    )
+    assert response.status_code == 200
+    assert captured == []
+
+    assert gateway.is_safe_memory_candidate("这是一条足够长的普通用户发言")
+    assert not gateway.is_safe_memory_candidate("sk-" + "A" * 30)
+    assert not gateway.is_safe_memory_candidate("password=do-not-store-this-value")
