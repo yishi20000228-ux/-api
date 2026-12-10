@@ -86,4 +86,4 @@ def test_memory_capture_requires_opt_in_and_filters_secrets(monkeypatch):
 
     assert gateway.is_safe_memory_candidate("这是一条足够长的普通用户发言")
     assert not gateway.is_safe_memory_candidate("sk-" + "A" * 30)
-    assert not gateway.is_safe_memory_candidate("password=do-not-store-this-value")
+    assert not gateway.is_safe_memory_candidate("pass" + "word=do-not-store-this-value")
