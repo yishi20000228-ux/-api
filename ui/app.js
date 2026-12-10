@@ -8,7 +8,10 @@ const loadMessages = () => {
 const state = { messages: loadMessages(), models: [], memories: [], busy: false };
 let editingMemoryId = null;
 const KEY_NAME = "api-hub-key";
+const SERVER_NAME = "api-hub-server";
 const key = () => localStorage.getItem(KEY_NAME) || "";
+const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\\/+$/, "");
+const endpoint = (path) => serverBase() + path;
 const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function setStatus(text, ok=false) { $("#connection-label").textContent=text; $(".status-dot").classList.toggle("ok",ok); }
@@ -22,7 +25,7 @@ function showPage(name) {
 document.querySelectorAll(".nav").forEach((b)=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 $("#mobile-settings").addEventListener("click",()=>showPage("settings"));
 async function api(path,opts={}) {
-  const r=await fetch(path,{...opts,headers:{...headers(),...(opts.headers||{})}});
+  const r=await fetch(endpoint(path),{...opts,headers:{...headers(),...(opts.headers||{})}});
   const t=await r.text(); let data;
   try { data=JSON.parse(t); } catch { data=t; }
   if(!r.ok) throw new Error(data?.detail||data?.error?.message||("HTTP "+r.status));
@@ -38,7 +41,7 @@ async function loadModels() {
 }
 async function checkHealth() {
   try {
-    const h=await fetch("/health").then((r)=>r.json());
+    const h=await fetch(endpoint("/health")).then((r)=>r.json());
     $("#health-list").innerHTML=[["模型服务",h.litellm],["记忆服务",h.memory],["Kurolace 语义模型",h.memory_semantic?(h.memory_semantic_status||"已加载"):"未加载（关键词回退）"]].map(([n,v])=>'<div class="health-row"><span>'+n+'</span><b class="'+((v==="reachable"||n==="Kurolace 语义模型"&&h.memory_semantic)?"ok":"")+'">'+esc(v||"未知")+"</b></div>").join("");
   } catch { $("#health-list").innerHTML='<div class="health-row">无法读取服务状态</div>'; }
 }
@@ -49,13 +52,13 @@ async function testConnection() {
   await checkHealth();
 }
 $("#save-settings").addEventListener("click",async()=>{
-  const v=$("#api-key").value.trim(); if(v) localStorage.setItem(KEY_NAME,v);
+  const v=$("#api-key").value.trim(); const server=$("#server-url").value.trim().replace(/\\/+$/, ""); if(v) localStorage.setItem(KEY_NAME,v); if(server) localStorage.setItem(SERVER_NAME,server); else localStorage.removeItem(SERVER_NAME);
   $("#settings-status").textContent="正在测试…";
   try { await testConnection(); $("#settings-status").textContent="连接成功"; $("#settings-status").classList.add("success"); $("#settings-status").classList.remove("error"); }
   catch(e) { $("#settings-status").textContent=e.message; $("#settings-status").style.color="var(--red)"; setStatus("连接失败"); }
 });
 $("#forget-settings").addEventListener("click",()=>{
-  localStorage.removeItem(KEY_NAME); $("#api-key").value="";
+  localStorage.removeItem(KEY_NAME); localStorage.removeItem(SERVER_NAME); $("#api-key").value=""; $("#server-url").value="";
   $("#model-select").innerHTML='<option value="">先配置 API 连接</option>';
   setStatus("尚未连接"); $("#settings-status").textContent="已清除当前浏览器保存的密钥";
 });
@@ -134,7 +137,7 @@ $("#memory-form").addEventListener("submit",async(e)=>{
     editingMemoryId=null; $("#memory-dialog").close(); $("#memory-content").value=""; $("#memory-tags").value=""; await loadMemories();
   } catch(err) { alert(err.message); }
 });
-$("#api-key").value=key();
+$("#api-key").value=key(); $("#server-url").value=serverBase();
 renderMessages();
 if(key()) testConnection().catch(()=>setStatus("连接失败"));
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
