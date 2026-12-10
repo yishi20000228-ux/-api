@@ -283,3 +283,18 @@ def test_other_openai_routes_preserve_sse_streaming(monkeypatch):
     assert seen["path"].endswith("/completions")
     assert b'"stream":true' in seen["body"]
     assert "data: [DONE]" in response.text
+
+
+
+def test_gateway_lifespan_creates_and_closes_shared_http_client():
+    import httpx
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    with TestClient(gateway.app):
+        shared_client = gateway.app.state.http_client
+        assert isinstance(shared_client, httpx.AsyncClient)
+        assert not shared_client.is_closed
+        assert gateway.app.state.http_client is shared_client
+
+    assert shared_client.is_closed
