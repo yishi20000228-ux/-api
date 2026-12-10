@@ -211,6 +211,45 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
         await client.aclose()
 
 
+
+async def forward_memory_request(path: str, request: Request, body: bytes) -> Response:
+    if not MEMORY_API_KEY:
+        raise HTTPException(status_code=503, detail="Memory service key is not configured.")
+    timeout = httpx.Timeout(MEMORY_TIMEOUT_SECONDS)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        headers = {
+            key: value
+            for key, value in request.headers.items()
+            if key.lower() not in {"host", "content-length", "authorization", "connection"}
+        }
+        headers["Authorization"] = f"Bearer {MEMORY_API_KEY}"
+        try:
+            upstream = await client.request(
+                request.method,
+                f"{MEMORY_BASE_URL}/{path}",
+                params=request.query_params,
+                headers=headers,
+                content=body if body else None,
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=502, detail="Memory service is unavailable.") from exc
+        return Response(
+            content=upstream.content,
+            status_code=upstream.status_code,
+            media_type=upstream.headers.get("content-type"),
+            headers=response_headers(upstream.headers),
+        )
+
+
+@app.api_route(
+    "/memory/{path:path}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+)
+async def proxy_memory_endpoints(path: str, request: Request, _: Auth) -> Response:
+    body = await request.body()
+    return await forward_memory_request(path, request, body)
+
+
 @app.get("/health")
 async def health() -> dict[str, Any]:
     result: dict[str, Any] = {"status": "ok", "service": "memory-aware-gateway"}
