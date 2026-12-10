@@ -5,7 +5,7 @@ const loadMessages = () => {
     return Array.isArray(saved) ? saved.filter((m) => m && ["user","assistant"].includes(m.role) && typeof m.content === "string") : [];
   } catch { return []; }
 };
-const state = { messages: loadMessages(), models: [], busy: false };
+const state = { messages: loadMessages(), models: [], memories: [], busy: false };\nlet editingMemoryId = null;
 const KEY_NAME = "api-hub-key";
 const key = () => localStorage.getItem(KEY_NAME) || "";
 const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
@@ -90,7 +90,18 @@ async function loadMemories() {
   const root=$("#memory-list"); root.innerHTML='<div class="empty-state">正在加载…</div>';
   try {
     const rows=await api("/memory/v1/memories?limit=100");
-    root.innerHTML=rows.length?rows.map((m)=>'<article class="memory-card"><div><div class="memory-content">'+esc(m.content)+'</div><div class="memory-meta">'+esc((m.tags||[]).join(" · ")||"无标签")+" · "+esc(m.source||"manual")+'</div></div><button class="delete-memory" data-id="'+esc(m.id)+'">删除</button></article>').join(""):'<div class="empty-state">还没有记忆。可以手动添加第一条。</div>';
+    state.memories=rows;
+    root.innerHTML=rows.length?rows.map((m)=>'<article class="memory-card"><div class="memory-main"><div class="memory-content">'+esc(m.content)+'</div><div class="memory-meta">'+esc((m.tags||[]).join(" · ")||"无标签")+" · "+esc(m.source||"manual")+'</div></div><div class="memory-actions"><button class="edit-memory" data-id="'+esc(m.id)+'">编辑</button><button class="delete-memory" data-id="'+esc(m.id)+'">删除</button></div></article>').join(""):'<div class="empty-state">还没有记忆。可以手动添加第一条。</div>';
+    root.querySelectorAll(".edit-memory").forEach((b)=>b.addEventListener("click",()=>{
+      const memory=state.memories.find((item)=>item.id===b.dataset.id);
+      if(!memory)return;
+      editingMemoryId=memory.id;
+      $("#memory-dialog-title").textContent="编辑记忆";
+      $("#save-memory").textContent="保存修改";
+      $("#memory-content").value=memory.content;
+      $("#memory-tags").value=(memory.tags||[]).join(", ");
+      $("#memory-dialog").showModal();
+    }));
     root.querySelectorAll(".delete-memory").forEach((b)=>b.addEventListener("click",async()=>{
       if(!confirm("确定删除这条记忆？")) return;
       try { await api("/memory/v1/memories/"+encodeURIComponent(b.dataset.id),{method:"DELETE"}); await loadMemories(); }
@@ -98,13 +109,24 @@ async function loadMemories() {
     }));
   } catch(e) { root.innerHTML='<div class="empty-state">'+esc(e.message)+"。请先到连接设置填写密钥。</div>"; }
 }
-$("#add-memory").addEventListener("click",()=>$("#memory-dialog").showModal());
+$("#add-memory").addEventListener("click",()=>{editingMemoryId=null;$("#memory-dialog-title").textContent="添加一条记忆";$("#save-memory").textContent="保存记忆";$("#memory-content").value="";$("#memory-tags").value="";$("#memory-dialog").showModal();});
+$("#export-memories").addEventListener("click",async()=>{
+  try {
+    const data=await api("/memory/v1/memories/export");
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");link.href=url;link.download="api-hub-memories.json";link.click();
+    URL.revokeObjectURL(url);
+  } catch(e) { alert(e.message); }
+});
 $("#memory-form").addEventListener("submit",async(e)=>{
   if(e.submitter?.value==="cancel") return;
   e.preventDefault(); const content=$("#memory-content").value.trim(); if(!content) return;
   try {
-    await api("/memory/v1/memories",{method:"POST",body:JSON.stringify({content,tags:$("#memory-tags").value.split(",").map((x)=>x.trim()).filter(Boolean)})});
-    $("#memory-dialog").close(); $("#memory-content").value=""; $("#memory-tags").value=""; await loadMemories();
+    const payload={content,tags:$("#memory-tags").value.split(",").map((x)=>x.trim()).filter(Boolean)};
+    if(editingMemoryId) await api("/memory/v1/memories/"+encodeURIComponent(editingMemoryId),{method:"PUT",body:JSON.stringify(payload)});
+    else await api("/memory/v1/memories",{method:"POST",body:JSON.stringify(payload)});
+    editingMemoryId=null; $("#memory-dialog").close(); $("#memory-content").value=""; $("#memory-tags").value=""; await loadMemories();
   } catch(err) { alert(err.message); }
 });
 $("#api-key").value=key();
