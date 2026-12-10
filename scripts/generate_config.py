@@ -6,8 +6,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ENV_FILE = ROOT / ".env"
-OUTPUT = ROOT / "config" / "litellm.generated.yaml"
+ENV_FILE = Path(os.getenv("API_HUB_ENV_FILE", ROOT / ".env"))
+DATA_DIR = Path(os.getenv("API_HUB_DATA_DIR", ROOT))
+OUTPUT = DATA_DIR / "litellm.generated.yaml" if os.getenv("API_HUB_DATA_DIR") else ROOT / "config" / "litellm.generated.yaml"
 
 
 def load_env_file() -> None:
@@ -94,7 +95,7 @@ def main() -> int:
     ])
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Generated {count} independent model route(s) in {OUTPUT.relative_to(ROOT)}.")
+    print(f"Generated {count} independent model route(s) in {OUTPUT}.")
     return 0
 
 
