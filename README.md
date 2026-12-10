@@ -11,7 +11,7 @@
 - Ollama：可选本地推理服务，独立 Docker 容器。
 - Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、单条读取、写入、搜索、导出和删除。
 - Memory-aware chat gateway：检索相关记忆并注入 Chat Completions 上下文；直接 API 仍保留。
-- 简洁中文 Web UI / PWA：对话、模型切换、记忆开关、记忆增删、连接检测；Windows 浏览器和 Android 浏览器可安装为桌面应用。
+- 简洁中文 Web UI / PWA：对话、模型切换、记忆开关、记忆增删、连接检测；Windows 浏览器和 Android 浏览器可安装为桌面应用。UI 分别保存 API Hub 与记忆服务密钥。
 - Docker Compose：独立启动 UI、API、记忆服务和聊天网关，默认仅监听本机。
 
 ## 快速开始
