@@ -75,6 +75,6 @@ The raw memory service at port 8010 uses `Authorization: Bearer <MEMORY_API_KEY>
 
 ## Browser origins and LAN use
 
-The gateway CORS allowlist is configured by `CORS_ORIGINS`. Add exact origins only when browser clients call port 4010 directly. The default UI uses same-origin Nginx proxy paths and does not need broad CORS.
+The gateway CORS allowlist is configured by `CORS_ORIGINS`. Add exact origins only when browser clients call port 4010 directly. Nginx serves the PWA same-origin and allows only `http://localhost` for the Capacitor Android WebView; it does not reflect arbitrary Origin headers.
 
 Ports bind to 127.0.0.1 by default. For Android or other clients on a trusted private Wi-Fi, set `UI_BIND_ADDRESS=0.0.0.0` for the UI and/or `API_BIND_ADDRESS=0.0.0.0` for the gateway on port 4010. Port 4000 remains localhost-only. Restrict access with the Windows private-network firewall and use only a trusted LAN. HTTP sends the key unencrypted; never expose these ports to the public internet.
