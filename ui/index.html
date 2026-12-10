@@ -1,9 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#111827"><link rel="icon" href="/icon.svg" type="image/svg+xml"><meta name="description" content="独立 AI API 与长期记忆管理">
-  <link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/app.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f7f6f3">
+  <meta name="description" content="简洁、私密的 AI 对话与长期记忆工作空间">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/app.css">
   <title>API Hub</title>
 </head>
 <body>
@@ -11,28 +15,40 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">A</span><span>API Hub<small>AI WORKSPACE</small></span></div>
       <nav aria-label="主导航">
-        <button class="nav active" data-page="chat"><span>◉</span> 对话</button>
-        <button class="nav" data-page="memories"><span>◇</span> 长期记忆</button>
-        <button class="nav" data-page="settings"><span>⚙</span> 连接设置</button>
+        <button class="nav active" data-page="chat" aria-current="page"><span aria-hidden="true">◉</span> 对话</button>
+        <button class="nav" data-page="memories"><span aria-hidden="true">◇</span> 长期记忆</button>
+        <button class="nav" data-page="settings"><span aria-hidden="true">⚙</span> 连接设置</button>
       </nav>
       <div class="side-foot"><span class="status-dot"></span><span id="connection-label">尚未连接</span></div>
     </aside>
     <main class="main">
-      <header class="topbar"><div><div class="eyebrow">PERSONAL AI WORKSPACE</div><h1 id="page-title">对话</h1></div><button id="mobile-settings" class="icon-btn" aria-label="连接设置">⚙</button></header>
+      <header class="topbar">
+        <div><div class="eyebrow">PERSONAL AI WORKSPACE</div><h1 id="page-title">对话</h1></div>
+        <button id="mobile-settings" class="icon-btn" aria-label="连接设置">⚙</button>
+      </header>
       <section id="page-chat" class="page active">
-        <div class="chat-toolbar"><label for="model-select">模型</label><select id="model-select"><option value="">先配置 API 连接</option></select><span id="chat-mode" class="mode-pill">记忆增强</span><label class="switch"><input id="memory-toggle" type="checkbox" checked><span></span>记忆召回</label><label class="switch"><input id="stream-toggle" type="checkbox" checked><span></span>流式输出</label><label class="switch"><input id="memory-capture-toggle" type="checkbox"><span></span>保存我的发言</label><button id="clear-chat" class="quiet">清空对话</button></div>
+        <div class="chat-toolbar">
+          <label for="model-select">模型</label>
+          <select id="model-select"><option value="">先配置 API 连接</option></select>
+          <span id="chat-mode" class="mode-pill">记忆增强</span>
+          <label class="switch"><input id="memory-toggle" type="checkbox" checked><span></span>记忆召回</label>
+          <label class="switch"><input id="stream-toggle" type="checkbox" checked><span></span>流式输出</label>
+          <label class="switch"><input id="memory-capture-toggle" type="checkbox"><span></span>保存我的发言</label>
+          <button id="clear-chat" class="quiet">清空对话</button>
+        </div>
         <div id="messages" class="messages"><div class="welcome"><div class="welcome-icon">✳</div><h2>准备好开始了</h2><p>连接一个模型服务商，就可以在这里聊天。</p></div></div>
         <form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="输入消息…（Enter 发送，Shift + Enter 换行）" required></textarea><button id="send-btn" type="submit" aria-label="发送">↑</button></form>
         <div class="composer-note">请求发送到你配置的模型服务商 · API 密钥仅保存在当前浏览器</div>
       </section>
       <section id="page-memories" class="page">
-        <div class="section-intro"><div><h2>长期记忆</h2><p>查看、添加或删除本地保存的记忆。</p></div><div class="section-actions"><button id="export-memories" class="quiet">导出</button><button id="add-memory" class="primary">＋ 添加记忆</button></div></div>
+        <div class="section-intro"><div><h2>长期记忆</h2><p>查看、添加或删除已保存的记忆。</p></div><div class="section-actions"><button id="export-memories" class="quiet">导出</button><button id="add-memory" class="primary">＋ 添加记忆</button></div></div>
         <form id="memory-search-form" class="memory-search"><input id="memory-query" placeholder="搜索记忆内容或标签…"><button class="quiet" type="submit">搜索</button><button id="clear-memory-search" class="quiet" type="button">清除</button></form>
         <div id="memory-list" class="memory-list"><div class="empty-state">连接后加载记忆。</div></div>
       </section>
       <section id="page-settings" class="page">
         <div class="settings-grid">
-          <article class="panel"><h2>API 连接</h2><p class="muted">只需填入 API Hub 本地访问密钥；记忆服务密钥由后端内部保管。</p>
+          <article class="panel">
+            <h2>API 连接</h2><p class="muted">只需填入 API Hub 本地访问密钥；记忆服务密钥由后端内部保管。</p>
             <label>服务地址<input id="server-url" type="url" autocomplete="url" placeholder="留空使用当前地址；手机填 http://电脑IP:8080"></label>
             <label>API Hub 密钥<input id="api-key" type="password" autocomplete="off" placeholder="API_HUB_KEY"></label>
             <label class="switch"><input id="remember-key" type="checkbox"><span></span>在此设备长期记住密钥</label>
@@ -42,12 +58,31 @@
             <div class="actions"><button id="save-settings" class="primary">保存并测试连接</button><button id="forget-settings" class="quiet">清除本机密钥</button></div>
             <p id="settings-status" class="form-status" role="status"></p>
           </article>
-          <article class="panel"><h2>隐私说明</h2><ul class="privacy-list"><li>密钥默认只保存在当前浏览器会话；勾选“在此设备长期记住密钥”后才写入本机长期存储。对话记录保存在浏览器本地。</li><li>记忆增强模式会把相关记忆片段发送给当前模型服务商。</li><li>关闭对话页的“记忆召回”开关，可使用不注入记忆的 API。</li><li>“保存我的发言”默认关闭；打开后只保存成功请求中的用户发言，不保存模型回复。为确保保存成功，本次请求会自动使用非流式模式。</li><li>不要把密码、Cookie、恢复码或 API 密钥保存为记忆。</li><li>当前版本不提供端到端加密；请保护运行设备和数据库文件。</li><li>Android 局域网连接使用 HTTP，只在可信 Wi-Fi 中使用，不要在公共网络传输密钥。</li></ul></article>
+          <article class="panel">
+            <h2>隐私说明</h2>
+            <ul class="privacy-list">
+              <li>密钥默认只保存在当前浏览器会话；勾选“在此设备长期记住密钥”后才写入本机长期存储。对话记录保存在浏览器本地。</li>
+              <li>记忆增强模式会把相关记忆片段发送给当前模型服务商。</li>
+              <li>关闭对话页的“记忆召回”开关，可使用不注入记忆的 API。</li>
+              <li>“保存我的发言”默认关闭；打开后只保存成功请求中的用户发言，不保存模型回复。为确保保存成功，本次请求会自动使用非流式模式。</li>
+              <li>不要把密码、Cookie、恢复码或 API 密钥保存为记忆。</li>
+              <li>当前版本不提供端到端加密；请保护运行设备和数据库文件。</li>
+              <li>Android 局域网连接使用 HTTP，只在可信 Wi-Fi 中使用，不要在公共网络传输密钥。</li>
+            </ul>
+          </article>
           <article class="panel health-panel"><h2>服务状态</h2><div id="health-list"><div class="health-row"><span>模型服务</span><b>未检测</b></div><div class="health-row"><span>记忆服务</span><b>未检测</b></div></div><button id="refresh-health" class="quiet">重新检测</button></article>
         </div>
       </section>
     </main>
   </div>
-  <dialog id="memory-dialog"><form method="dialog" id="memory-form"><div class="dialog-head"><h2 id="memory-dialog-title">添加一条记忆</h2><button class="icon-btn" value="cancel" aria-label="关闭">×</button></div><label>记忆内容<textarea id="memory-content" rows="5" required maxlength="20000" placeholder="例如：我喜欢简洁的界面和中文回复。"></textarea></label><label>标签（用逗号分隔）<input id="memory-tags" placeholder="偏好,沟通"></label><div class="dialog-actions"><button class="quiet" value="cancel">取消</button><button id="save-memory" class="primary" value="default">保存记忆</button></div></form></dialog>
+  <dialog id="memory-dialog">
+    <form method="dialog" id="memory-form">
+      <div class="dialog-head"><h2 id="memory-dialog-title">添加一条记忆</h2><button class="icon-btn" value="cancel" aria-label="关闭">×</button></div>
+      <label>记忆内容<textarea id="memory-content" rows="5" required maxlength="20000" placeholder="例如：我喜欢简洁的界面和中文回复。"></textarea></label>
+      <label>标签（用逗号分隔）<input id="memory-tags" placeholder="偏好,沟通"></label>
+      <div class="dialog-actions"><button class="quiet" value="cancel">取消</button><button id="save-memory" class="primary" value="default">保存记忆</button></div>
+    </form>
+  </dialog>
   <script src="/app.js" defer></script>
-</body></html>
+</body>
+</html>
