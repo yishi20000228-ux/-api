@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
 import secrets
+import uuid
 from typing import Annotated, Any
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 LITELLM_BASE_URL = os.getenv("LITELLM_BASE_URL", "http://litellm:4000/v1").rstrip("/")
 LITELLM_MASTER_KEY = os.getenv("LITELLM_MASTER_KEY", "")
@@ -19,12 +22,67 @@ SECRET_LIKE_PATTERN = re.compile(r"(?:sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30
 MEMORY_TIMEOUT_SECONDS = max(0.25, float(os.getenv("MEMORY_TIMEOUT_SECONDS", "2.5")))
 MEMORY_LIMIT = min(10, max(1, int(os.getenv("MEMORY_INJECTION_LIMIT", "5"))))
 MAX_MEMORY_CHARS = min(12000, max(1000, int(os.getenv("MAX_MEMORY_CONTEXT_CHARS", "6000"))))
+MAX_REQUEST_BYTES = max(1024, int(os.getenv("MAX_REQUEST_BYTES", str(10 * 1024 * 1024))))
+STREAM_IDLE_TIMEOUT_SECONDS = max(1.0, float(os.getenv("STREAM_IDLE_TIMEOUT_SECONDS", "90")))
+UPSTREAM_READ_TIMEOUT_SECONDS = max(30.0, float(os.getenv("UPSTREAM_READ_TIMEOUT_SECONDS", "300")))
+CORS_ORIGINS = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:8080,http://127.0.0.1:8080").split(",") if item.strip()]
 
 app = FastAPI(
     title="AI API Hub Memory-Aware Gateway",
-    version="0.1.0",
+    version="0.2.0",
     description="OpenAI-compatible proxy with optional, local memory retrieval.",
 )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Memory-Capture"],
+    expose_headers=["X-Request-ID", "Retry-After"],
+)
+
+
+@app.exception_handler(HTTPException)
+async def openai_error_response(_: Request, exc: HTTPException) -> JSONResponse:
+    if exc.status_code == 401:
+        error_type = "authentication_error"
+    elif exc.status_code in (400, 413, 422):
+        error_type = "invalid_request_error"
+    elif exc.status_code == 404:
+        error_type = "not_found_error"
+    elif exc.status_code >= 500:
+        error_type = "server_error"
+    else:
+        error_type = "api_error"
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": {"message": str(exc.detail), "type": error_type, "param": None, "code": exc.status_code}},
+        headers=exc.headers,
+    )
+
+
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    supplied = request.headers.get("x-request-id", "")
+    request_id = supplied if re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", supplied) else str(uuid.uuid4())
+    request.state.request_id = request_id
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
+async def read_limited_body(request: Request) -> bytes:
+    content_length = request.headers.get("content-length", "")
+    if content_length.isdigit() and int(content_length) > MAX_REQUEST_BYTES:
+        raise HTTPException(status_code=413, detail=f"Request body exceeds {MAX_REQUEST_BYTES} bytes.")
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > MAX_REQUEST_BYTES:
+            raise HTTPException(status_code=413, detail=f"Request body exceeds {MAX_REQUEST_BYTES} bytes.")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def require_auth(authorization: Annotated[str | None, Header()] = None) -> None:
@@ -159,14 +217,15 @@ def response_headers(headers: httpx.Headers) -> dict[str, str]:
 async def forward_request(path: str, request: Request, body: bytes, stream: bool) -> Response:
     if not LITELLM_MASTER_KEY:
         raise HTTPException(status_code=503, detail="LiteLLM upstream key is not configured.")
-    timeout = httpx.Timeout(connect=15.0, read=None, write=60.0, pool=15.0)
+    timeout = httpx.Timeout(connect=15.0, read=UPSTREAM_READ_TIMEOUT_SECONDS, write=60.0, pool=15.0)
     client = httpx.AsyncClient(timeout=timeout)
     headers = {
         key: value
         for key, value in request.headers.items()
-        if key.lower() not in {"host", "content-length", "authorization", "connection", "x-memory-capture"}
+        if key.lower() not in {"host", "content-length", "authorization", "connection", "x-memory-capture", "x-request-id"}
     }
     headers["Authorization"] = f"Bearer {LITELLM_MASTER_KEY}"
+    headers["X-Request-ID"] = request.state.request_id
     upstream_request = client.build_request(
         request.method,
         f"{LITELLM_BASE_URL}/{path}",
@@ -184,13 +243,27 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
     media_type = upstream.headers.get("content-type")
     if stream and upstream.status_code < 400:
         async def iterator():
+            source = upstream.aiter_bytes().__aiter__()
             try:
-                async for chunk in upstream.aiter_bytes():
+                while True:
+                    try:
+                        chunk = await asyncio.wait_for(
+                            source.__anext__(), timeout=STREAM_IDLE_TIMEOUT_SECONDS
+                        )
+                    except StopAsyncIteration:
+                        break
+                    except asyncio.TimeoutError:
+                        yield b'data: {"error":{"message":"Upstream stream idle timeout","type":"server_error"}}\\n\\n'
+                        yield b"data: [DONE]\\n\\n"
+                        break
                     yield chunk
             finally:
                 await upstream.aclose()
                 await client.aclose()
 
+        outgoing_headers["Cache-Control"] = "no-cache"
+        outgoing_headers["X-Accel-Buffering"] = "no"
+        outgoing_headers["X-Request-ID"] = request.state.request_id
         return StreamingResponse(
             iterator(),
             status_code=upstream.status_code,
@@ -246,7 +319,7 @@ async def forward_memory_request(path: str, request: Request, body: bytes) -> Re
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 )
 async def proxy_memory_endpoints(path: str, request: Request, _: Auth) -> Response:
-    body = await request.body()
+    body = await read_limited_body(request)
     return await forward_memory_request(path, request, body)
 
 
@@ -278,8 +351,8 @@ async def health() -> dict[str, Any]:
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request, _: Auth) -> Response:
     try:
-        payload = await request.json()
-    except ValueError as exc:
+        payload = json.loads(await read_limited_body(request))
+    except (ValueError, UnicodeDecodeError) as exc:
         raise HTTPException(status_code=400, detail="Request body must be valid JSON.") from exc
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="Request body must be a JSON object.")
@@ -315,7 +388,7 @@ async def chat_completions(request: Request, _: Auth) -> Response:
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 )
 async def proxy_other_endpoints(path: str, request: Request, _: Auth) -> Response:
-    body = await request.body()
+    body = await read_limited_body(request)
     stream = False
     if body and "json" in request.headers.get("content-type", ""):
         try:
