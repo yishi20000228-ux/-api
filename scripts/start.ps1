@@ -4,6 +4,9 @@ Set-Location (Join-Path $PSScriptRoot "..")
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     throw "Docker Desktop is required. Install and start Docker Desktop, then rerun this script."
 }
+if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+    throw "Python 3.11+ is required for local configuration and model setup. Install Python, then rerun this script."
+}
 if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
     Write-Host "Created .env. Set app keys and at least one model provider, then run again." -ForegroundColor Yellow
@@ -23,16 +26,16 @@ foreach ($name in @("LITELLM_MASTER_KEY", "MEMORY_API_KEY")) {
     }
 }
 
+python "scripts/generate_config.py"
+if ($LASTEXITCODE -ne 0) {
+    throw "Provider configuration failed. Set PROVIDER_n_BASE_URL, PROVIDER_n_API_KEY and PROVIDER_n_MODEL, or enable the local model."
+}
+
 # Kurolace is optional at runtime, but install its small CPU models on first start.
 # If GitHub is unavailable, continue with the built-in SQLite FTS/keyword fallback.
 python "scripts/download_kurolace_models.py"
 if ($LASTEXITCODE -ne 0) {
     Write-Warning "Kurolace models are unavailable; memory search will use keyword fallback until models are installed."
-}
-
-python "scripts/generate_config.py"
-if ($LASTEXITCODE -ne 0) {
-    throw "Provider configuration failed. Set PROVIDER_n_BASE_URL, PROVIDER_n_API_KEY and PROVIDER_n_MODEL, or enable the local model."
 }
 
 if ($envValues["ENABLE_LOCAL_MODEL"] -match "^(?i:true|1|yes)$") {
