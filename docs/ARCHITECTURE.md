@@ -15,7 +15,7 @@
 3. The gateway validates the key, bounds the request body, assigns/validates `X-Request-ID`, and optionally queries the memory service.
 4. Retrieved memory is capped and marked as untrusted reference data. The `X-Memory-Recall: false` header disables retrieval for a request without disabling opt-in capture.
 5. The gateway forwards the request to LiteLLM. SSE is passed through as chunks; the upstream is closed in a `finally` block, and an idle timeout emits an in-band SSE error instead of leaving a client hanging.
-6. If the UI explicitly enables “保存我的发言”, only a successful non-streaming user turn is sent to the memory service. Assistant replies are not captured.
+6. If the UI explicitly enables “保存我的发言”, only a successful non-streaming user turn is queued as a post-response background task to the memory service. Assistant replies are not captured.
 
 ## Why this split
 
@@ -29,7 +29,9 @@ The project does not scrape browser cookies, borrow third-party web sessions, by
 
 - **No custom retry after generation starts.** A timeout can occur after the provider accepted and billed a request. LiteLLM owns provider-aware retry/fallback behavior; the gateway does not replay a completion after it starts.
 - **SSE cleanup.** Stream chunks are relayed without full-response buffering. The HTTPX response and client are closed when the stream finishes, times out, or the client disconnects.
-- **Bounded inputs and waits.** Gateway request bodies default to 10 MiB. SSE idle timeout defaults to 90 seconds; upstream non-stream read timeout defaults to 300 seconds.
+- **Bounded inputs and waits.** Gateway request bodies default to 10 MiB. SSE idle timeout defaults to 90 seconds; upstream non-stream read timeout defaults to 300 seconds. Model calls use a bounded per-worker concurrency semaphore (default 48) with a short admission wait and return 429 + Retry-After when saturated.
+- **Pool isolation.** Model-provider requests and internal memory/health requests use separate HTTPX clients and connection pools. A long-running SSE stream cannot consume the memory service's connection capacity.
+- **Memory hot path.** Semantic vectors are read in bounded 4,096-row batches and scored with NumPy matrix operations. The query loads only span text and embeddings; complete memory records are fetched only for top-ranked results.
 - **Request tracing.** A valid client request ID is preserved; otherwise the gateway generates a UUID and forwards it. No prompt, completion, or API key is written to application logs by the gateway.
 - **Memory trust boundary.** Retrieved notes are explicitly untrusted. Automatic capture is opt-in and filters common key/password patterns, but the filter is not a full DLP system.
 - **Local-first storage.** SQLite memory and embedding vectors are plaintext at rest. Use OS disk encryption and do not store passwords, cookies, recovery codes, or provider keys in memory.
@@ -43,6 +45,8 @@ The project does not scrape browser cookies, borrow third-party web sessions, by
 - [bxbyfy-hash/kurolace-memory-models](https://github.com/bxbyfy-hash/kurolace-memory-models): local ONNX embedding and reranker model assets; their weights/datasets have separate usage and licensing terms.
 - [PDiTO/llm-gateway](https://github.com/PDiTO/llm-gateway): request IDs, SSE-aware cleanup, explicit timeout behavior, and the rule against retrying a partially delivered completion.
 - [tanxena/llmgw](https://github.com/tanxena/llmgw): unbuffered streaming and bounded stream-idle handling.
+- [maximhq/bifrost](https://github.com/maximhq/bifrost): provider connection keep-alive tuning and independent transport limits.
+- [Rhed-Dev/llm-inference-gateway](https://github.com/Rhed-Dev/llm-inference-gateway): concurrency controls, stream cleanup, and offline deterministic tests.
 
 These are design references, not copied source code.
 
