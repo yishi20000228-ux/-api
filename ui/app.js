@@ -86,7 +86,8 @@ async function sendChat(e) {
   } catch(err) { state.messages.push({role:"assistant",content:"请求失败："+err.message}); }
   finally { state.busy=false; $("#send-btn").disabled=false; renderMessages(); }
 }
-$("#chat-form").addEventListener("submit",sendChat);\n$("#clear-chat").addEventListener("click",()=>{if(!state.messages.length||confirm("清空当前设备保存的对话记录？")){state.messages=[];renderMessages();}});
+$("#chat-form").addEventListener("submit",sendChat);
+$("#clear-chat").addEventListener("click",()=>{if(!state.messages.length||confirm("清空当前设备保存的对话记录？")){state.messages=[];renderMessages();}});
 $("#prompt").addEventListener("keydown",(e)=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#chat-form").requestSubmit();}});
 async function loadMemories() {
   const root=$("#memory-list"); root.innerHTML='<div class="empty-state">正在加载…</div>';
