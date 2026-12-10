@@ -216,38 +216,47 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
     query_vector = query_vectors[0]
     np = ENGINE.numpy
 
+    # Fetch only vector payloads and span text on the hot path. Selecting m.*
+    # here duplicates full memory records once for every sentence/span.
+    best: dict[str, dict[str, object]] = {}
     with connect() as db:
         total_memories = db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
         indexed_memories = db.execute("SELECT COUNT(DISTINCT memory_id) FROM memory_spans").fetchone()[0]
         if indexed_memories < total_memories:
             return None
-        rows = db.execute(
-            """
-            SELECT m.*, s.text AS matched_span, s.embedding
-            FROM memory_spans s
-            JOIN memories m ON m.id = s.memory_id
-            """
-        ).fetchall()
-    if not rows:
-        return None
-
-    best: dict[str, dict[str, object]] = {}
-    for row in rows:
-        try:
-            vector = np.frombuffer(row["embedding"], dtype=np.float32)
-            if vector.shape != query_vector.shape:
+        cursor = db.execute("SELECT memory_id, text, embedding FROM memory_spans")
+        # Bound temporary NumPy allocations while still scoring each batch in C.
+        while True:
+            rows = cursor.fetchmany(4096)
+            if not rows:
+                break
+            vectors = []
+            memory_ids: list[str] = []
+            span_texts: list[str] = []
+            for row in rows:
+                try:
+                    vector = np.frombuffer(row["embedding"], dtype=np.float32)
+                    if vector.shape != query_vector.shape:
+                        continue
+                    vectors.append(vector)
+                    memory_ids.append(row["memory_id"])
+                    span_texts.append(row["text"])
+                except (ValueError, TypeError):
+                    continue
+            if not vectors:
                 continue
-            cosine = float(np.dot(query_vector, vector))
-            memory_id = row["id"]
-            previous = best.get(memory_id)
-            if previous is None or cosine > float(previous["cosine"]):
-                best[memory_id] = {
-                    "row": row,
-                    "cosine": cosine,
-                    "matched_span": row["matched_span"],
-                }
-        except (ValueError, TypeError):
-            continue
+
+            scores = np.stack(vectors).astype(np.float32, copy=False) @ query_vector
+            for index, raw_score in enumerate(scores):
+                cosine = float(raw_score)
+                memory_id = memory_ids[index]
+                previous = best.get(memory_id)
+                if previous is None or cosine > float(previous["cosine"]):
+                    best[memory_id] = {
+                        "memory_id": memory_id,
+                        "cosine": cosine,
+                        "matched_span": span_texts[index],
+                    }
 
     if not best or len(best) < indexed_memories:
         return None
@@ -283,9 +292,21 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
         key=lambda pair: pair[1],
         reverse=True,
     )[:limit]
+    memory_ids_to_fetch = [str(item["memory_id"]) for item, _ in ranked]
+    placeholders = ",".join("?" for _ in memory_ids_to_fetch)
+    with connect() as db:
+        record_rows = db.execute(
+            f"SELECT * FROM memories WHERE id IN ({placeholders})",
+            memory_ids_to_fetch,
+        ).fetchall()
+    records_by_id = {row["id"]: row for row in record_rows}
+
     results: list[MemoryRecord] = []
     for item, score in ranked:
-        base = row_to_record(item["row"])
+        row = records_by_id.get(str(item["memory_id"]))
+        if row is None:
+            continue
+        base = row_to_record(row)
         record_data = base.model_dump()
         record_data.update(
             {
@@ -296,7 +317,6 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
         )
         results.append(MemoryRecord(**record_data))
     return results
-
 
 init_db()
 rebuild_missing_vectors()

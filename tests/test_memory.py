@@ -134,3 +134,51 @@ def test_empty_semantic_reindex_clears_stale_vectors(monkeypatch):
     with memory_module.connect() as db:
         count = db.execute("SELECT COUNT(*) FROM memory_spans WHERE memory_id=?", (memory_id,)).fetchone()[0]
     assert count == 0
+
+
+def test_semantic_search_vectorizes_scores_and_fetches_only_top_records(monkeypatch):
+    import numpy as np
+
+    # Keep this performance-focused test independent from earlier test records.
+    with memory_module.connect() as db:
+        db.execute("DELETE FROM memories_fts")
+        db.execute("DELETE FROM memory_spans")
+        db.execute("DELETE FROM memories")
+
+    class FakeEngine:
+        available = True
+        numpy = np
+
+        @staticmethod
+        def encode(_texts, max_length=256):
+            return [np.asarray([1.0, 0.0], dtype=np.float32)]
+
+        @staticmethod
+        def score_pairs(_query, candidates, max_length=256, batch_size=4):
+            return [-1.0 for _ in candidates]
+
+        @staticmethod
+        def z_normalize(values):
+            return [float(value) for value in values]
+
+    monkeypatch.setattr(memory_module, "safe_index_memory", lambda *_args, **_kwargs: None)
+    created = client.post(
+        "/v1/memories",
+        headers=AUTH,
+        json={"content": "向量化语义检索性能测试内容", "tags": ["performance"]},
+    )
+    assert created.status_code == 201
+    memory_id = created.json()["id"]
+    with memory_module.connect() as db:
+        db.execute(
+            "INSERT INTO memory_spans(memory_id, ordinal, text, embedding) VALUES (?, ?, ?, ?)",
+            (memory_id, 0, "semantic search target span", np.asarray([1.0, 0.0], dtype=np.float32).tobytes()),
+        )
+
+    monkeypatch.setattr(memory_module, "ENGINE", FakeEngine())
+    results = memory_module.semantic_search("semantic search", 5)
+    assert results is not None
+    assert len(results) == 1
+    assert results[0].id == memory_id
+    assert results[0].matched_span == "semantic search target span"
+    assert results[0].retrieval == "kurolace-embedding+reranker"

@@ -299,3 +299,88 @@ def test_gateway_lifespan_creates_and_closes_shared_http_client():
 
     assert shared_client.is_closed
     assert gateway.app.state.http_client is None
+
+
+
+def test_gateway_rejects_when_upstream_concurrency_is_exhausted(monkeypatch):
+    import asyncio
+    import pytest
+    from fastapi import HTTPException
+    import gateway.app as gateway
+
+    async def scenario():
+        semaphore = asyncio.Semaphore(1)
+        monkeypatch.setattr(gateway.app.state, "upstream_semaphore", semaphore, raising=False)
+        monkeypatch.setattr(gateway, "UPSTREAM_QUEUE_TIMEOUT_SECONDS", 0.01)
+        await semaphore.acquire()
+        try:
+            with pytest.raises(HTTPException) as error:
+                await gateway.acquire_upstream_slot()
+            assert error.value.status_code == 429
+            assert error.value.headers["Retry-After"] == "1"
+        finally:
+            semaphore.release()
+
+    asyncio.run(scenario())
+
+
+def test_gateway_lifespan_isolates_and_closes_upstream_pools():
+    import httpx
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    with TestClient(gateway.app):
+        model_client = gateway.app.state.http_client
+        memory_client = gateway.app.state.memory_http_client
+        assert isinstance(model_client, httpx.AsyncClient)
+        assert isinstance(memory_client, httpx.AsyncClient)
+        assert model_client is not memory_client
+        assert not model_client.is_closed
+        assert not memory_client.is_closed
+        assert gateway.app.state.upstream_semaphore._value == gateway.UPSTREAM_MAX_CONCURRENCY
+
+    assert model_client.is_closed
+    assert memory_client.is_closed
+    assert gateway.app.state.http_client is None
+    assert gateway.app.state.memory_http_client is None
+    assert gateway.app.state.upstream_semaphore is None
+
+
+
+def test_stream_releases_upstream_slot_after_completion(monkeypatch):
+    import httpx
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    chunk = b"data: [DONE]\n\n"
+
+    class EventStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield chunk
+
+        async def aclose(self):
+            return None
+
+    def upstream(_request):
+        return httpx.Response(200, stream=EventStream(), headers={"content-type": "text/event-stream"})
+
+    original_client = httpx.AsyncClient
+
+    def fake_client(*args, **kwargs):
+        return original_client(transport=httpx.MockTransport(upstream), **kwargs)
+
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "test-client-key")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-upstream-key")
+    monkeypatch.setattr(gateway, "MEMORY_API_KEY", "")
+    monkeypatch.setattr(gateway, "UPSTREAM_MAX_CONCURRENCY", 1)
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", fake_client)
+
+    with TestClient(gateway.app) as client:
+        response = client.post(
+            "/v1/chat/completions",
+            headers={"Authorization": "Bearer test-client-key"},
+            json={"model": "test", "stream": True, "messages": [{"role": "user", "content": "hello"}]},
+        )
+        assert response.status_code == 200
+        assert "data: [DONE]" in response.text
+        assert gateway.app.state.upstream_semaphore._value == 1

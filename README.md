@@ -15,6 +15,7 @@
 - 简洁中文 Web UI / PWA：对话、模型切换、记忆召回/用户发言自动保存、记忆搜索/编辑/导出/删除、连接检测；Windows 可通过 Edge 安装，Android 提供 Capacitor APK 客户端。UI 默认将 API Hub 密钥保存在当前浏览器会话；用户可主动勾选长期记住后写入本机 localStorage。记忆服务密钥留在 Docker 内部，不暴露给浏览器。
 - Android APK：GitHub Actions 自动构建 debug APK；APK 是连接 Windows/服务器后端的客户端，不在手机本机运行 Docker 服务。手机与后端主机需在可信局域网内，Android 设置页填写服务地址。若其他 Android 客户端需直接调用 API，可单独启用 `API_BIND_ADDRESS=0.0.0.0`，默认仍只监听本机。
 - Docker Compose：独立启动 UI、API、记忆服务和聊天网关，默认仅监听本机。
+- 网关资源隔离：模型请求与记忆/健康检查使用独立 HTTP 连接池；模型上游有每进程并发上限，超载时短暂等待后返回标准 429 + Retry-After，SSE 流在结束/断开/超时后释放并发槽。
 
 ## 快速开始
 
@@ -37,5 +38,7 @@ OpenAI 兼容只代表接口协议相近，不代表模型能力完全相同。�
 - Kurolace memory models：https://github.com/bxbyfy-hash/kurolace-memory-models
 - PDiTO LLM Gateway（SSE / request tracing design reference）：https://github.com/PDiTO/llm-gateway
 - tanxena llmgw（streaming reliability design reference）：https://github.com/tanxena/llmgw
+- Bifrost（独立连接池、keep-alive 与上游负载控制参考）：https://github.com/maximhq/bifrost
+- Rhed-Dev/llm-inference-gateway（有界并发、SSE 生命周期、故障隔离设计参考）：https://github.com/Rhed-Dev/llm-inference-gateway
 
 第三方组件保留各自许可证。本项目代码采用 MIT License。

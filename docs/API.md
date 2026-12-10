@@ -48,7 +48,8 @@ The gateway accepts the client bearer key and forwards supported OpenAI-compatib
 - Passes SSE through without buffering, closes upstream resources on disconnect, and emits an in-band SSE error if no chunk arrives within `STREAM_IDLE_TIMEOUT_SECONDS`.
 - Retrieves relevant memories and injects them as explicitly untrusted context by default.
 - Can disable recall for one request with `X-Memory-Recall: false`.
-- Saves only the latest user text when `X-Memory-Capture: true` is set and the request succeeds with a non-streaming response. Capture is opt-in in the UI and filters common secret-like patterns; this is a safety filter, not a complete DLP system.
+- Saves only the latest user text when `X-Memory-Capture: true` is set and the request succeeds with a non-streaming response. The memory write runs after the model response is sent, so optional capture latency is not added to the response path. Capture is opt-in in the UI and filters common secret-like patterns; this is a safety filter, not a complete DLP system.
+- Uses separate model and memory HTTP connection pools. Model calls are limited to `UPSTREAM_MAX_CONCURRENCY` in-flight requests per gateway worker (default 48); if the slot is not available within `UPSTREAM_QUEUE_TIMEOUT_SECONDS` (default 0.25s), the gateway returns an OpenAI-style `429` with `Retry-After: 1`. A streaming request holds its slot until the stream ends, times out, or is closed.
 
 The UI's **记忆召回** switch controls recall independently from **保存我的发言**. If capture is enabled while stream mode is selected, the UI switches that request to non-streaming so it can confirm success before saving the user turn.
 
@@ -64,7 +65,7 @@ The browser should call these same-origin paths through the gateway; it must not
 - `DELETE /memory/v1/memories/{id}`
 - `DELETE /memory/v1/memories?confirm=true`
 
-The raw memory service at port 8010 uses `Authorization: Bearer <MEMORY_API_KEY>` and is bound to localhost by default. It supports authenticated CRUD, export, FTS5/CJK fallback, and optional Kurolace semantic recall/reranking.
+The raw memory service at port 8010 uses `Authorization: Bearer <MEMORY_API_KEY>` and is bound to localhost by default. It supports authenticated CRUD, export, FTS5/CJK fallback, and optional Kurolace semantic recall/reranking. Semantic recall scans vector rows in bounded batches, computes each batch with NumPy, and fetches full memory records only for the final top results.
 
 ## Health and metrics
 
