@@ -78,6 +78,12 @@ async function api(path,opts={}) {
       return rows.filter(x=>!term || (x.content+" "+(x.tags||[]).join(" ")).toLocaleLowerCase().includes(term)).slice(0,Number(query.get("limit")||100));
     }
     if(route==="/memory/v1/memories/export") return rows;
+    if(route==="/memory/v1/memories/import" && opts.method==="POST") {
+      const body=JSON.parse(opts.body||"{}");
+      if(!Array.isArray(body.memories)) throw new Error("备份中的记忆列表无效");
+      writeLocalMemories(body.memories);
+      return {ok:true,count:body.memories.length};
+    }
     if(route==="/memory/v1/memories" && opts.method==="POST") {
       const body=JSON.parse(opts.body||"{}"); const row={id:crypto.randomUUID(),content:body.content,tags:body.tags||[],source:body.source||"manual",created_at:new Date().toISOString(),updated_at:new Date().toISOString()};
       writeLocalMemories([row,...rows]); return row;
@@ -256,14 +262,120 @@ async function loadMemories(query = "") {
 $("#memory-search-form").addEventListener("submit",(e)=>{e.preventDefault();loadMemories($("#memory-query").value);});
 $("#clear-memory-search").addEventListener("click",()=>{$("#memory-query").value="";loadMemories();});
 $("#add-memory").addEventListener("click",()=>{editingMemoryId=null;$("#memory-dialog-title").textContent="添加一条记忆";$("#save-memory").textContent="保存记忆";$("#memory-content").value="";$("#memory-tags").value="";$("#memory-dialog").showModal();});
-$("#export-memories").addEventListener("click",async()=>{
+const BACKUP_VERSION = 1;
+const BACKUP_MAX_BYTES = 50 * 1024 * 1024;
+function currentBackupSettings() {
+  return {
+    mode: connectionMode(),
+    providerUrl: providerBase(),
+    model: providerModel(),
+    serverUrl: serverBase()
+  };
+}
+function validateBackup(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("文件不是有效的 API Hub 备份");
+  if (value.version !== BACKUP_VERSION) throw new Error("不支持此备份版本");
+  if (!Array.isArray(value.chats) || value.chats.length > 120) throw new Error("聊天记录列表无效或数量超出限制");
+  const chats = value.chats.map((item) => {
+    if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string" || item.content.length > 1000000) throw new Error("聊天记录中存在无效内容");
+    return { role: item.role, content: item.content };
+  });
+  if (!Array.isArray(value.memories) || value.memories.length > 10000) throw new Error("记忆列表无效或数量超出限制");
+  const memories = value.memories.map((item) => {
+    if (!item || typeof item.content !== "string" || !item.content.trim() || item.content.length > 20000) throw new Error("记忆内容无效");
+    if (item.tags !== undefined && (!Array.isArray(item.tags) || item.tags.length > 30 || item.tags.some((tag) => typeof tag !== "string" || tag.length > 100))) throw new Error("记忆标签无效");
+    return {
+      id: typeof item.id === "string" && item.id.length <= 64 ? item.id : crypto.randomUUID(),
+      content: item.content,
+      tags: item.tags || [],
+      source: typeof item.source === "string" ? item.source.slice(0, 80) : "import",
+      created_at: typeof item.created_at === "string" ? item.created_at : new Date().toISOString(),
+      updated_at: typeof item.updated_at === "string" ? item.updated_at : new Date().toISOString()
+    };
+  });
+  const settings = value.settings && typeof value.settings === "object" && !Array.isArray(value.settings) ? value.settings : {};
+  const safeSettings = {
+    mode: ["standalone", "gateway"].includes(settings.mode) ? settings.mode : connectionMode(),
+    providerUrl: typeof settings.providerUrl === "string" && settings.providerUrl.length <= 2048 ? settings.providerUrl : providerBase(),
+    model: typeof settings.model === "string" && settings.model.length <= 256 ? settings.model : providerModel(),
+    serverUrl: typeof settings.serverUrl === "string" && settings.serverUrl.length <= 2048 ? settings.serverUrl : serverBase()
+  };
+  return { chats, memories, settings: safeSettings };
+}
+async function downloadBackup(backup) {
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+  const file = new File([blob], "api-hub-backup.json", { type: "application/json" });
+  if (isNative() && navigator.share && navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ title: "API Hub 备份", text: "API Hub 本机数据备份", files: [file] });
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = file.name; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+$("#export-backup").addEventListener("click", async () => {
+  const button = $("#export-backup");
+  button.disabled = true;
   try {
-    const data=await api("/memory/v1/memories/export");
-    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
-    const url=URL.createObjectURL(blob);
-    const link=document.createElement("a");link.href=url;link.download="api-hub-memories.json";link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-  } catch(e) { alert(e.message); }
+    const exported = await api("/memory/v1/memories/export");
+    const memories = Array.isArray(exported) ? exported : exported.memories;
+    if (!Array.isArray(memories)) throw new Error("无法读取记忆数据");
+    const backup = {
+      version: BACKUP_VERSION,
+      exportedAt: new Date().toISOString(),
+      chats: state.messages,
+      memories: memories.map(({ id, content, tags, source, created_at, updated_at }) => ({ id, content, tags, source, created_at, updated_at })),
+      settings: currentBackupSettings()
+    };
+    await downloadBackup(backup);
+    $("#backup-status").textContent = "备份已生成；API Key 和密钥不会写入文件。";
+  } catch (error) {
+    $("#backup-status").textContent = error.message || "备份失败";
+  } finally { button.disabled = false; }
+});
+$("#import-backup").addEventListener("click", () => $("#backup-file").click());
+$("#backup-file").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    if (file.size > BACKUP_MAX_BYTES) throw new Error("备份文件过大（上限 50 MB）");
+    const parsed = JSON.parse(await file.text());
+    const backup = validateBackup(parsed);
+    if (!confirm("导入会替换当前设备的聊天记录和长期记忆，并恢复普通设置。现有 API Key、Token 和密钥会保留不变。继续吗？")) return;
+    const previousChats = localStorage.getItem("api-hub-messages");
+    const previousSettings = {
+      mode: localStorage.getItem(MODE_NAME), provider: localStorage.getItem(PROVIDER_NAME),
+      model: localStorage.getItem(MODEL_NAME), server: localStorage.getItem(SERVER_NAME)
+    };
+    try {
+      localStorage.setItem("api-hub-messages", JSON.stringify(backup.chats));
+      await api("/memory/v1/memories/import", { method: "POST", body: JSON.stringify({ memories: backup.memories }) });
+      localStorage.setItem(MODE_NAME, backup.settings.mode);
+      localStorage.setItem(PROVIDER_NAME, backup.settings.providerUrl);
+      localStorage.setItem(MODEL_NAME, backup.settings.model);
+      if (backup.settings.serverUrl) localStorage.setItem(SERVER_NAME, backup.settings.serverUrl);
+      else localStorage.removeItem(SERVER_NAME);
+    } catch (error) {
+      if (previousChats === null) localStorage.removeItem("api-hub-messages");
+      else localStorage.setItem("api-hub-messages", previousChats);
+      for (const [keyName, value] of [[MODE_NAME, previousSettings.mode], [PROVIDER_NAME, previousSettings.provider], [MODEL_NAME, previousSettings.model], [SERVER_NAME, previousSettings.server]]) {
+        if (value === null) localStorage.removeItem(keyName); else localStorage.setItem(keyName, value);
+      }
+      throw error;
+    }
+    state.messages = backup.chats;
+    renderMessages();
+    $("#connection-mode").value = backup.settings.mode;
+    $("#provider-url").value = backup.settings.providerUrl;
+    $("#provider-model").value = backup.settings.model;
+    $("#server-url").value = backup.settings.serverUrl;
+    await loadMemories();
+    $("#backup-status").textContent = "导入成功。API Key、Token 和密钥未被覆盖；请检查连接设置后测试连接。";
+  } catch (error) {
+    $("#backup-status").textContent = error.message || "导入失败；原有数据未被主动清除。";
+  }
 });
 $("#memory-form").addEventListener("submit",async(e)=>{
   if(e.submitter?.value==="cancel") return;
