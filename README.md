@@ -11,11 +11,12 @@
 - Ollama：可选本地推理服务，独立 Docker 容器。
 - Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、单条读取、写入、搜索、导出和删除。
 - Memory-aware chat gateway：检索相关记忆并注入 Chat Completions 上下文；直接 API 仍保留。
-- Docker Compose：独立启动 API、记忆服务和聊天网关，默认仅监听本机。
+- 简洁中文 Web UI / PWA：对话、模型切换、记忆开关、记忆增删、连接检测；Windows 浏览器和 Android 浏览器可安装为桌面应用。
+- Docker Compose：独立启动 UI、API、记忆服务和聊天网关，默认仅监听本机。
 
 ## 快速开始
 
-按 `docs/QUICKSTART-WINDOWS.md` 配置。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型（需要下载模型权重）。
+按 `docs/QUICKSTART-WINDOWS.md` 配置。启动后打开 `http://127.0.0.1:8080` 使用图形界面。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型（需要下载模型权重）。
 
 - 直接 API：`http://127.0.0.1:4000/v1`
 - 带记忆 API：`http://127.0.0.1:4010/v1`
