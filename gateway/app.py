@@ -297,7 +297,6 @@ async def forward_memory_request(path: str, request: Request, body: bytes) -> Re
         }
         headers["Authorization"] = f"Bearer {MEMORY_API_KEY}"
         headers["X-Request-ID"] = request.state.request_id
-        headers["X-Request-ID"] = request.state.request_id
         try:
             upstream = await client.request(
                 request.method,
