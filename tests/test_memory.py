@@ -61,3 +61,21 @@ def test_memory_crud_search_export_and_auth():
 
     remaining = client.get("/v1/memories", headers=AUTH)
     assert all(item["id"] != memory_id for item in remaining.json())
+
+
+
+def test_create_survives_optional_semantic_index_failure(monkeypatch):
+    def fail_index(*_args, **_kwargs):
+        raise RuntimeError("simulated ONNX failure")
+
+    monkeypatch.setattr("app.index_memory", fail_index)
+    response = client.post(
+        "/v1/memories",
+        headers=AUTH,
+        json={"content": "即使语义模型暂时不可用，记忆也必须保存", "tags": ["可靠性"]},
+    )
+    assert response.status_code == 201
+    memory_id = response.json()["id"]
+    fetched = client.get(f"/v1/memories/{memory_id}", headers=AUTH)
+    assert fetched.status_code == 200
+    assert "语义模型暂时不可用" in fetched.json()["content"]
