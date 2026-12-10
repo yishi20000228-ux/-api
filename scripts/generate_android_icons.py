@@ -14,7 +14,7 @@ sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 for density, size in sizes.items():
     folder = RES / f"mipmap-{density}"
     folder.mkdir(parents=True, exist_ok=True)
-    for name in ("ic_launcher.png", "ic_launcher_foreground.png"):
+    for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
         cairosvg.svg2png(
             url=str(SOURCE),
             write_to=str(folder / name),
@@ -24,15 +24,14 @@ for density, size in sizes.items():
 
 adaptive = RES / "mipmap-anydpi-v26"
 adaptive.mkdir(parents=True, exist_ok=True)
-(adaptive / "ic_launcher.xml").write_text(
-    """<?xml version="1.0" encoding="utf-8"?>
+adaptive_xml = """<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background"/>
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
 </adaptive-icon>
-""",
-    encoding="utf-8",
-)
+"""
+(adaptive / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
+(adaptive / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
 
 values = RES / "values"
 values.mkdir(parents=True, exist_ok=True)
