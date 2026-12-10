@@ -15,7 +15,7 @@ services:
     volumes:
       - ./config/litellm.generated.yaml:/app/config.yaml:ro
     ports:
-      - "${API_BIND_ADDRESS:-127.0.0.1}:4000:4000"
+      - "127.0.0.1:4000:4000"
     restart: unless-stopped
 
   memory:
@@ -39,6 +39,7 @@ services:
       context: ./gateway
     environment:
       LITELLM_BASE_URL: http://litellm:4000/v1
+      API_HUB_KEY: ${API_HUB_KEY:?Set API_HUB_KEY in .env}
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
       MEMORY_BASE_URL: http://memory:8010
       MEMORY_API_KEY: ${MEMORY_API_KEY:?Set MEMORY_API_KEY in .env}
