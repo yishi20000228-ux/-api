@@ -25,3 +25,6 @@ data/
 Thumbs.db
 .vscode/
 .idea/
+
+# Generated from local browser-authorized model list
+config/litellm.generated.yaml
