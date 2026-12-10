@@ -55,7 +55,7 @@ Local model speed depends on your computer's hardware and available memory.
 
 ## 5. Android access
 
-The services bind to Windows localhost by default. To use the UI from an Android device on the same trusted Wi-Fi, change only the UI port mapping in `docker-compose.yml` from `127.0.0.1:8080:8080` to `8080:8080`, then allow port 8080 only on the Windows private network firewall profile. Open `http://PC-LAN-IP:8080` on Android and use the browser's Add to Home Screen option. Keep the internal API ports bound to localhost; the UI proxies requests inside the Docker network. Do not expose these ports directly to the public internet.
+The services bind to Windows localhost by default. To open the UI from an Android device on the same trusted Wi-Fi, change only the UI port mapping in `docker-compose.yml` from `127.0.0.1:8080:8080` to `8080:8080`, then allow port 8080 only on the Windows private network firewall profile. Open `http://PC-LAN-IP:8080` on Android. You can use it in the browser; an Add to Home Screen shortcut may be offered. **Important:** browsers require HTTPS (or localhost) for full PWA installation and service-worker offline support, so plain LAN HTTP is not a fully installable/offline PWA. Keep the internal API ports bound to localhost; the UI proxies requests inside the Docker network. Do not expose these ports directly to the public internet.
 
 ## 6. Important limits and privacy
 
