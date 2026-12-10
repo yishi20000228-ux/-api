@@ -36,3 +36,4 @@ jobs:
         run: |
           docker build -t ai-api-hub-memory ./memory
           docker build -t ai-api-hub-chat-gateway ./gateway
+          docker build -t ai-api-hub-ui ./ui
