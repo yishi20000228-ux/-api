@@ -55,7 +55,6 @@ def test_gateway_auth_separates_client_and_upstream_keys(monkeypatch):
 
 
 def test_memory_capture_requires_opt_in_and_filters_secrets(monkeypatch):
-    import asyncio
     from fastapi import Response
     from fastapi.testclient import TestClient
     import gateway.app as gateway
