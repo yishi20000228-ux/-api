@@ -23,13 +23,22 @@ const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replac
 const endpoint = (path) => connectionMode() === "standalone" ? providerBase() + path.replace(/^\/api\/v1/, "") : serverBase() + path;
 const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
 async function loadSecureKey() {
+  const legacyKey = localStorage.getItem(KEY_NAME) || "";
   try {
     if (isNative()) {
       if (!secureStore()) throw new Error("Android 安全存储插件未加载，已阻止不安全的密钥保存。");
       const result = await secureStore().get({ key: KEY_NAME });
       runtimeKey = result?.value || "";
-    } else runtimeKey = sessionStorage.getItem(KEY_NAME) || "";
+      if (!runtimeKey && legacyKey) {
+        await secureStore().set({ key: KEY_NAME, value: legacyKey });
+        runtimeKey = legacyKey;
+      }
+    } else {
+      runtimeKey = sessionStorage.getItem(KEY_NAME) || legacyKey;
+      if (legacyKey && !sessionStorage.getItem(KEY_NAME)) sessionStorage.setItem(KEY_NAME, legacyKey);
+    }
   } catch(error) { runtimeKey = ""; if(isNative()) setStatus(error.message); }
+  finally { localStorage.removeItem(KEY_NAME); }
 }
 async function saveSecureKey(value) {
   if (isNative()) {
@@ -42,6 +51,7 @@ async function saveSecureKey(value) {
 async function removeSecureKey() {
   runtimeKey = "";
   sessionStorage.removeItem(KEY_NAME);
+  localStorage.removeItem(KEY_NAME);
   try { if (secureStore()) await secureStore().remove({ key: KEY_NAME }); } catch { /* key may not exist */ }
 }
 const localMemoryKey = "api-hub-local-memories";
