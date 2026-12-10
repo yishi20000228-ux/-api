@@ -87,3 +87,30 @@ def test_memory_capture_requires_opt_in_and_filters_secrets(monkeypatch):
     assert gateway.is_safe_memory_candidate("这是一条足够长的普通用户发言")
     assert not gateway.is_safe_memory_candidate("sk-" + "A" * 30)
     assert not gateway.is_safe_memory_candidate("pass" + "word=do-not-store-this-value")
+
+
+def test_memory_api_proxy_uses_gateway_auth(monkeypatch):
+    from fastapi import Response
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    calls = []
+
+    async def fake_memory(path, request, body):
+        calls.append((path, request.method, body))
+        return Response(content=b"[]", media_type="application/json")
+
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "forward_memory_request", fake_memory)
+    client = TestClient(gateway.app)
+
+    denied = client.get("/memory/v1/memories")
+    assert denied.status_code == 401
+    assert calls == []
+
+    allowed = client.get(
+        "/memory/v1/memories?limit=1",
+        headers={"Authorization": "Bearer test-master-key"},
+    )
+    assert allowed.status_code == 200
+    assert calls == [("v1/memories", "GET", b"")]
