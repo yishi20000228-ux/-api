@@ -243,3 +243,43 @@ def test_memory_recall_can_be_disabled_without_disabling_capture(monkeypatch):
     )
     assert response.status_code == 200
     assert calls == []
+
+
+
+def test_other_openai_routes_preserve_sse_streaming(monkeypatch):
+    import httpx
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    seen = {}
+
+    class EventStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"data: [DONE]\n\n"
+
+        async def aclose(self):
+            return None
+
+    def upstream(request):
+        seen["path"] = request.url.path
+        seen["body"] = request.read()
+        return httpx.Response(200, stream=EventStream(), headers={"content-type": "text/event-stream"})
+
+    original_client = httpx.AsyncClient
+
+    def fake_client(*args, **kwargs):
+        return original_client(transport=httpx.MockTransport(upstream), **kwargs)
+
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "test-client-key")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-upstream-key")
+    client = TestClient(gateway.app)
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", fake_client)
+    response = client.post(
+        "/v1/completions",
+        headers={"Authorization": "Bearer test-client-key"},
+        json={"model": "test", "prompt": "hello", "stream": True},
+    )
+    assert response.status_code == 200
+    assert seen["path"].endswith("/completions")
+    assert b'"stream":true' in seen["body"]
+    assert "data: [DONE]" in response.text
