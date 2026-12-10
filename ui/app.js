@@ -7,10 +7,8 @@ const loadMessages = () => {
 };
 const state = { messages: loadMessages(), models: [], busy: false };
 const KEY_NAME = "api-hub-key";
-const MEMORY_KEY_NAME = "api-hub-memory-key";
 const key = () => localStorage.getItem(KEY_NAME) || "";
-const memoryKey = () => localStorage.getItem(MEMORY_KEY_NAME) || "";
-const headers = (path) => ({ Authorization: "Bearer " + (path.startsWith("/memory/") ? memoryKey() : key()), "Content-Type": "application/json" });
+const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function setStatus(text, ok=false) { $("#connection-label").textContent=text; $(".status-dot").classList.toggle("ok",ok); }
 function showPage(name) {
@@ -23,7 +21,7 @@ function showPage(name) {
 document.querySelectorAll(".nav").forEach((b)=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 $("#mobile-settings").addEventListener("click",()=>showPage("settings"));
 async function api(path,opts={}) {
-  const r=await fetch(path,{...opts,headers:{...headers(path),...(opts.headers||{})}});
+  const r=await fetch(path,{...opts,headers:{...headers(),...(opts.headers||{})}});
   const t=await r.text(); let data;
   try { data=JSON.parse(t); } catch { data=t; }
   if(!r.ok) throw new Error(data?.detail||data?.error?.message||("HTTP "+r.status));
@@ -45,19 +43,18 @@ async function checkHealth() {
 }
 async function testConnection() {
   if(!key()) throw new Error("请先输入 API Hub 密钥");
-  if(!memoryKey()) throw new Error("请再输入记忆服务密钥");
   await loadModels();
   await api("/memory/v1/memories?limit=1");
   await checkHealth();
 }
 $("#save-settings").addEventListener("click",async()=>{
-  const v=$("#api-key").value.trim(); const mv=$("#memory-key").value.trim(); if(v) localStorage.setItem(KEY_NAME,v); if(mv) localStorage.setItem(MEMORY_KEY_NAME,mv);
+  const v=$("#api-key").value.trim(); if(v) localStorage.setItem(KEY_NAME,v);
   $("#settings-status").textContent="正在测试…";
   try { await testConnection(); $("#settings-status").textContent="连接成功"; $("#settings-status").classList.add("success"); $("#settings-status").classList.remove("error"); }
   catch(e) { $("#settings-status").textContent=e.message; $("#settings-status").style.color="var(--red)"; setStatus("连接失败"); }
 });
 $("#forget-settings").addEventListener("click",()=>{
-  localStorage.removeItem(KEY_NAME); localStorage.removeItem(MEMORY_KEY_NAME); $("#api-key").value=""; $("#memory-key").value="";
+  localStorage.removeItem(KEY_NAME); $("#api-key").value="";
   $("#model-select").innerHTML='<option value="">先配置 API 连接</option>';
   setStatus("尚未连接"); $("#settings-status").textContent="已清除当前浏览器保存的密钥";
 });
@@ -110,7 +107,7 @@ $("#memory-form").addEventListener("submit",async(e)=>{
     $("#memory-dialog").close(); $("#memory-content").value=""; $("#memory-tags").value=""; await loadMemories();
   } catch(err) { alert(err.message); }
 });
-$("#api-key").value=key(); $("#memory-key").value=memoryKey();
+$("#api-key").value=key();
 renderMessages();
 if(key()) testConnection().catch(()=>setStatus("连接失败"));
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
