@@ -182,3 +182,42 @@ def test_semantic_search_vectorizes_scores_and_fetches_only_top_records(monkeypa
     assert results[0].id == memory_id
     assert results[0].matched_span == "semantic search target span"
     assert results[0].retrieval == "kurolace-embedding+reranker"
+
+
+def test_atomic_memory_backup_restore_and_validation():
+    first = client.post(
+        "/v1/memories",
+        headers=AUTH,
+        json={"content": "旧设备中的记忆", "tags": ["old"]},
+    )
+    assert first.status_code == 201
+    replacement = {
+        "id": "restore-memory-1",
+        "content": "从 JSON 备份恢复的记忆",
+        "tags": ["restore", "测试"],
+        "source": "manual",
+        "created_at": "2026-12-10T00:00:00+00:00",
+        "updated_at": "2026-12-10T00:00:00+00:00",
+    }
+    restored = client.post("/v1/memories/import", headers=AUTH, json={"memories": [replacement]})
+    assert restored.status_code == 200
+    assert restored.json()["count"] == 1
+    rows = client.get("/v1/memories?limit=100", headers=AUTH).json()
+    assert [row["id"] for row in rows] == ["restore-memory-1"]
+    assert rows[0]["content"] == replacement["content"]
+
+    duplicate = client.post(
+        "/v1/memories/import", headers=AUTH,
+        json={"memories": [replacement, replacement]},
+    )
+    assert duplicate.status_code == 400
+    rows_after_failure = client.get("/v1/memories?limit=100", headers=AUTH).json()
+    assert [row["id"] for row in rows_after_failure] == ["restore-memory-1"]
+
+    invalid = client.post(
+        "/v1/memories/import", headers=AUTH,
+        json={"memories": [{"id": "bad", "content": "", "tags": [], "source": "x", "created_at": "now", "updated_at": "now"}]},
+    )
+    assert invalid.status_code == 422
+    rows_after_invalid = client.get("/v1/memories?limit=100", headers=AUTH).json()
+    assert [row["id"] for row in rows_after_invalid] == ["restore-memory-1"]
