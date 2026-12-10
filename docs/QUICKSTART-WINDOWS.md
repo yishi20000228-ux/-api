@@ -36,7 +36,7 @@ From the repository folder, run:
 
     .\scripts\start.ps1
 
-The script generates the LiteLLM model configuration and starts the independent web UI, API, memory service, and memory-aware gateway.
+On first start, the script downloads the two Kurolace ONNX INT8 assets from the upstream v1.0.0 GitHub Release, verifies their published SHA-256 digests, and installs them locally. If GitHub is unreachable, startup continues with SQLite FTS/keyword memory search. It then generates the LiteLLM model configuration and starts the independent web UI, API, memory service, and memory-aware gateway.
 
 - Web interface: `http://127.0.0.1:8080` (open this first; it includes chat and memory management)
 - Direct OpenAI-compatible API: `http://127.0.0.1:4000/v1`
@@ -62,5 +62,6 @@ The services bind to Windows localhost by default. To use the UI from an Android
 - The app is independent of your existing browser sessions and local adapters, but hosted model requests still go to the provider whose API key you configured.
 - OpenAI-compatible protocol does not mean every provider supports tools, images, audio, JSON schema, or identical context limits. These capabilities depend on each provider.
 - Port 4010 retrieves relevant stored memories and sends those snippets to the selected model provider. Do not store passwords, cookies, recovery codes, API keys, or other secrets in memory. Use port 4000 when you do not want memory injection.
+- The Kurolace model files are downloaded from the upstream project's GitHub Releases and verified against the release asset SHA-256 digests before installation.
 - The SQLite memory database is not encrypted at rest. Use device disk encryption and do not store credentials in it.
 - A provider's free tier, quota, pricing, availability and terms are controlled by that provider. This software does not bypass those limits.
