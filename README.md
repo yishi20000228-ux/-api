@@ -10,6 +10,7 @@
 - 动态模型发现：启动时读取 TFG 的 /v1/models，只把当前授权的模型注册到统一 API。
 - Token-Free Gateway：可选网页会话上游，在 Windows 本机通过 Chrome 授权；LiteLLM 代理到它。
 - Ollama：可选本地推理备用模型。
+- 可选真实官方 API 或任意 OpenAI 兼容服务：配置自己的密钥和模型名后，启动脚本会生成对应路由。
 - Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、写入、搜索、导出和删除。
 - Docker Compose：启动 LiteLLM 与记忆服务；默认只监听本机地址。
 
@@ -38,6 +39,7 @@ OpenAI 兼容只代表接口协议相近，不代表模型能力完全相同。�
 ## 安全原则
 
 - 不提交 .env、浏览器 Cookie 或会话令牌。
+- 当前 SQLite 记忆文件尚未做字段级加密；建议启用 Windows BitLocker/设备磁盘加密，不要存储密码、恢复码或 API 密钥。
 - API 密钥必须分开设置。
 - 默认仅本机访问，不把 Chrome CDP、TFG 或记忆服务暴露到公网。
 - 允许用户导出和删除自己的长期记忆。
