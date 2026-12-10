@@ -380,6 +380,11 @@ $("#backup-file").addEventListener("change", async (event) => {
     };
     try {
       localStorage.setItem("api-hub-messages", JSON.stringify(backup.chats));
+      localStorage.setItem(MODE_NAME, backup.settings.mode);
+      localStorage.setItem(PROVIDER_NAME, backup.settings.providerUrl);
+      localStorage.setItem(MODEL_NAME, backup.settings.model);
+      if (backup.settings.serverUrl) localStorage.setItem(SERVER_NAME, backup.settings.serverUrl);
+      else localStorage.removeItem(SERVER_NAME);
       await api("/memory/v1/memories/import", { method: "POST", body: JSON.stringify({ memories: backup.memories }) });
       localStorage.setItem(MODE_NAME, backup.settings.mode);
       localStorage.setItem(PROVIDER_NAME, backup.settings.providerUrl);
