@@ -81,7 +81,17 @@ Local closed-loop benchmark (actual model requests may incur provider charges):
     $env:API_HUB_KEY = "your-api-hub-key"
     python .\\scripts\\benchmark_gateway.py --model deepseek-chat --requests 10 --concurrency 2 --max-tokens 32 --output .\\benchmark-result.json
 
-The script reports request latency percentiles, streaming TTFT, throughput and status counts. It deliberately uses a small default workload. It is a fixed-concurrency smoke/benchmark tool, not an open-loop saturation test; use a dedicated k6/xk6-llm setup for arrival-rate and token-throughput studies.
+The script reports request latency percentiles, streaming TTFT, throughput and status counts. It deliberately uses a small default workload. It is a fixed-concurrency smoke/benchmark tool.
+
+For open-loop arrival-rate testing (standard k6, no extension required):
+
+    $env:API_KEY = "your-api-hub-key"
+    $env:MODEL = "deepseek-chat"
+    $env:RATE = "2"
+    $env:DURATION = "30s"
+    k6 run .\\loadtest\\gateway-open-loop.js
+
+The k6 profile sends a fixed arrival rate instead of waiting for previous requests to finish. It counts 429 as an expected admission-control result, and reports dropped iterations and HTTP latency. Start at 1–2 requests/second and low `MAX_TOKENS`; real model calls may be billable. Set `MEMORY_RECALL=true` to include memory lookup. The standard k6 profile uses non-streaming responses; use the Python probe for streaming TTFT or xk6-llm for detailed ITL/token-throughput analysis.
 
 ## Browser origins and LAN use
 

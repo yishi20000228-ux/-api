@@ -42,6 +42,6 @@ OpenAI 兼容只代表接口协议相近，不代表模型能力完全相同。�
 - Bifrost（独立连接池、keep-alive 与上游负载控制参考）：https://github.com/maximhq/bifrost
 - Rhed-Dev/llm-inference-gateway（有界并发、SSE 生命周期、故障隔离设计参考）：https://github.com/Rhed-Dev/llm-inference-gateway
 
-本地低负载压测：`python scripts/benchmark_gateway.py --model <模型别名> --requests 10 --concurrency 2`。它测 p50/p95/p99、流式 TTFT、吞吐和状态码；实际模型请求可能产生费用。该脚本是固定并发测试，不等同于开环容量测试。
+本地低负载压测：`python scripts/benchmark_gateway.py --model <模型别名> --requests 10 --concurrency 2`，测 p50/p95/p99、流式 TTFT、吞吐和状态码；实际模型请求可能产生费用。要做开环到达率测试，可安装 k6 后运行 `k6 run loadtest/gateway-open-loop.js`，先从 1–2 req/s 开始。
 
 第三方组件保留各自许可证。本项目代码采用 MIT License。
