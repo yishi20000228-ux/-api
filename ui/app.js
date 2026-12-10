@@ -15,7 +15,7 @@ function showPage(name) {
 document.querySelectorAll(".nav").forEach((b)=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 $("#mobile-settings").addEventListener("click",()=>showPage("settings"));
 async function api(path,opts={}) {
-  const r=await fetch(path,{...opts,headers:{...headers(),...(opts.headers||{})}});
+  const r=await fetch(path,{...opts,headers:{...headers(path),...(opts.headers||{})}});
   const t=await r.text(); let data;
   try { data=JSON.parse(t); } catch { data=t; }
   if(!r.ok) throw new Error(data?.detail||data?.error?.message||("HTTP "+r.status));
@@ -40,13 +40,13 @@ async function testConnection() {
   await loadModels(); await checkHealth();
 }
 $("#save-settings").addEventListener("click",async()=>{
-  const v=$("#api-key").value.trim(); if(v) localStorage.setItem(KEY_NAME,v);
+  const v=$("#api-key").value.trim(); const mv=$("#memory-key").value.trim(); if(v) localStorage.setItem(KEY_NAME,v); if(mv) localStorage.setItem(MEMORY_KEY_NAME,mv);
   $("#settings-status").textContent="正在测试…";
   try { await testConnection(); $("#settings-status").textContent="连接成功"; $("#settings-status").style.color="var(--green)"; }
   catch(e) { $("#settings-status").textContent=e.message; $("#settings-status").style.color="var(--red)"; setStatus("连接失败"); }
 });
 $("#forget-settings").addEventListener("click",()=>{
-  localStorage.removeItem(KEY_NAME); $("#api-key").value="";
+  localStorage.removeItem(KEY_NAME); localStorage.removeItem(MEMORY_KEY_NAME); $("#api-key").value=""; $("#memory-key").value="";
   $("#model-select").innerHTML='<option value="">先配置 API 连接</option>';
   setStatus("尚未连接"); $("#settings-status").textContent="已清除当前浏览器保存的密钥";
 });
@@ -95,6 +95,6 @@ $("#memory-form").addEventListener("submit",async(e)=>{
     $("#memory-dialog").close(); $("#memory-content").value=""; $("#memory-tags").value=""; await loadMemories();
   } catch(err) { alert(err.message); }
 });
-$("#api-key").value=key();
+$("#api-key").value=key(); $("#memory-key").value=memoryKey();
 if(key()) testConnection().catch(()=>setStatus("连接失败"));
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
