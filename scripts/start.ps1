@@ -78,7 +78,7 @@ $servicesReady = $false
 for ($attempt = 0; $attempt -lt 30; $attempt++) {
     try {
         $health = Invoke-RestMethod -Uri "http://127.0.0.1:8080/health" -TimeoutSec 3
-        if ($health.ok -and $health.litellm -eq "reachable" -and $health.memory -eq "reachable") {
+        if ($health.status -eq "ok" -and $health.litellm -eq "reachable" -and $health.memory -eq "reachable") {
             $servicesReady = $true
             break
         }
