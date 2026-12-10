@@ -275,12 +275,24 @@ $("#clear-memory-search").addEventListener("click",()=>{$("#memory-query").value
 $("#add-memory").addEventListener("click",()=>{editingMemoryId=null;$("#memory-dialog-title").textContent="添加一条记忆";$("#save-memory").textContent="保存记忆";$("#memory-content").value="";$("#memory-tags").value="";$("#memory-dialog").showModal();});
 const BACKUP_VERSION = 1;
 const BACKUP_MAX_BYTES = 50 * 1024 * 1024;
+function backupSafeUrl(value) {
+  try {
+    const parsed = new URL(value);
+    parsed.username = "";
+    parsed.password = "";
+    // API keys are normally headers, but some gateways accept query tokens.
+    // Query strings and fragments are not needed in a base URL backup.
+    parsed.search = "";
+    parsed.hash = "";
+    return parsed.toString().replace(/\/+$/, "");
+  } catch { return ""; }
+}
 function currentBackupSettings() {
   return {
     mode: connectionMode(),
-    providerUrl: providerBase(),
+    providerUrl: backupSafeUrl(providerBase()),
     model: providerModel(),
-    serverUrl: serverBase(),
+    serverUrl: backupSafeUrl(serverBase()),
     memoryRecall: $("#memory-toggle").checked,
     memoryCapture: $("#memory-capture-toggle").checked,
     streaming: $("#stream-toggle").checked
@@ -315,7 +327,11 @@ function validateBackup(value) {
     let parsed;
     try { parsed = new URL(value); } catch { throw new Error(label + "地址格式无效"); }
     if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error(label + "只允许 HTTP/HTTPS 地址，且不能内嵌账号密码");
-    return value.trim().replace(/\/+$/, "");
+    // Drop query/fragment data during import as well: these fields can contain
+    // bearer tokens in non-standard provider URLs and must not be restored.
+    parsed.search = "";
+    parsed.hash = "";
+    return parsed.toString().replace(/\/+$/, "");
   };
   const safeSettings = {
     mode: ["standalone", "gateway"].includes(settings.mode) ? settings.mode : connectionMode(),
