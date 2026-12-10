@@ -210,7 +210,8 @@ class KurolaceEngine:
         self.numpy = None
         self.embedding_session = None
         self.reranker_session = None
-        self.tokenizer = None
+        self.embedding_tokenizer = None
+        self.reranker_tokenizer = None
         self.threads = max(1, int(os.getenv("KUROLACE_THREADS", "4")))
 
         embed_dir = Path(os.getenv("KUROLACE_EMBED_MODEL_DIR", "/models/kurolace-embed-base-zh-v1"))
@@ -239,10 +240,14 @@ class KurolaceEngine:
                 sess_options=options,
                 providers=["CPUExecutionProvider"],
             )
-            vocab_path = embed_dir / "vocab.txt"
-            if not vocab_path.is_file():
-                raise FileNotFoundError(f"Missing tokenizer vocabulary: {vocab_path}")
-            self.tokenizer = BertWordPieceTokenizer(vocab_path)
+            embed_vocab = embed_dir / "vocab.txt"
+            rerank_vocab = rerank_dir / "vocab.txt"
+            if not embed_vocab.is_file():
+                raise FileNotFoundError(f"Missing embedding tokenizer vocabulary: {embed_vocab}")
+            if not rerank_vocab.is_file():
+                raise FileNotFoundError(f"Missing reranker tokenizer vocabulary: {rerank_vocab}")
+            self.embedding_tokenizer = BertWordPieceTokenizer(embed_vocab)
+            self.reranker_tokenizer = BertWordPieceTokenizer(rerank_vocab)
             self.numpy = np
             self.available = True
             self.status = "Kurolace ONNX embedding and reranker loaded on CPU"
@@ -263,7 +268,7 @@ class KurolaceEngine:
         np = self.numpy
         vectors = []
         for text in texts:
-            ids, mask, types = self.tokenizer.encode(text, max_length=max_length)
+            ids, mask, types = self.embedding_tokenizer.encode(text, max_length=max_length)
             feed = {
                 "input_ids": np.asarray([ids], dtype=np.int64),
                 "attention_mask": np.asarray([mask], dtype=np.int64),
@@ -281,10 +286,10 @@ class KurolaceEngine:
         np = self.numpy
         if not documents:
             return []
-        encoded = [self.tokenizer.encode_pair(query, doc, max_length=max_length) for doc in documents]
+        encoded = [self.reranker_tokenizer.encode_pair(query, doc, max_length=max_length) for doc in documents]
         order = sorted(range(len(documents)), key=lambda idx: len(encoded[idx][0]))
         scores = np.empty(len(documents), dtype=np.float32)
-        pad_id = self.tokenizer.pad_id
+        pad_id = self.reranker_tokenizer.pad_id
 
         for start in range(0, len(order), batch_size):
             indices = order[start : start + batch_size]
