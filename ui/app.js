@@ -417,7 +417,10 @@ $("#backup-file").addEventListener("change", async (event) => {
     $("#memory-toggle").checked = backup.settings.memoryRecall;
     $("#memory-capture-toggle").checked = backup.settings.memoryCapture;
     $("#stream-toggle").checked = backup.settings.streaming;
-    await loadMemories();
+    try { await loadMemories(); } catch {
+      $("#backup-status").textContent = "数据已导入，但记忆列表暂时无法刷新；重新打开页面即可重试。";
+      return;
+    }
     $("#backup-status").textContent = "导入成功。API Key、Token 和密钥未被覆盖；请检查连接设置后测试连接。";
   } catch (error) {
     $("#backup-status").textContent = error.message || "导入失败；原有数据未被主动清除。";
