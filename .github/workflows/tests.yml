@@ -37,6 +37,8 @@ jobs:
           python -c "import json; json.load(open('ui/manifest.webmanifest', encoding='utf-8'))"
       - name: Run tests
         run: python -m pytest -q
+      - name: Validate Docker Compose configuration
+        run: docker compose --env-file .env.example config -q
       - name: Build service images
         run: |
           docker build -t ai-api-hub-memory ./memory
