@@ -299,3 +299,48 @@ def test_gateway_lifespan_creates_and_closes_shared_http_client():
 
     assert shared_client.is_closed
     assert gateway.app.state.http_client is None
+
+
+
+def test_gateway_rejects_when_upstream_concurrency_is_exhausted(monkeypatch):
+    import asyncio
+    import pytest
+    from fastapi import HTTPException
+    import gateway.app as gateway
+
+    async def scenario():
+        semaphore = asyncio.Semaphore(1)
+        monkeypatch.setattr(gateway.app.state, "upstream_semaphore", semaphore, raising=False)
+        monkeypatch.setattr(gateway, "UPSTREAM_QUEUE_TIMEOUT_SECONDS", 0.01)
+        await semaphore.acquire()
+        try:
+            with pytest.raises(HTTPException) as error:
+                await gateway.acquire_upstream_slot()
+            assert error.value.status_code == 429
+            assert error.value.headers["Retry-After"] == "1"
+        finally:
+            semaphore.release()
+
+    asyncio.run(scenario())
+
+
+def test_gateway_lifespan_isolates_and_closes_upstream_pools():
+    import httpx
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    with TestClient(gateway.app):
+        model_client = gateway.app.state.http_client
+        memory_client = gateway.app.state.memory_http_client
+        assert isinstance(model_client, httpx.AsyncClient)
+        assert isinstance(memory_client, httpx.AsyncClient)
+        assert model_client is not memory_client
+        assert not model_client.is_closed
+        assert not memory_client.is_closed
+        assert gateway.app.state.upstream_semaphore._value == gateway.UPSTREAM_MAX_CONCURRENCY
+
+    assert model_client.is_closed
+    assert memory_client.is_closed
+    assert gateway.app.state.http_client is None
+    assert gateway.app.state.memory_http_client is None
+    assert gateway.app.state.upstream_semaphore is None
