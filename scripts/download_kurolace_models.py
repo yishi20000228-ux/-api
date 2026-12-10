@@ -39,6 +39,7 @@ def download_asset(url: str, expected_sha256: str, destination: Path) -> Path:
     digest = hashlib.sha256()
     request = urllib.request.Request(url, headers={"User-Agent": "AI-API-Hub-model-installer/1.0"})
     try:
+        # nosec B310 - ASSETS contains fixed, SHA-256-pinned HTTPS GitHub release URLs.
         with urllib.request.urlopen(request, timeout=45) as response, temporary.open("wb") as output:
             while True:
                 chunk = response.read(1024 * 1024)
