@@ -32,3 +32,15 @@ config/litellm.generated.yaml
 # Downloaded Kurolace model weights (do not commit model binaries)
 models/*
 !models/.gitkeep
+
+# Node / Capacitor / Android build output
+node_modules/
+android/
+.gradle/
+build/
+dist/
+*.apk
+*.aab
+
+# Download cache
+.cache/
