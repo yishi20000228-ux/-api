@@ -231,14 +231,15 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
     results: list[MemoryRecord] = []
     for item, score in ranked:
         base = row_to_record(item["row"])
-        results.append(
-            MemoryRecord(
-                **base.model_dump(),
-                search_score=round(float(score), 6),
-                matched_span=str(item["matched_span"]),
-                retrieval=retrieval,
-            )
+        record_data = base.model_dump()
+        record_data.update(
+            {
+                "search_score": round(float(score), 6),
+                "matched_span": str(item["matched_span"]),
+                "retrieval": retrieval,
+            }
         )
+        results.append(MemoryRecord(**record_data))
     return results
 
 
