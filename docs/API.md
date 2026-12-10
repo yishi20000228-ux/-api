@@ -36,6 +36,7 @@ All /v1/memories endpoints require:
 - GET /health: public process health check.
 - POST /v1/memories: add a memory. Body: {"content":"...","tags":["..."],"source":"manual"}.
 - GET /v1/memories?query=...&limit=20: list recent memories or full-text search.
+- PUT /v1/memories/{id}: update content, tags, or source.
 - GET /v1/memories/export: export all records as JSON.
 - DELETE /v1/memories/{id}: delete one record.
 - DELETE /v1/memories?confirm=true: delete every record.
