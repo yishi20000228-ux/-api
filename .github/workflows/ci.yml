@@ -28,7 +28,9 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r memory/requirements.txt -r gateway/requirements.txt pytest pip-audit
+          python -m pip install -r memory/requirements.txt -r gateway/requirements.txt pytest pip-audit ruff
+      - name: Lint Python code
+        run: ruff check --select E4,E7,E9,F gateway memory scripts tests
       - name: Audit Python dependencies
         run: pip-audit -r memory/requirements.txt -r gateway/requirements.txt
       - name: Compile Python modules
