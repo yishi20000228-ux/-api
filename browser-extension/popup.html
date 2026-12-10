@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API Hub Answer Guard</title><style>
+body{font:14px system-ui,sans-serif;width:280px;margin:0;padding:16px;color:#292633;background:#faf9fd}
+h1{font-size:16px;margin:0 0 8px}p{color:#777181;line-height:1.55;font-size:12px}
+#status{padding:10px;border:1px solid #e8e4ef;border-radius:10px;background:#fff;margin:12px 0}
+button{width:100%;padding:10px;border:1px solid #ded8eb;border-radius:9px;background:#fff;margin-top:8px;cursor:pointer}
+button.primary{background:#7563b7;color:#fff;border-color:#7563b7}
+#notice{min-height:18px;font-size:12px;color:#7563b7}
+</style></head>
+<body>
+<h1>API Hub · 网页回答保护</h1>
+<p>只在本机保存页面已显示的消息，不读取 Cookie、Token，也不向外发送内容。</p>
+<div id="status">正在读取状态…</div>
+<button id="toggle">暂停捕获</button>
+<button id="export" class="primary">导出网页捕获 JSON</button>
+<p id="notice"></p>
+<script src="popup.js"></script>
+</body></html>
