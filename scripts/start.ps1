@@ -28,7 +28,11 @@ if ($LASTEXITCODE -ne 0) {
     throw "Model sync failed. Start Token-Free Gateway, authorize at least one provider, and check TFG_API_KEY."
 }
 
-docker compose up -d --build
+if ($envValues["ENABLE_LOCAL_MODEL"] -match "^(?i:true|1|yes)$") {
+    docker compose --profile local-model up -d --build
+} else {
+    docker compose up -d --build
+}
 if ($LASTEXITCODE -ne 0) {
     throw "Docker Compose failed. Run 'docker compose logs' to inspect the error."
 }
