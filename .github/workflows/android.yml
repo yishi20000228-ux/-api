@@ -27,9 +27,9 @@ jobs:
           java-version: "21"
       - name: Install Capacitor
         run: npm install
-      - name: Fix and verify npm dependency advisories
+      - name: Verify npm dependency advisories
         run: |
-          npm audit fix
+          npm ls tar --all
           npm audit --audit-level=high
       - name: Generate Android project
         run: npx cap add android
