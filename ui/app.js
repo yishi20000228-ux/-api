@@ -5,7 +5,8 @@ const loadMessages = () => {
     return Array.isArray(saved) ? saved.filter((m) => m && ["user","assistant"].includes(m.role) && typeof m.content === "string") : [];
   } catch { return []; }
 };
-const state = { messages: loadMessages(), models: [], memories: [], busy: false };\nlet editingMemoryId = null;
+const state = { messages: loadMessages(), models: [], memories: [], busy: false };
+let editingMemoryId = null;
 const KEY_NAME = "api-hub-key";
 const key = () => localStorage.getItem(KEY_NAME) || "";
 const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
@@ -89,7 +90,8 @@ $("#prompt").addEventListener("keydown",(e)=>{if(e.key==="Enter"&&!e.shiftKey){e
 async function loadMemories(query = "") {
   const root=$("#memory-list"); root.innerHTML='<div class="empty-state">正在加载…</div>';
   try {
-    const search=query.trim(); const path="/memory/v1/memories?limit=100"+(search?"&query="+encodeURIComponent(search):"");\n    const rows=await api(path);
+    const search=query.trim(); const path="/memory/v1/memories?limit=100"+(search?"&query="+encodeURIComponent(search):"");
+    const rows=await api(path);
     state.memories=rows;
     root.innerHTML=rows.length?rows.map((m)=>'<article class="memory-card"><div class="memory-main"><div class="memory-content">'+esc(m.content)+'</div><div class="memory-meta">'+esc((m.tags||[]).join(" · ")||"无标签")+" · "+esc(m.source||"manual")+'</div></div><div class="memory-actions"><button class="edit-memory" data-id="'+esc(m.id)+'">编辑</button><button class="delete-memory" data-id="'+esc(m.id)+'">删除</button></div></article>').join(""):'<div class="empty-state">还没有记忆。可以手动添加第一条。</div>';
     root.querySelectorAll(".edit-memory").forEach((b)=>b.addEventListener("click",()=>{
@@ -109,7 +111,9 @@ async function loadMemories(query = "") {
     }));
   } catch(e) { root.innerHTML='<div class="empty-state">'+esc(e.message)+"。请先到连接设置填写密钥。</div>"; }
 }
-$("#memory-search-form").addEventListener("submit",(e)=>{e.preventDefault();loadMemories($("#memory-query").value);});\n$("#clear-memory-search").addEventListener("click",()=>{$("#memory-query").value="";loadMemories();});\n$("#add-memory").addEventListener("click",()=>{editingMemoryId=null;$("#memory-dialog-title").textContent="添加一条记忆";$("#save-memory").textContent="保存记忆";$("#memory-content").value="";$("#memory-tags").value="";$("#memory-dialog").showModal();});
+$("#memory-search-form").addEventListener("submit",(e)=>{e.preventDefault();loadMemories($("#memory-query").value);});
+$("#clear-memory-search").addEventListener("click",()=>{$("#memory-query").value="";loadMemories();});
+$("#add-memory").addEventListener("click",()=>{editingMemoryId=null;$("#memory-dialog-title").textContent="添加一条记忆";$("#save-memory").textContent="保存记忆";$("#memory-content").value="";$("#memory-tags").value="";$("#memory-dialog").showModal();});
 $("#export-memories").addEventListener("click",async()=>{
   try {
     const data=await api("/memory/v1/memories/export");
