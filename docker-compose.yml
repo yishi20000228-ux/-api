@@ -56,7 +56,7 @@ services:
     build:
       context: ./ui
     ports:
-      - "127.0.0.1:8080:8080"
+      - "${UI_BIND_ADDRESS:-127.0.0.1}:8080:8080"
     depends_on:
       - chat-gateway
       - memory
