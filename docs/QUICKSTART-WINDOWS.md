@@ -17,7 +17,7 @@ Copy `.env.example` to `.env`. Generate two different local secrets in PowerShel
 
     python -c "import secrets; print(secrets.token_urlsafe(32))"
 
-Put one value in `LITELLM_MASTER_KEY` and another in `MEMORY_API_KEY`.
+Put one value in `LITELLM_MASTER_KEY` and another in `MEMORY_API_KEY`. The UI settings page asks for both values separately.
 
 To connect a hosted model provider, fill all four `PROVIDER_1_*` values:
 
@@ -43,7 +43,7 @@ The script generates the LiteLLM model configuration and starts the independent 
 - Memory-aware OpenAI-compatible API: `http://127.0.0.1:4010/v1`
 - Memory management API: `http://127.0.0.1:8010`
 
-Use the value of `LITELLM_MASTER_KEY` as the API key for ports 4000 and 4010.
+Use the value of `LITELLM_MASTER_KEY` as the API key for ports 4000 and 4010. In the UI, also enter `MEMORY_API_KEY` in the separate memory-service key field so memory management requests can authenticate.
 
 ## 4. Optional local model
 
