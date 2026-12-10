@@ -298,7 +298,8 @@ function validateBackup(value) {
   });
   const settings = value.settings && typeof value.settings === "object" && !Array.isArray(value.settings) ? value.settings : {};
   const safeHttpUrl = (value, fallback, label) => {
-    if (typeof value !== "string" || !value.trim()) return fallback;
+    if (typeof value !== "string") return fallback;
+    if (!value.trim()) return "";
     if (value.length > 2048) throw new Error(label + "地址过长");
     let parsed;
     try { parsed = new URL(value); } catch { throw new Error(label + "地址格式无效"); }
