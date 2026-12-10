@@ -37,11 +37,12 @@ jobs:
         run: python scripts/patch_android_manifest.py
       - name: Sync web assets
         run: npx cap sync android
+      - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew --init-script ../scripts/maven-central-mirror.init.gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: api-hub-android-debug-apk
