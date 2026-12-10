@@ -297,7 +297,7 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
     with connect() as db:
         # nosec B608 - only placeholder count is interpolated; every memory ID is bound below.
         record_rows = db.execute(
-            f"SELECT * FROM memories WHERE id IN ({placeholders})",
+            f"SELECT * FROM memories WHERE id IN ({placeholders})",  # nosec B608
             memory_ids_to_fetch,
         ).fetchall()
     records_by_id = {row["id"]: row for row in record_rows}
