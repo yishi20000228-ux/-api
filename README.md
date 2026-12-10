@@ -14,6 +14,10 @@
 - Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、写入、搜索、导出和删除。
 - Docker Compose：启动 LiteLLM 与记忆服务；默认只监听本机地址。
 
+## 复用已有 Windows 环境
+
+如果电脑上已经运行 Token-Free Gateway、OCS adapter、Doubao API 和本地题库，不要重复安装或重新授权。先运行 `scripts/diagnose-local-stack.ps1` 检查现有服务，再按 [已有服务接入说明](docs/REUSE-EXISTING-WINDOWS-STACK.md) 配置复用。该检查不会重启或修改现有服务。
+
 ## 快速开始
 
 请按 docs/QUICKSTART-WINDOWS.md 操作。先复制 .env.example 为 .env，为三个服务密钥分别生成强随机值，再启动 TFG 和 Docker Compose。
