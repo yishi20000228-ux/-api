@@ -1,67 +1,76 @@
 # Windows quick start
 
-AI API Hub is a standalone application stack. It does **not** connect to or require an existing Token-Free Gateway, Edge browser session, OCS adapter, or local ports 3456/8070/8081.
+API Hub is an independent AI API stack with a compact Chinese UI. It does **not** connect to your existing Token-Free Gateway, Edge browser session, OCS adapter, or local ports 3456/8070/8081.
 
 ## 1. Requirements
 
 - Windows 10/11
-- Docker Desktop
-- Python 3.11+ (used only by the configuration generator)
-- An API key from at least one model provider with an OpenAI-compatible API, or enable the optional local Ollama model
+- Docker Desktop, running
+- Python 3.11+ on PATH
+- At least one provider API key with an OpenAI-compatible API, or enable the optional local Ollama model
 
-The app itself runs in its own Docker services. Your existing AI tools are not modified.
+## 2. Configure providers
 
-## 2. Configure the app
+Copy `.env.example` to `.env`. Fill in at least one complete provider group:
 
-Copy `.env.example` to `.env`. Generate two different local secrets in PowerShell:
-
-    python -c "import secrets; print(secrets.token_urlsafe(32))"
-
-Set `LITELLM_MASTER_KEY` and `MEMORY_API_KEY` in `.env`; the UI asks only for `LITELLM_MASTER_KEY`. The memory key stays inside the Docker network and is never sent to the browser.
-
-To connect a hosted model provider, fill all four `PROVIDER_1_*` values:
-
-- `PROVIDER_1_ALIAS`: short model name shown to clients, for example `deepseek-chat`
+- `PROVIDER_1_ALIAS`: short name shown to API clients, such as `deepseek-chat`
 - `PROVIDER_1_BASE_URL`: provider's official OpenAI-compatible API base URL
 - `PROVIDER_1_API_KEY`: API key issued by that provider
 - `PROVIDER_1_MODEL`: exact model ID accepted by that provider
 
-You can add up to eight providers with `PROVIDER_2_*` through `PROVIDER_8_*`. Each provider's API key is stored locally in `.env`; never commit it or paste it into chat.
+You can configure up to eight providers with `PROVIDER_2_*` through `PROVIDER_8_*`. Keep provider keys in `.env`; never commit them or paste them into chat.
 
-A free web-chat login is not an API key. This independent app uses provider APIs or a local model; it does not borrow browser login sessions or promise unlimited free access.
+The local service keys do not need manual setup. On first start, `start.ps1` generates strong random `LITELLM_MASTER_KEY` and `MEMORY_API_KEY` values if the placeholders remain, saves them to `.env`, and prints the single API Hub key to paste into the UI. The memory-service key stays inside the Docker network.
 
-## 3. Start the application
+A free web-chat login is not an API key. This app uses provider APIs or a local model; it does not borrow browser login sessions or promise unlimited free access.
 
-From the repository folder, run:
+## 3. Start
 
-    .\scripts\start.ps1
+Open PowerShell in the repository folder and run:
 
-On first start, the script downloads the two Kurolace ONNX INT8 assets from the upstream v1.0.0 GitHub Release, verifies their published SHA-256 digests, and installs them locally. If GitHub is unreachable, startup continues with SQLite FTS/keyword memory search. It then generates the LiteLLM model configuration and starts the independent web UI, API, memory service, and memory-aware gateway.
+```powershell
+.\scripts\start.ps1
+```
 
-- Web interface: `http://127.0.0.1:8080` (open this first; it includes chat and memory management)
+On first start, the script downloads the two Kurolace ONNX INT8 model archives from the upstream v1.0.0 GitHub Release, verifies their SHA-256 digests, and installs them. If GitHub is unreachable, the memory service still starts with SQLite FTS/keyword fallback. It then generates the LiteLLM configuration and starts the UI, API, memory service, and gateway.
+
+Open:
+
+- UI: `http://127.0.0.1:8080`
 - Direct OpenAI-compatible API: `http://127.0.0.1:4000/v1`
 - Memory-aware OpenAI-compatible API: `http://127.0.0.1:4010/v1`
-- Memory management API: `http://127.0.0.1:8010`
+- Raw memory API (advanced): `http://127.0.0.1:8010`
 
-Use the value of `LITELLM_MASTER_KEY` as the API key for ports 4000 and 4010 and the UI. The gateway securely proxies UI memory requests using the internal `MEMORY_API_KEY`. Port 8010 is the raw memory-service API and uses `MEMORY_API_KEY` directly; most users should use the UI proxy instead.
+Use the printed `LITELLM_MASTER_KEY` in the UI and for ports 4000/4010. The UI's memory operations are proxied through the gateway; port 8010 directly requires `MEMORY_API_KEY`.
 
-## 4. Optional local model
+## 4. Android client
 
-Set `ENABLE_LOCAL_MODEL=true` in `.env`, then run `.\scripts\start.ps1` again. The app starts its own Ollama container and exposes the `local-qwen` route. The default is the lighter `qwen2.5:3b`; change `LOCAL_MODEL_NAME` to `qwen2.5:7b` only if your PC has enough RAM. Pull the selected model inside that container:
+A native Android debug APK is built by the **Android APK** GitHub Actions workflow. It is a client, not a Docker backend; the API Hub backend continues running on your Windows PC or another server.
 
-    docker exec -it $(docker ps --filter "name=ollama" --format "{{.ID}}") ollama pull qwen2.5:3b
+1. Keep the PC and phone on the same trusted Wi-Fi.
+2. In `.env`, change `UI_BIND_ADDRESS=127.0.0.1` to `UI_BIND_ADDRESS=0.0.0.0`.
+3. In Windows Defender Firewall, allow TCP port 8080 only on the **Private** network profile.
+4. Run `.\scripts\start.ps1` again.
+5. Open the latest successful **Android APK** workflow run in GitHub Actions and download the `api-hub-android-debug-apk` artifact.
+6. Install the APK. In **连接设置**, enter `http://PC-LAN-IP:8080` as the server address and paste the API Hub key printed by `start.ps1`.
 
-Local model speed depends on your computer's hardware and available memory.
+The APK permits HTTP so it can reach a private-LAN server. The API key is not encrypted in transit in this mode: use only a trusted Wi-Fi network and never expose port 8080 to the public internet. The debug APK is not a signed production release.
 
-## 5. Android access
+You can also open `http://PC-LAN-IP:8080` in the Android browser. Full browser PWA installation and offline service-worker support require HTTPS (or localhost); the native APK avoids that browser limitation.
 
-The services bind to Windows localhost by default. To open the UI from an Android device on the same trusted Wi-Fi, change only the UI port mapping in `docker-compose.yml` from `127.0.0.1:8080:8080` to `8080:8080`, then allow port 8080 only on the Windows private network firewall profile. Open `http://PC-LAN-IP:8080` on Android. You can use it in the browser; an Add to Home Screen shortcut may be offered. **Important:** browsers require HTTPS (or localhost) for full PWA installation and service-worker offline support, so plain LAN HTTP is not a fully installable/offline PWA. Keep the internal API ports bound to localhost; the UI proxies requests inside the Docker network. Do not expose these ports directly to the public internet.
+## 5. Optional local model
 
-## 6. Important limits and privacy
+Set `ENABLE_LOCAL_MODEL=true` in `.env` and run the startup script again. The app starts its own Ollama container and exposes the `local-qwen` route. The default is the lighter `qwen2.5:3b`; set `LOCAL_MODEL_NAME=qwen2.5:7b` only if your PC has enough RAM. Pull the selected model:
 
-- The app is independent of your existing browser sessions and local adapters, but hosted model requests still go to the provider whose API key you configured.
-- OpenAI-compatible protocol does not mean every provider supports tools, images, audio, JSON schema, or identical context limits. These capabilities depend on each provider.
-- Port 4010 retrieves relevant stored memories and sends those snippets to the selected model provider. The UI has a separate, opt-in “自动保存对话” switch; when enabled, successful non-streaming turns save the user message locally as a conversation memory. Streaming API requests are not auto-captured. Do not store passwords, cookies, recovery codes, API keys, or other secrets in memory. Use port 4000 when you do not want memory injection.
-- The Kurolace model files are downloaded from the upstream project's GitHub Releases and verified against the release asset SHA-256 digests before installation.
-- The SQLite memory database is not encrypted at rest. Use device disk encryption and do not store credentials in it.
-- A provider's free tier, quota, pricing, availability and terms are controlled by that provider. This software does not bypass those limits.
+```powershell
+docker exec -it $(docker ps --filter "name=ollama" --format "{{.ID}}") ollama pull qwen2.5:3b
+```
+
+## 6. Privacy and capability boundaries
+
+- API keys and browser chat history are stored in the browser's local storage. The SQLite memory database is stored on the backend and is not encrypted at rest; use device disk encryption.
+- Memory recall and automatic conversation capture are separate switches. Automatic capture defaults off and only saves successful non-streaming user turns when explicitly enabled.
+- Memory-enhanced requests send retrieved memory snippets to the selected model provider. Use the direct API on port 4000 when you do not want memory injection.
+- Secret-like patterns are filtered from automatic capture, but this is not a complete DLP system. Never intentionally store passwords, cookies, recovery codes, or API keys in memory.
+- OpenAI-compatible protocol does not guarantee every provider supports tools, vision, audio, JSON schema, or identical context limits. Capabilities depend on each provider.
+- Provider free tiers, quotas, pricing, availability and terms are controlled by the provider. This software does not bypass them.
