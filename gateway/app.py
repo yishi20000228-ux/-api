@@ -218,10 +218,10 @@ async def request_with_client(
         return await temporary_client.request(method, url, **kwargs)
 
 
-async def acquire_upstream_slot() -> bool:
+async def acquire_upstream_slot() -> asyncio.Semaphore | None:
     semaphore = getattr(app.state, "upstream_semaphore", None)
     if semaphore is None:
-        return False
+        return None
     try:
         await asyncio.wait_for(semaphore.acquire(), timeout=UPSTREAM_QUEUE_TIMEOUT_SECONDS)
     except asyncio.TimeoutError as exc:
@@ -230,7 +230,7 @@ async def acquire_upstream_slot() -> bool:
             detail="AI gateway is at its concurrency limit. Retry shortly.",
             headers={"Retry-After": "1"},
         ) from exc
-    return True
+    return semaphore
 
 
 async def capture_user_turn(text: str) -> None:
@@ -306,7 +306,7 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
     }
     headers["Authorization"] = f"Bearer {LITELLM_MASTER_KEY}"
     headers["X-Request-ID"] = request.state.request_id
-    slot_acquired = await acquire_upstream_slot()
+    upstream_slot = await acquire_upstream_slot()
     try:
         if owns_client:
             client = httpx.AsyncClient(timeout=timeout, limits=MODEL_HTTP_LIMITS)
@@ -320,8 +320,8 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
         )
         upstream = await client.send(upstream_request, stream=stream)
     except BaseException as exc:
-        if slot_acquired:
-            app.state.upstream_semaphore.release()
+        if upstream_slot is not None:
+            upstream_slot.release()
         if owns_client and client is not None:
             await client.aclose()
         if isinstance(exc, httpx.HTTPError):
@@ -347,11 +347,15 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
                         break
                     yield chunk
             finally:
-                await upstream.aclose()
-                if owns_client:
-                    await client.aclose()
-                if slot_acquired:
-                    app.state.upstream_semaphore.release()
+                try:
+                    await upstream.aclose()
+                finally:
+                    try:
+                        if owns_client:
+                            await client.aclose()
+                    finally:
+                        if upstream_slot is not None:
+                            upstream_slot.release()
 
         outgoing_headers["Cache-Control"] = "no-cache"
         outgoing_headers["X-Accel-Buffering"] = "no"
@@ -372,11 +376,15 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
             headers=outgoing_headers,
         )
     finally:
-        await upstream.aclose()
-        if owns_client:
-            await client.aclose()
-        if slot_acquired:
-            app.state.upstream_semaphore.release()
+        try:
+            await upstream.aclose()
+        finally:
+            try:
+                if owns_client:
+                    await client.aclose()
+            finally:
+                if upstream_slot is not None:
+                    upstream_slot.release()
 
 
 
