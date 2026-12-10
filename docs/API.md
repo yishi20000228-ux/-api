@@ -9,11 +9,7 @@ The standalone stack exposes three public application ports by default on loopba
 | Memory-aware API | http://127.0.0.1:4010/v1 | Authenticated gateway with optional recall and opt-in capture |
 | Raw memory API | http://127.0.0.1:8010 | Internal memory service; UI should use the gateway proxy |
 
-All model API requests require:
-
-    Authorization: Bearer <LITELLM_MASTER_KEY>
-
-The startup script generates the local service keys when placeholders are still present and prints the API Hub key. Keep it private. The memory-service key remains inside the Docker network and is not exposed to the browser.
+The startup script generates three separate keys when placeholders remain: `API_HUB_KEY` for browser/mobile/client access to the gateway, `LITELLM_MASTER_KEY` for LiteLLM administration and internal upstream calls, and `MEMORY_API_KEY` for the private memory service. Keep the latter two inside Docker. The memory-service key is never exposed to the browser.
 
 ## Direct model API
 
@@ -41,7 +37,11 @@ Protocol compatibility does not guarantee every provider supports tools, vision,
 
 Base URL: `http://localhost:4010/v1`
 
-The gateway accepts the same bearer key and forwards supported OpenAI-compatible paths to LiteLLM. It also:
+The gateway requires:
+
+    Authorization: Bearer <API_HUB_KEY>
+
+The gateway accepts the client bearer key and forwards supported OpenAI-compatible paths to LiteLLM. It also:
 
 - Adds a request ID when the client does not supply a valid `X-Request-ID`, forwards it upstream, and returns it in the response.
 - Limits request bodies to 10 MiB by default (`MAX_REQUEST_BYTES`).
