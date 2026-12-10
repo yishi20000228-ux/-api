@@ -62,7 +62,7 @@ $("#forget-settings").addEventListener("click",()=>{
 $("#refresh-health").addEventListener("click",checkHealth);
 function renderMessages() {
   const root=$("#messages");
-  localStorage.setItem("api-hub-messages", JSON.stringify(state.messages));
+  if(state.messages.length>120) state.messages=state.messages.slice(-120);\n  try { localStorage.setItem("api-hub-messages", JSON.stringify(state.messages)); } catch { /* Keep the current chat usable if browser storage is full. */ }
   root.innerHTML=state.messages.length
     ? state.messages.map((m)=>'<div class="bubble '+(m.role==="user"?"user":"assistant")+'"><div class="role">'+(m.role==="user"?"你":"AI")+"</div>"+esc(m.content)+"</div>").join("")
     : '<div class="welcome"><div class="welcome-icon">✳</div><h2>准备好开始了</h2><p>连接一个模型服务商，就可以在这里聊天。</p></div>';
