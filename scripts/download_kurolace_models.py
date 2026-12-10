@@ -102,12 +102,17 @@ def main() -> int:
     cache = ROOT / ".cache" / "kurolace"
     try:
         for model_name, metadata in ASSETS.items():
+            target = MODEL_ROOT / model_name
+            if (target / "model_quantized.onnx").is_file() and (target / "vocab.txt").is_file():
+                print(f"[OK] Model already installed: {model_name}")
+                continue
             archive = download_asset(
                 metadata["url"],
                 metadata["sha256"],
                 cache / f"{model_name}.zip",
             )
             install_model(archive, model_name)
+            archive.unlink(missing_ok=True)
     except Exception as exc:
         print(f"[WARN] Kurolace model setup failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         print("[WARN] The memory service will still run with SQLite FTS/keyword fallback.", file=sys.stderr)
