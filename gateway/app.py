@@ -276,7 +276,7 @@ async def health() -> dict[str, Any]:
 
 
 @app.post("/v1/chat/completions")
-async def chat_completions(request: Request, _: Auth) -> Response:
+async def chat_completions(request: Request, background_tasks: BackgroundTasks, _: Auth) -> Response:
     try:
         payload = await request.json()
     except ValueError as exc:
@@ -306,7 +306,7 @@ async def chat_completions(request: Request, _: Auth) -> Response:
         and response.status_code < 400
         and request.headers.get("x-memory-capture", "").lower() == "true"
     ):
-        await capture_user_turn(query)
+        background_tasks.add_task(capture_user_turn, query)
     return response
 
 
