@@ -6,10 +6,12 @@ import os
 import re
 import secrets
 import uuid
+from time import perf_counter
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 import httpx
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest, CONTENT_TYPE_LATEST
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -37,6 +39,73 @@ MODEL_HTTP_LIMITS = httpx.Limits(
     keepalive_expiry=30.0,
 )
 MEMORY_HTTP_LIMITS = httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=20.0)
+
+# Keep labels low-cardinality and never attach prompts, keys, user IDs, or raw URLs.
+METRICS_REGISTRY = CollectorRegistry()
+HTTP_REQUESTS = Counter(
+    "api_hub_http_requests_total",
+    "HTTP requests handled by the API Hub gateway.",
+    ["route", "method", "status"],
+    registry=METRICS_REGISTRY,
+)
+HTTP_RESPONSE_START = Histogram(
+    "api_hub_http_response_start_seconds",
+    "Time from request entry until response headers are ready.",
+    ["route"],
+    registry=METRICS_REGISTRY,
+)
+UPSTREAM_REQUESTS = Counter(
+    "api_hub_upstream_requests_total",
+    "Requests sent to the LiteLLM upstream.",
+    ["status"],
+    registry=METRICS_REGISTRY,
+)
+UPSTREAM_RESPONSE_START = Histogram(
+    "api_hub_upstream_response_start_seconds",
+    "Time from upstream dispatch until response headers arrive.",
+    ["mode", "status"],
+    registry=METRICS_REGISTRY,
+)
+UPSTREAM_STREAM_DURATION = Histogram(
+    "api_hub_upstream_stream_duration_seconds",
+    "Duration of upstream streaming responses.",
+    registry=METRICS_REGISTRY,
+)
+UPSTREAM_INFLIGHT = Gauge(
+    "api_hub_upstream_inflight",
+    "Model requests currently holding an upstream concurrency slot.",
+    registry=METRICS_REGISTRY,
+)
+UPSTREAM_REJECTIONS = Counter(
+    "api_hub_upstream_admission_rejections_total",
+    "Requests rejected because the model concurrency limit was reached.",
+    registry=METRICS_REGISTRY,
+)
+MEMORY_RECALL_DURATION = Histogram(
+    "api_hub_memory_recall_duration_seconds",
+    "Duration of optional memory recall calls.",
+    registry=METRICS_REGISTRY,
+)
+MEMORY_CAPTURE = Counter(
+    "api_hub_memory_capture_total",
+    "Background memory capture attempts.",
+    ["result"],
+    registry=METRICS_REGISTRY,
+)
+
+
+def metric_route(path: str) -> str:
+    if path == "/v1/chat/completions":
+        return "chat_completions"
+    if path.startswith("/v1/"):
+        return "v1_proxy"
+    if path.startswith("/memory/"):
+        return "memory_proxy"
+    if path == "/health":
+        return "health"
+    if path == "/metrics":
+        return "metrics"
+    return "other"
 
 
 @asynccontextmanager
@@ -104,7 +173,16 @@ async def request_id_middleware(request: Request, call_next):
     supplied = request.headers.get("x-request-id", "")
     request_id = supplied if re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", supplied) else str(uuid.uuid4())
     request.state.request_id = request_id
-    response = await call_next(request)
+    route = metric_route(request.url.path)
+    started = perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        HTTP_REQUESTS.labels(route, request.method, "500").inc()
+        HTTP_RESPONSE_START.labels(route).observe(perf_counter() - started)
+        raise
+    HTTP_REQUESTS.labels(route, request.method, str(response.status_code)).inc()
+    HTTP_RESPONSE_START.labels(route).observe(perf_counter() - started)
     response.headers["X-Request-ID"] = request_id
     return response
 
@@ -225,16 +303,27 @@ async def acquire_upstream_slot() -> asyncio.Semaphore | None:
     try:
         await asyncio.wait_for(semaphore.acquire(), timeout=UPSTREAM_QUEUE_TIMEOUT_SECONDS)
     except asyncio.TimeoutError as exc:
+        UPSTREAM_REJECTIONS.inc()
         raise HTTPException(
             status_code=429,
             detail="AI gateway is at its concurrency limit. Retry shortly.",
             headers={"Retry-After": "1"},
         ) from exc
+    UPSTREAM_INFLIGHT.inc()
     return semaphore
+
+
+def release_upstream_slot(slot: asyncio.Semaphore | None) -> None:
+    if slot is not None:
+        try:
+            slot.release()
+        finally:
+            UPSTREAM_INFLIGHT.dec()
 
 
 async def capture_user_turn(text: str) -> None:
     if not is_safe_memory_candidate(text) or not MEMORY_API_KEY:
+        MEMORY_CAPTURE.labels("skipped").inc()
         return
     try:
         response = await request_with_client(
@@ -250,13 +339,16 @@ async def capture_user_turn(text: str) -> None:
             pool="memory_http_client",
         )
         response.raise_for_status()
+        MEMORY_CAPTURE.labels("success").inc()
     except (httpx.HTTPError, ValueError) as exc:
+        MEMORY_CAPTURE.labels("error").inc()
         print(f"[gateway] Conversation capture skipped: {type(exc).__name__}")
 
 
 async def retrieve_memory(query: str) -> list[dict[str, Any]]:
     if not query or not MEMORY_API_KEY:
         return []
+    started = perf_counter()
     try:
         response = await request_with_client(
             "GET",
@@ -273,6 +365,8 @@ async def retrieve_memory(query: str) -> list[dict[str, Any]]:
         # Memory is an enhancement, not a dependency: chat must still work.
         print(f"[gateway] Memory lookup skipped: {type(exc).__name__}")
         return []
+    finally:
+        MEMORY_RECALL_DURATION.observe(perf_counter() - started)
 
 
 def response_headers(headers: httpx.Headers) -> dict[str, str]:
@@ -318,10 +412,16 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
             content=body if body else None,
             timeout=timeout,
         )
+        upstream_started = perf_counter()
         upstream = await client.send(upstream_request, stream=stream)
+        UPSTREAM_REQUESTS.labels(str(upstream.status_code)).inc()
+        UPSTREAM_RESPONSE_START.labels("stream" if stream else "non_stream", str(upstream.status_code)).observe(
+            perf_counter() - upstream_started
+        )
     except BaseException as exc:
+        UPSTREAM_REQUESTS.labels("error").inc()
         if upstream_slot is not None:
-            upstream_slot.release()
+            release_upstream_slot(upstream_slot)
         if owns_client and client is not None:
             await client.aclose()
         if isinstance(exc, httpx.HTTPError):
@@ -332,6 +432,7 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
     media_type = upstream.headers.get("content-type")
     if stream and upstream.status_code < 400:
         async def iterator():
+            stream_started = perf_counter()
             source = upstream.aiter_bytes().__aiter__()
             try:
                 while True:
@@ -355,7 +456,8 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
                             await client.aclose()
                     finally:
                         if upstream_slot is not None:
-                            upstream_slot.release()
+                            release_upstream_slot(upstream_slot)
+                        UPSTREAM_STREAM_DURATION.observe(perf_counter() - stream_started)
 
         outgoing_headers["Cache-Control"] = "no-cache"
         outgoing_headers["X-Accel-Buffering"] = "no"
@@ -384,7 +486,7 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
                     await client.aclose()
             finally:
                 if upstream_slot is not None:
-                    upstream_slot.release()
+                    release_upstream_slot(upstream_slot)
 
 
 
@@ -425,6 +527,14 @@ async def forward_memory_request(path: str, request: Request, body: bytes) -> Re
 async def proxy_memory_endpoints(path: str, request: Request, _: Auth) -> Response:
     body = await read_limited_body(request)
     return await forward_memory_request(path, request, body)
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics(_: Auth) -> Response:
+    return Response(
+        content=generate_latest(METRICS_REGISTRY),
+        headers={"Content-Type": CONTENT_TYPE_LATEST},
+    )
 
 
 @app.get("/health")
