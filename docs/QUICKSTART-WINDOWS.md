@@ -72,6 +72,16 @@ Pull the model:
 
 Then call local-qwen using the same API endpoint. Model download size and inference speed depend on your PC.
 
+## Install local Kurolace memory models
+
+Run this once in PowerShell from the repository folder:
+
+    .\scripts\install_kurolace.ps1
+
+It downloads the 98 MB-class base QAT-INT8 embedding archive and the 23 MB-class Tiny Reranker from the publisher's GitHub Releases, verifies each archive SHA-256, and places them under ./models. If GitHub downloads are unavailable on your network, use the equivalent publisher model files from ModelScope and place model_quantized.onnx plus vocab.txt into the two expected folders. Restart AI API Hub after installing the files. Check http://127.0.0.1:8010/health; semantic_search should be true.
+
+The publisher reports the benchmarks in its README; those results are publisher-provided and have not been independently reproduced by this project. The upstream repository provides an Apache-2.0 license for its code/docs and notes separate limitations for its fine-tuned model weights and training datasets; this project is for personal use.
+
 ## Android on the same Wi-Fi
 
 By default, the API binds to Windows localhost only. To use it from Android on a trusted private Wi-Fi, change the LiteLLM port mapping in docker-compose.yml from 127.0.0.1:4000:4000 to 4000:4000. Add a Windows Firewall rule limited to your private network. Use the PC's LAN IP in the Android app. Do not port-forward this service to the public internet.
@@ -81,5 +91,5 @@ By default, the API binds to Windows localhost only. To use it from Android on a
 - A model appearing in /v1/models means TFG advertised it at sync time; it does not prove that the upstream session is currently valid.
 - Web-session access is not an official API. Availability, limits, supported modalities and terms are decided by each upstream provider; unlimited or permanent access is not guaranteed.
 - Tools/function calling, images, audio, JSON modes and context size depend on the selected upstream model.
-- Memory is currently a separate authenticated store with create/read/update/delete, full-text search and export. Automatic extraction and injection into chat prompts are a later milestone.
-- The SQLite memory database is not yet encrypted at rest. Enable Windows disk encryption and avoid storing passwords or API secrets in it.
+- Memory is currently a separate authenticated store with create/read/update/delete and export. Install Kurolace to enable local semantic recall and reranking; without model files, it falls back to FTS5/CJK substring search. Automatic extraction and injection into chat prompts are a later milestone.
+- The SQLite memory database and vector index are not encrypted at rest. Enable Windows disk encryption and avoid storing passwords or API secrets in it.
