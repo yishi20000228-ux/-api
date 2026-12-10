@@ -47,9 +47,9 @@ Use the value of `LITELLM_MASTER_KEY` as the API key for ports 4000 and 4010. In
 
 ## 4. Optional local model
 
-Set `ENABLE_LOCAL_MODEL=true` in `.env`, then run `.\scripts\start.ps1` again. The app starts its own Ollama container and exposes the `local-qwen` route. Pull the model inside that container:
+Set `ENABLE_LOCAL_MODEL=true` in `.env`, then run `.\scripts\start.ps1` again. The app starts its own Ollama container and exposes the `local-qwen` route. The default is the lighter `qwen2.5:3b`; change `LOCAL_MODEL_NAME` to `qwen2.5:7b` only if your PC has enough RAM. Pull the selected model inside that container:
 
-    docker exec -it $(docker ps --filter "name=ollama" --format "{{.ID}}") ollama pull qwen2.5:7b
+    docker exec -it $(docker ps --filter "name=ollama" --format "{{.ID}}") ollama pull qwen2.5:3b
 
 Local model speed depends on your computer's hardware and available memory.
 
