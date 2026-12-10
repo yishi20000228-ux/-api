@@ -384,6 +384,7 @@ def test_stream_releases_upstream_slot_after_completion(monkeypatch):
         assert response.status_code == 200
         assert "data: [DONE]" in response.text
         assert gateway.app.state.upstream_semaphore._value == 1
+        assert gateway.UPSTREAM_INFLIGHT._value.get() == 0
 
 
 def test_metrics_endpoint_is_authenticated_and_uses_low_cardinality_labels(monkeypatch):
