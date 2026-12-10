@@ -1,0 +1,42 @@
+import os
+import sys
+from pathlib import Path
+
+os.environ["MEMORY_API_KEY"] = "test-memory-key"
+os.environ["MEMORY_DB_PATH"] = str(Path(__file__).parent / "test-memory.sqlite3")
+sys.path.insert(0, str(Path(__file__).parents[1] / "memory"))
+
+from fastapi.testclient import TestClient
+from app import app, init_db  # noqa: E402
+
+client = TestClient(app)
+AUTH = {"Authorization": "Bearer test-memory-key"}
+
+
+def test_memory_crud_search_export_and_auth():
+    init_db()
+
+    denied = client.get("/v1/memories")
+    assert denied.status_code == 401
+
+    created = client.post(
+        "/v1/memories",
+        headers=AUTH,
+        json={"content": "用户希望 AI 伙伴记住项目进度", "tags": ["AI", "项目"], "source": "test"},
+    )
+    assert created.status_code == 201
+    memory_id = created.json()["id"]
+
+    results = client.get("/v1/memories?query=项目", headers=AUTH)
+    assert results.status_code == 200
+    assert any(item["id"] == memory_id for item in results.json())
+
+    exported = client.get("/v1/memories/export", headers=AUTH)
+    assert exported.status_code == 200
+    assert any(item["id"] == memory_id for item in exported.json()["memories"])
+
+    deleted = client.delete(f"/v1/memories/{memory_id}", headers=AUTH)
+    assert deleted.status_code == 204
+
+    remaining = client.get("/v1/memories", headers=AUTH)
+    assert all(item["id"] != memory_id for item in remaining.json())
