@@ -22,8 +22,12 @@ services:
     environment:
       MEMORY_API_KEY: ${MEMORY_API_KEY:?Set MEMORY_API_KEY in .env}
       MEMORY_DB_PATH: /data/memories.sqlite3
+      KUROLACE_EMBED_MODEL_DIR: /models/kurolace-embed-base-zh-v1
+      KUROLACE_RERANK_MODEL_DIR: /models/kurolace-reranker-tiny-zh-v1
+      KUROLACE_THREADS: 4
     volumes:
       - memory_data:/data
+      - ./models:/models:ro
     ports:
       # Localhost only by default. Do not expose this service directly to the public internet.
       - "127.0.0.1:8010:8010"
