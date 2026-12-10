@@ -1,43 +1,48 @@
 # Windows quick start
 
-This first version uses Docker Desktop for LiteLLM and the memory service. Token-Free Gateway runs natively on Windows because it needs your Chrome browser session.
+The model gateway uses LiteLLM in Docker. Token-Free Gateway runs natively on Windows because it needs your Chrome browser session.
 
 ## 1. Prepare secrets
 
-Copy .env.example to .env. Replace all three placeholder secrets with separate random values. Generate a value in PowerShell with:
+Copy .env.example to .env. Replace LITELLM_MASTER_KEY, TFG_API_KEY, and MEMORY_API_KEY with three different random values. Generate each value in PowerShell with:
 
     python -c "import secrets; print(secrets.token_urlsafe(32))"
 
-Set LITELLM_MASTER_KEY, TFG_API_KEY, and MEMORY_API_KEY to different generated values. Never commit .env.
+Never commit .env or send these keys to anyone.
 
 ## 2. Install and authorize Token-Free Gateway
 
-Install a recent Node.js LTS release and Google Chrome, then run in PowerShell:
+Install Node.js LTS and Google Chrome. In the repository folder, open PowerShell and run:
 
     npm install -g token-free-gateway
-    $env:TFG_API_KEY = "the-same-value-as-TFG_API_KEY-in-your-dot-env"
+    $env:TFG_API_KEY = ((Get-Content .env | Where-Object { $_ -match '^TFG_API_KEY=' })[0] -split '=', 2)[1]
     token-free-gateway webauth
 
-In the browser window, sign in only to providers you intend to use. When authorization finishes, start the gateway:
+Sign in only to the providers you intend to use. After authorization completes, start the background gateway:
 
-    token-free-gateway serve
+    token-free-gateway start
 
-The default local endpoint is http://127.0.0.1:3456/v1. TFG's browser login and upstream sessions remain on your PC. Keep Chrome and TFG running while using these web-session models.
+Keep the gateway and its Chrome session running while using browser-session models. The local TFG endpoint defaults to http://127.0.0.1:3456/v1.
 
-## 3. Start the API and memory services
+## 3. Start AI API Hub
 
-In the repository directory, after your .env file is ready:
+In the same repository folder, run:
 
-    docker compose up -d
+    .\scripts\start.ps1
 
-The model API is at http://127.0.0.1:4000/v1; memory is at http://127.0.0.1:8010.
+The script reads the local TFG model list, generates a LiteLLM model configuration, and starts the API and memory services with Docker Compose.
 
-## 4. Test the API
+Model API: http://127.0.0.1:4000/v1
+Memory API: http://127.0.0.1:8010
+
+## 4. Test the unified API
+
+List the models that were actually authorized in TFG:
 
     $headers = @{ Authorization = "Bearer YOUR_LITELLM_MASTER_KEY" }
     Invoke-RestMethod -Uri "http://127.0.0.1:4000/v1/models" -Headers $headers
 
-Example OpenAI SDK client:
+Use any returned model ID in an OpenAI SDK client:
 
     from openai import OpenAI
 
@@ -47,12 +52,13 @@ Example OpenAI SDK client:
     )
 
     response = client.chat.completions.create(
-        model="web-claude",
+        model="PASTE_A_MODEL_ID_FROM_V1_MODELS",
         messages=[{"role": "user", "content": "你好，请简单介绍你自己。"}],
+        stream=False,
     )
     print(response.choices[0].message.content)
 
-The starter alias web-claude maps to the model ID shown in config/litellm.yaml. Change it there to a model ID currently listed by your TFG installation, then restart Compose.
+The model list is refreshed when you run scripts/start.ps1. If you authorize another provider later, run that script again.
 
 ## 5. Optional local Ollama model
 
@@ -61,15 +67,15 @@ Start the optional model service:
     docker compose --profile local-model up -d
     docker exec -it $(docker ps --filter "name=ollama" --format "{{.ID}}") ollama pull qwen2.5:7b
 
-Then call local-qwen using the same API endpoint. Model download size and inference speed depend on your PC.
+Then call the local-qwen model alias using the same API endpoint. Model download size and inference speed depend on your PC.
 
-## Network access from Android
+## Android on the same Wi-Fi
 
-The default configuration listens only on Windows localhost. To use it from Android on the same trusted Wi-Fi, change the relevant Compose port bindings from 127.0.0.1:4000:4000 to 4000:4000, and similarly for memory only if needed. Add a Windows Firewall rule limited to your private network. Find the PC's LAN IP and use it in the Android client. Do not port-forward these services to the public internet.
+By default, the API binds to Windows localhost only. To use it from Android on a trusted private Wi-Fi, change the LiteLLM port mapping in docker-compose.yml from 127.0.0.1:4000:4000 to 4000:4000. Add a Windows Firewall rule limited to your private network. Use the PC's LAN IP in the Android app. Do not port-forward this service to the public internet.
 
-## Notes
+## Notes and limits
 
-- A visible model in /v1/models does not prove that its upstream browser session is currently valid. Test a real completion.
-- If the upstream web service changes its login flow, limits, or terms, TFG may need an update and requests may fail.
-- Web-session access is not an official API and is not guaranteed to be unlimited, stable, or equivalent to a paid API.
-- Long-term memory is currently a separate authenticated store. Automatic memory extraction and prompt injection are not implemented in this first scaffold.
+- A model appearing in /v1/models means TFG advertised it at sync time; it does not prove that the upstream session is currently valid.
+- Web-session access is not an official API. Availability, limits, supported modalities and terms are decided by each upstream provider; unlimited or permanent access is not guaranteed.
+- Tools/function calling, images, audio, JSON modes and context size depend on the selected upstream model.
+- Memory is currently a separate authenticated store with create/read/update/delete, full-text search and export. Automatic extraction and injection into chat prompts are a later milestone.
