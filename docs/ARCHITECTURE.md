@@ -71,3 +71,8 @@ These are design references, not copied source code.
 - Import validates the complete JSON structure before writing. Memory replacement is performed in one SQLite transaction in gateway mode; standalone mode replaces the local memory list only after validation. The existing API key is never read from or written to the backup.
 - Android uses the system share sheet when the WebView exposes file sharing; otherwise it falls back to a normal local file download. Windows downloads the JSON file for the user to upload to their own cloud drive if desired.
 - The separate `browser-extension/` Chromium extension observes rendered AI chat DOM and stores revisions locally. It never reads cookies/tokens or sends data to a server. It is desktop-only at present; Android cross-app automatic capture is not claimed.
+
+
+## Official free-chat provider catalogue
+
+The authenticated `GET /free-chat/providers` endpoint exposes a metadata-only discovery registry for official free chat products. It is deliberately separate from LiteLLM's paid/developer API provider configuration. Registry entries remain candidates until an adapter has a documented authorized access method, local credential handling, session-dependency assessment, free-tier limit handling, and deterministic tests. The registry does not perform browser automation or call provider endpoints.
