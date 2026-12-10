@@ -61,7 +61,7 @@ The services bind to Windows localhost by default. To use the UI from an Android
 
 - The app is independent of your existing browser sessions and local adapters, but hosted model requests still go to the provider whose API key you configured.
 - OpenAI-compatible protocol does not mean every provider supports tools, images, audio, JSON schema, or identical context limits. These capabilities depend on each provider.
-- Port 4010 retrieves relevant stored memories and sends those snippets to the selected model provider. Do not store passwords, cookies, recovery codes, API keys, or other secrets in memory. Use port 4000 when you do not want memory injection.
+- Port 4010 retrieves relevant stored memories and sends those snippets to the selected model provider. The UI has a separate, opt-in “自动保存对话” switch; when enabled, successful non-streaming turns save the user message locally as a conversation memory. Streaming API requests are not auto-captured. Do not store passwords, cookies, recovery codes, API keys, or other secrets in memory. Use port 4000 when you do not want memory injection.
 - The Kurolace model files are downloaded from the upstream project's GitHub Releases and verified against the release asset SHA-256 digests before installation.
 - The SQLite memory database is not encrypted at rest. Use device disk encryption and do not store credentials in it.
 - A provider's free tier, quota, pricing, availability and terms are controlled by that provider. This software does not bypass those limits.
