@@ -77,6 +77,31 @@ def main() -> int:
             "      timeout: 300",
         ])
 
+    official_key = os.getenv("OPENAI_API_KEY", "").strip()
+    official_model = os.getenv("OPENAI_MODEL", "").strip()
+    if official_key and official_model:
+        official_alias = "official-" + official_model
+        lines.extend([
+            f"  - model_name: {yaml_string(official_alias)}",
+            "    litellm_params:",
+            f"      model: {yaml_string('openai/' + official_model)}",
+            "      api_key: os.environ/OPENAI_API_KEY",
+            "      timeout: 300",
+        ])
+
+    custom_base = os.getenv("CUSTOM_API_BASE_URL", "").strip()
+    custom_model = os.getenv("CUSTOM_API_MODEL", "").strip()
+    if custom_base and custom_model:
+        custom_alias = os.getenv("CUSTOM_MODEL_ALIAS", "custom-openai-compatible").strip()
+        lines.extend([
+            f"  - model_name: {yaml_string(custom_alias)}",
+            "    litellm_params:",
+            f"      model: {yaml_string('openai/' + custom_model)}",
+            "      api_base: os.environ/CUSTOM_API_BASE_URL",
+            "      api_key: os.environ/CUSTOM_API_KEY",
+            "      timeout: 300",
+        ])
+
     lines.extend([
         "  - model_name: local-qwen",
         "    litellm_params:",
