@@ -24,6 +24,10 @@ const endpoint = (path) => connectionMode() === "standalone" ? providerBase() + 
 const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
 async function loadSecureKey() {
   const legacyKey = localStorage.getItem(KEY_NAME) || "";
+  // Never erase the only remaining copy unless migration to the destination
+  // store completed successfully. In particular, a missing Android plugin or
+  // a Keystore error must not destroy an older user's API key.
+  let safeToRemoveLegacy = !legacyKey;
   try {
     if (isNative()) {
       if (!secureStore()) throw new Error("Android 安全存储插件未加载，已阻止不安全的密钥保存。");
@@ -33,12 +37,19 @@ async function loadSecureKey() {
         await secureStore().set({ key: KEY_NAME, value: legacyKey });
         runtimeKey = legacyKey;
       }
+      safeToRemoveLegacy = true;
     } else {
-      runtimeKey = sessionStorage.getItem(KEY_NAME) || legacyKey;
-      if (legacyKey && !sessionStorage.getItem(KEY_NAME)) sessionStorage.setItem(KEY_NAME, legacyKey);
+      const sessionKey = sessionStorage.getItem(KEY_NAME) || "";
+      runtimeKey = sessionKey || legacyKey;
+      if (legacyKey && !sessionKey) sessionStorage.setItem(KEY_NAME, legacyKey);
+      safeToRemoveLegacy = true;
     }
-  } catch(error) { runtimeKey = ""; if(isNative()) setStatus(error.message); }
-  finally { localStorage.removeItem(KEY_NAME); }
+  } catch(error) {
+    runtimeKey = "";
+    if(isNative()) setStatus(error.message);
+  } finally {
+    if (safeToRemoveLegacy) localStorage.removeItem(KEY_NAME);
+  }
 }
 async function saveSecureKey(value) {
   if (isNative()) {
