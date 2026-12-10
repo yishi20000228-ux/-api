@@ -85,15 +85,15 @@ async function api(path,opts={}) {
   return data;
 }
 async function loadModels() {
-  if(connectionMode()==="standalone" && providerModel()) {
-    state.models=[{id:providerModel()}];
-  } else {
-    const data=await api("/api/v1/models");
-    state.models=data.data||data.models||[];
-  }
+  const data=await api("/api/v1/models");
+  const available=data.data||data.models||[];
+  state.models=connectionMode()==="standalone" && providerModel()
+    ? (available.some(m=>m.id===providerModel())?[{id:providerModel()}]:[{id:providerModel()}])
+    : available;
   const select=$("#model-select"); select.innerHTML="";
   state.models.forEach((m)=>{const o=document.createElement("option");o.value=m.id;o.textContent=m.id;select.append(o);});
-  if(!state.models.length) select.innerHTML='<option value="">请填写模型名称</option>';
+  if(!state.models.length) select.innerHTML='<option value="">服务商未返回可用模型</option>';
+  if(connectionMode()==="standalone" && !available.length) throw new Error("模型服务未返回可用模型列表");
   setStatus("已连接",true);
 }
 async function checkHealth() {
