@@ -120,7 +120,6 @@ async function sendChat(e) {
   const memory=$("#memory-toggle").checked;
   const capture=$("#memory-capture-toggle").checked;
   const streaming=$("#stream-toggle").checked && !capture;
-  const useGateway=true;
   $("#chat-mode").textContent=memory?"记忆增强":(capture?"仅保存发言":"普通模式");
   if(capture && $("#stream-toggle").checked) setStatus("本次为保存用户发言，已临时关闭流式输出");
   try {
