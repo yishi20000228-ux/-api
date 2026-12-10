@@ -335,6 +335,35 @@ $("#export-backup").addEventListener("click", async () => {
   } finally { button.disabled = false; }
 });
 $("#import-backup").addEventListener("click", () => $("#backup-file").click());
+$("#import-web-capture").addEventListener("click", () => $("#web-capture-file").click());
+$("#web-capture-file").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    if (file.size > BACKUP_MAX_BYTES) throw new Error("捕获文件过大（上限 50 MB）");
+    const data = JSON.parse(await file.text());
+    if (data?.format !== "api-hub-web-capture-v1" || !Array.isArray(data.conversations)) throw new Error("不是 API Hub 网页捕获文件");
+    const additions = [];
+    for (const conversation of data.conversations) {
+      if (!conversation || !Array.isArray(conversation.messages)) throw new Error("网页捕获会话结构无效");
+      additions.push({ role: "assistant", content: `〔网页捕获〕${String(conversation.platform || "网页").slice(0, 40)} · ${String(conversation.title || "未命名会话").slice(0, 200)}\n${String(conversation.url || "").slice(0, 1000)}` });
+      for (const message of conversation.messages) {
+        if (!message || !["user", "assistant"].includes(message.role) || typeof message.content !== "string" || !message.content.trim() || message.content.length > 1000000) throw new Error("捕获消息包含无效内容");
+        additions.push({ role: message.role, content: message.content });
+      }
+    }
+    if (!additions.length) throw new Error("捕获文件中没有可导入的消息");
+    if (additions.length > 120) throw new Error("单次最多导入 120 条消息；请在扩展中按会话分别导出");
+    if (!confirm(`将 ${additions.length} 条网页消息追加到当前对话。当前对话最多保留最近 120 条，继续吗？`)) return;
+    state.messages = [...state.messages, ...additions].slice(-120);
+    renderMessages();
+    $("#backup-status").textContent = `已导入 ${additions.length} 条网页消息；原有长期记忆和密钥未改动。`;
+    showPage("chat");
+  } catch (error) {
+    $("#backup-status").textContent = error.message || "网页捕获导入失败";
+  }
+});
 $("#backup-file").addEventListener("change", async (event) => {
   const file = event.target.files?.[0];
   event.target.value = "";
