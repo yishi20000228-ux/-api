@@ -41,7 +41,7 @@ Open:
 - Memory-aware OpenAI-compatible API: `http://127.0.0.1:4010/v1`
 - Raw memory API (advanced): `http://127.0.0.1:8010`
 
-Use the printed `LITELLM_MASTER_KEY` in the UI and for ports 4000/4010. The UI's memory operations are proxied through the gateway; port 8010 directly requires `MEMORY_API_KEY`.
+Use the printed `API_HUB_KEY` in the UI, Android app, and clients connecting to port 4010. `LITELLM_MASTER_KEY` stays inside Docker; port 4000 is bound to localhost for local administration/testing only. The UI's memory operations are proxied through the gateway; port 8010 directly requires `MEMORY_API_KEY` and remains localhost-only.
 
 ## 4. Android client
 
@@ -54,12 +54,12 @@ A native Android debug APK is built by the **Android APK** GitHub Actions workfl
 5. Open the latest successful **Android APK** workflow run in GitHub Actions and download the `api-hub-android-debug-apk` artifact.
 6. Install the APK. In **连接设置**, enter `http://PC-LAN-IP:8080` as the server address and paste the API Hub key printed by `start.ps1`.
 
-The APK permits HTTP so it can reach a private-LAN server. The API key is not encrypted in transit in this mode: use only a trusted Wi-Fi network and never expose port 8080 to the public internet. If other Android apps (such as DSH/QQ companion clients) need to call the API directly, also set `API_BIND_ADDRESS=0.0.0.0` and allow ports 4000/4010 only on the Windows **Private** firewall profile. Their base URL is `http://PC-LAN-IP:4010/v1` (memory-aware) or `http://PC-LAN-IP:4000/v1` (direct, no memory); use the API Hub key. These API ports also send the key over cleartext HTTP, so use only a trusted Wi-Fi network.
+The APK permits HTTP so it can reach a private-LAN server. The API key is not encrypted in transit in this mode: use only a trusted Wi-Fi network and never expose port 8080 to the public internet. If other Android apps (such as DSH/QQ companion clients) need to call the API directly, also set `API_BIND_ADDRESS=0.0.0.0` and allow ports 4000/4010 only on the Windows **Private** firewall profile. Their base URL is `http://PC-LAN-IP:4010/v1` (the gateway, with optional memory recall). Use `API_HUB_KEY`; set `X-Memory-Recall: false` to disable recall. Port 4000 remains localhost-only and requires the private LiteLLM administrator key. These API ports also send the key over cleartext HTTP, so use only a trusted Wi-Fi network.
 
 ### Connect DSH / OCS / other OpenAI-compatible clients
 
 - API base URL: `http://PC-LAN-IP:4010/v1` for memory-aware chat, or `http://PC-LAN-IP:4000/v1` for direct chat.
-- API key: the `LITELLM_MASTER_KEY` printed by `start.ps1`.
+- API key: the `API_HUB_KEY` printed by `start.ps1`.
 - Model: use the configured alias from `PROVIDER_n_ALIAS` (or `local-qwen` when Ollama is enabled).
 - Keep the ports closed to public networks; allow them only on the Windows Private firewall profile. The debug APK is not a signed production release.
 
