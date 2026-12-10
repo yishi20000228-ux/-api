@@ -91,6 +91,7 @@ def main() -> int:
 
     custom_base = os.getenv("CUSTOM_API_BASE_URL", "").strip()
     custom_model = os.getenv("CUSTOM_API_MODEL", "").strip()
+    custom_key = os.getenv("CUSTOM_API_KEY", "").strip()
     if custom_base and custom_model:
         custom_alias = os.getenv("CUSTOM_MODEL_ALIAS", "custom-openai-compatible").strip()
         lines.extend([
@@ -98,16 +99,21 @@ def main() -> int:
             "    litellm_params:",
             f"      model: {yaml_string('openai/' + custom_model)}",
             "      api_base: os.environ/CUSTOM_API_BASE_URL",
-            "      api_key: os.environ/CUSTOM_API_KEY",
+            "      api_key: os.environ/CUSTOM_API_KEY" if custom_key else "      api_key: none",
+            "      timeout: 300",
+        ])
+
+    local_enabled = os.getenv("ENABLE_LOCAL_MODEL", "false").strip().lower() in {"1", "true", "yes"}
+    if local_enabled:
+        lines.extend([
+            "  - model_name: local-qwen",
+            "    litellm_params:",
+            "      model: ollama_chat/qwen2.5:7b",
+            "      api_base: http://ollama:11434",
             "      timeout: 300",
         ])
 
     lines.extend([
-        "  - model_name: local-qwen",
-        "    litellm_params:",
-        "      model: ollama_chat/qwen2.5:7b",
-        "      api_base: http://ollama:11434",
-        "      timeout: 300",
         "",
         "litellm_settings:",
         "  set_verbose: false",
