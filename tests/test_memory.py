@@ -79,6 +79,9 @@ def test_create_survives_optional_semantic_index_failure(monkeypatch):
     fetched = client.get(f"/v1/memories/{memory_id}", headers=AUTH)
     assert fetched.status_code == 200
     assert "语义模型暂时不可用" in fetched.json()["content"]
+    with app.__globals__["connect"]() as db:
+        stale_spans = db.execute("SELECT COUNT(*) FROM memory_spans WHERE memory_id = ?", (memory_id,)).fetchone()[0]
+    assert stale_spans == 0
 
 def test_kurolace_margin_skip_gate():
     from app import should_skip_reranker, passes_false_positive_gate
