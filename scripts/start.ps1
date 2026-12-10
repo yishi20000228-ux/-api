@@ -29,7 +29,7 @@ function New-LocalSecret {
 
 $envLines = @(Get-Content ".env")
 $secretsChanged = $false
-foreach ($name in @("LITELLM_MASTER_KEY", "MEMORY_API_KEY")) {
+foreach ($name in @("API_HUB_KEY", "LITELLM_MASTER_KEY", "MEMORY_API_KEY")) {
     $value = $envValues[$name]
     if ([string]::IsNullOrWhiteSpace($value) -or $value -match "change-this" -or $value.Length -lt 24) {
         $value = New-LocalSecret
@@ -50,7 +50,7 @@ if ($secretsChanged) {
     [System.IO.File]::WriteAllLines((Join-Path (Get-Location) ".env"), $envLines, $utf8NoBom)
     Write-Host "Generated strong local service keys and saved them to .env." -ForegroundColor Green
 }
-Write-Host "API Hub key for the UI: $($envValues['LITELLM_MASTER_KEY'])" -ForegroundColor Cyan
+Write-Host "API Hub client key (use this in UI, Android and port 4010): $($envValues['API_HUB_KEY'])" -ForegroundColor Cyan
 
 python "scripts/generate_config.py"
 if ($LASTEXITCODE -ne 0) {
