@@ -32,7 +32,8 @@ In the same repository folder, run:
 
 The script reads the local TFG model list, generates a LiteLLM model configuration, and starts the API and memory services with Docker Compose.
 
-Model API: http://127.0.0.1:4000/v1
+Model API (direct LiteLLM): http://127.0.0.1:4000/v1
+Memory-aware Model API: http://127.0.0.1:4010/v1
 Memory API: http://127.0.0.1:8010
 
 ## 4. Test the unified API
@@ -42,12 +43,14 @@ List the models that were actually authorized in TFG:
     $headers = @{ Authorization = "Bearer YOUR_LITELLM_MASTER_KEY" }
     Invoke-RestMethod -Uri "http://127.0.0.1:4000/v1/models" -Headers $headers
 
+For automatic memory retrieval and context injection, point your OpenAI SDK client to port 4010 instead of 4000. The direct 4000 endpoint remains available without memory injection.
+
 Use any returned model ID in an OpenAI SDK client:
 
     from openai import OpenAI
 
     client = OpenAI(
-        base_url="http://127.0.0.1:4000/v1",
+        base_url="http://127.0.0.1:4010/v1",
         api_key="YOUR_LITELLM_MASTER_KEY",
     )
 
@@ -84,7 +87,7 @@ The publisher reports the benchmarks in its README; those results are publisher-
 
 ## Android on the same Wi-Fi
 
-By default, the API binds to Windows localhost only. To use it from Android on a trusted private Wi-Fi, change the LiteLLM port mapping in docker-compose.yml from 127.0.0.1:4000:4000 to 4000:4000. Add a Windows Firewall rule limited to your private network. Use the PC's LAN IP in the Android app. Do not port-forward this service to the public internet.
+By default, the API binds to Windows localhost only. To use it from Android on a trusted private Wi-Fi, change the relevant port mappings in docker-compose.yml to 4000:4000 and 4010:4010. Add a Windows Firewall rule limited to your private network. Use the PC's LAN IP in the Android app. Do not port-forward this service to the public internet.
 
 ## Notes and limits
 
