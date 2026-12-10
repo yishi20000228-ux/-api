@@ -31,7 +31,10 @@ jobs:
       - name: Compile Python modules
         run: python -m compileall -q memory gateway scripts tests
       - name: Validate web UI JavaScript
-        run: node --check ui/app.js
+        run: |
+          node --check ui/app.js
+          node --check ui/sw.js
+          python -c "import json; json.load(open('ui/manifest.webmanifest', encoding='utf-8'))"
       - name: Run tests
         run: python -m pytest -q
       - name: Build service images
@@ -39,6 +42,7 @@ jobs:
           docker build -t ai-api-hub-memory ./memory
           docker build -t ai-api-hub-chat-gateway ./gateway
           docker build -t ai-api-hub-ui ./ui
+          docker run --rm ai-api-hub-ui nginx -t
 
   windows-script-parse:
     runs-on: windows-latest
