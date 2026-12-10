@@ -116,7 +116,7 @@ $("#export-memories").addEventListener("click",async()=>{
     const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
     const url=URL.createObjectURL(blob);
     const link=document.createElement("a");link.href=url;link.download="api-hub-memories.json";link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
   } catch(e) { alert(e.message); }
 });
 $("#memory-form").addEventListener("submit",async(e)=>{
