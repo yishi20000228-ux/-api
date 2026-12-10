@@ -57,4 +57,4 @@ def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
     assert "location /direct/" in config
     assert "proxy_pass http://litellm:4000/;" in config
     assert "location /memory/" in config
-    assert "proxy_pass http://memory:8010/;" in config
+    assert "proxy_pass http://chat-gateway:4010/memory/;" in config
