@@ -5,7 +5,7 @@ The standalone stack exposes three public application ports by default on loopba
 | Service | Default URL | Purpose |
 |---|---|---|
 | Web UI / PWA | http://127.0.0.1:8080 | Chinese chat UI, memory controls and settings |
-| Direct model API | http://127.0.0.1:4000/v1 | LiteLLM OpenAI-compatible endpoint, no memory injection |
+| Direct model API | http://127.0.0.1:4000/v1 | Localhost-only LiteLLM endpoint for administration/debugging |
 | Memory-aware API | http://127.0.0.1:4010/v1 | Authenticated gateway with optional recall and opt-in capture |
 | Raw memory API | http://127.0.0.1:8010 | Internal memory service; UI should use the gateway proxy |
 
@@ -13,7 +13,7 @@ The startup script generates three separate keys when placeholders remain: `API_
 
 ## Direct model API
 
-LiteLLM exposes the provider routes generated from `PROVIDER_1_*` through `PROVIDER_8_*` in `.env`. An optional local Ollama route is added when `ENABLE_LOCAL_MODEL=true`.
+LiteLLM exposes the provider routes generated from `PROVIDER_1_*` through `PROVIDER_8_*` in `.env`. An optional local Ollama route is added when `ENABLE_LOCAL_MODEL=true`. Port 4000 is intentionally bound to localhost; use the API Hub gateway on port 4010 for browser, mobile, LAN and third-party clients.
 
 - `GET /v1/models`: list configured model aliases.
 - `POST /v1/chat/completions`: OpenAI-compatible chat completion, including SSE when `stream: true`.
@@ -77,4 +77,4 @@ The raw memory service at port 8010 uses `Authorization: Bearer <MEMORY_API_KEY>
 
 The gateway CORS allowlist is configured by `CORS_ORIGINS`. Add exact origins only when browser clients call port 4010 directly. The default UI uses same-origin Nginx proxy paths and does not need broad CORS.
 
-Ports bind to 127.0.0.1 by default. For Android or other clients on a trusted private Wi-Fi, set the relevant `UI_BIND_ADDRESS` / `API_BIND_ADDRESS` to `0.0.0.0`, restrict access with the Windows private-network firewall, and use only a trusted LAN. HTTP sends the key unencrypted; never expose these ports to the public internet.
+Ports bind to 127.0.0.1 by default. For Android or other clients on a trusted private Wi-Fi, set `UI_BIND_ADDRESS=0.0.0.0` for the UI and/or `API_BIND_ADDRESS=0.0.0.0` for the gateway on port 4010. Port 4000 remains localhost-only. Restrict access with the Windows private-network firewall and use only a trusted LAN. HTTP sends the key unencrypted; never expose these ports to the public internet.
