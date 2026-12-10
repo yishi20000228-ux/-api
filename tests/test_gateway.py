@@ -29,18 +29,20 @@ def test_memory_context_is_bounded_and_marked_untrusted():
 
 
 
-def test_gateway_auth_uses_separate_master_key(monkeypatch):
+def test_gateway_auth_separates_client_and_upstream_keys(monkeypatch):
     from fastapi import HTTPException
     import gateway.app as gateway
 
-    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
-    gateway.require_auth("Bearer test-master-key")
-    try:
-        gateway.require_auth("Bearer wrong-key")
-    except HTTPException as exc:
-        assert exc.status_code == 401
-    else:
-        raise AssertionError("invalid key must be rejected")
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "test-client-key")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-upstream-admin-key")
+    gateway.require_auth("Bearer test-client-key")
+    for invalid_key in ("wrong-key", "test-upstream-admin-key"):
+        try:
+            gateway.require_auth("Bearer " + invalid_key)
+        except HTTPException as exc:
+            assert exc.status_code == 401
+        else:
+            raise AssertionError("only the API Hub client key must be accepted")
 
 
 def test_memory_capture_requires_opt_in_and_filters_secrets(monkeypatch):
@@ -60,7 +62,8 @@ def test_memory_capture_requires_opt_in_and_filters_secrets(monkeypatch):
     async def no_memories(_query):
         return []
 
-    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-upstream-key")
     monkeypatch.setattr(gateway, "forward_request", fake_forward)
     monkeypatch.setattr(gateway, "capture_user_turn", fake_capture)
     monkeypatch.setattr(gateway, "retrieve_memory", no_memories)
