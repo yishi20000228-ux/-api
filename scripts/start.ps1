@@ -39,6 +39,7 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host ""
 Write-Host "Standalone AI API Hub is starting."
+Write-Host "Web UI: http://127.0.0.1:8080"
 Write-Host "Model API (direct): http://127.0.0.1:4000/v1"
 Write-Host "Model API (with memory): http://127.0.0.1:4010/v1"
 Write-Host "Memory API: http://127.0.0.1:8010"
