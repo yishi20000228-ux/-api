@@ -13,6 +13,7 @@
 - Kurolace：首次启动自动下载上游 INT8 ONNX 粗排与精排模型，逐个核验 GitHub Release 发布的 SHA-256；下载失败时自动退回 FTS5/关键词检索。
 - Memory-aware chat gateway：检索相关记忆并注入 Chat Completions 上下文；直接 API 仍保留。UI 可单独选择是否自动保存用户发言（默认关闭），只对成功的非流式对话启用。
 - 简洁中文 Web UI / PWA：对话、模型切换、记忆召回/用户发言自动保存、记忆搜索/编辑/导出/删除、连接检测；Windows 可通过 Edge 安装，Android 提供 Capacitor APK。
+- 本机 JSON 备份与恢复：单个 versioned JSON 文件，包含聊天、记忆和普通设置；API Key、Token、密钥不进入备份；导入前校验，网关记忆恢复使用 SQLite 原子事务。Android 可使用系统分享面板导出。
 - Android 独立模式：默认直连用户配置的 OpenAI-compatible 模型服务；聊天记录与记忆保存在手机本机，不依赖 Windows、服务器或同一 Wi-Fi。API 密钥通过 Android Keystore 的 AES-GCM 加密存储；安全存储插件不可用时拒绝降级到明文存储。
 - Windows 独立模式：保留 Docker Compose 本地服务（LiteLLM、聊天网关、SQLite 记忆、UI），电脑关闭后不影响手机端；手机关闭也不影响电脑端。跨设备同步默认关闭。
 - Android 也可切换到 API Hub 网关模式，连接用户自行部署的服务器。独立直连模式需要服务商提供 OpenAI-compatible API，并允许 WebView/浏览器跨域访问；是否支持流式响应由上游服务商决定。
@@ -20,6 +21,8 @@
 - Docker Compose：独立启动 UI、API、记忆服务和聊天网关，默认仅监听本机。
 - 网关资源隔离：模型请求与记忆/健康检查使用独立 HTTP 连接池；模型上游有每进程并发上限，超载时短暂等待后返回标准 429 + Retry-After，SSE 流在结束/断开/超时后释放并发槽。
 - 可观测性：4010 网关提供需要 API Hub key 的 Prometheus `/metrics`，只暴露低基数聚合指标，不记录 prompt、completion、密钥或原始 URL。
+- Windows 用户数据与程序文件分离：provider `.env`、生成的 LiteLLM 配置、Kurolace 模型与缓存放在 `%APPDATA%\\APIHub`；SQLite 记忆库使用 Docker 持久卷。
+- 网页回答保护（桌面 Chromium 扩展）：本地 DOM 增量捕获和版本留存，支持 ChatGPT、Claude、Gemini、DeepSeek、Grok；无 Cookie/Token 读取、无网络上传。Android 提供用户主动的系统分享文本接收，不宣称后台自动抓取其他 App。
 
 ## 快速开始
 
@@ -46,6 +49,8 @@ OpenAI 兼容只代表接口协议相近，不代表模型能力完全相同。�
 - tanxena llmgw（streaming reliability design reference）：https://github.com/tanxena/llmgw
 - Bifrost（独立连接池、keep-alive 与上游负载控制参考）：https://github.com/maximhq/bifrost
 - Rhed-Dev/llm-inference-gateway（有界并发、SSE 生命周期、故障隔离设计参考）：https://github.com/Rhed-Dev/llm-inference-gateway
+
+网页捕获扩展的安装和限制见 `browser-extension/README.md`；项目调研记录见 `docs/WEB-CAPTURE-AND-SAFETY-RESEARCH.md`。
 
 本地低负载压测：`python scripts/benchmark_gateway.py --model <模型别名> --requests 10 --concurrency 2`，测 p50/p95/p99、流式 TTFT、吞吐和状态码；实际模型请求可能产生费用。要做开环到达率测试，可安装 k6 后运行 `k6 run loadtest/gateway-open-loop.js`，先从 1–2 req/s 开始。
 
