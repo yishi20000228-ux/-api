@@ -10,7 +10,7 @@ let editingMemoryId = null;
 const KEY_NAME = "api-hub-key";
 const SERVER_NAME = "api-hub-server";
 const key = () => localStorage.getItem(KEY_NAME) || "";
-const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\\/+$/, "");
+const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
 const endpoint = (path) => serverBase() + path;
 const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -52,7 +52,7 @@ async function testConnection() {
   await checkHealth();
 }
 $("#save-settings").addEventListener("click",async()=>{
-  const v=$("#api-key").value.trim(); const server=$("#server-url").value.trim().replace(/\\/+$/, ""); if(v) localStorage.setItem(KEY_NAME,v); if(server) localStorage.setItem(SERVER_NAME,server); else localStorage.removeItem(SERVER_NAME);
+  const v=$("#api-key").value.trim(); const server=$("#server-url").value.trim().replace(/\/+$/, ""); if(v) localStorage.setItem(KEY_NAME,v); if(server) localStorage.setItem(SERVER_NAME,server); else localStorage.removeItem(SERVER_NAME);
   $("#settings-status").textContent="正在测试…";
   try { await testConnection(); $("#settings-status").textContent="连接成功"; $("#settings-status").classList.add("success"); $("#settings-status").classList.remove("error"); }
   catch(e) { $("#settings-status").textContent=e.message; $("#settings-status").style.color="var(--red)"; setStatus("连接失败"); }
