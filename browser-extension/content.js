@@ -18,10 +18,16 @@
   const clean = (node) => (node.innerText || node.textContent || "").replace(/\u00a0/g, " ").trim();
   const nodeIds = new WeakMap();
   let nextNodeId = 0;
-  function stableId(node, role, index) {
-    const explicit = node.getAttribute("data-message-id") || node.getAttribute("data-testid") || node.id;
-    if (explicit) return String(explicit);
-    if (!nodeIds.has(node)) nodeIds.set(node, role + "-" + index + "-" + (++nextNodeId));
+  function stableId(node, role) {
+    // data-testid describes a component type on several sites (for example,
+    // every Claude assistant turn may share "assistant-message"). It is NOT
+    // a message identifier and using it would overwrite unrelated turns.
+    const explicit = node.getAttribute("data-message-id")
+      || node.getAttribute("data-message-uuid")
+      || node.getAttribute("data-turn-id")
+      || node.id;
+    if (explicit) return role + ":" + String(explicit).slice(0, 160);
+    if (!nodeIds.has(node)) nodeIds.set(node, role + ":node-" + (++nextNodeId));
     return nodeIds.get(node);
   }
   const roleOf = (node) => {
@@ -38,12 +44,12 @@
     if (root?.matches?.(selector)) found.push(root);
     root?.querySelectorAll?.(selector).forEach((node) => found.push(node));
     const seen = new Set();
-    return found.map((node, index) => {
+    return found.map((node) => {
       const role = roleOf(node);
       const content = clean(node);
       if (!["user", "assistant"].includes(role) || !content || seen.has(node)) return null;
       seen.add(node);
-      return { id: stableId(node, role, index), role, content };
+      return { id: stableId(node, role), role, content };
     }).filter(Boolean);
   };
 
