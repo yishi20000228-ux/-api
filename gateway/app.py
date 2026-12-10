@@ -253,8 +253,8 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
                     except StopAsyncIteration:
                         break
                     except asyncio.TimeoutError:
-                        yield b'data: {"error":{"message":"Upstream stream idle timeout","type":"server_error"}}\\n\\n'
-                        yield b"data: [DONE]\\n\\n"
+                        yield b'data: {"error":{"message":"Upstream stream idle timeout","type":"server_error"}}\n\n'
+                        yield b"data: [DONE]\n\n"
                         break
                     yield chunk
             finally:
@@ -293,9 +293,10 @@ async def forward_memory_request(path: str, request: Request, body: bytes) -> Re
         headers = {
             key: value
             for key, value in request.headers.items()
-            if key.lower() not in {"host", "content-length", "authorization", "connection"}
+            if key.lower() not in {"host", "content-length", "authorization", "connection", "x-request-id"}
         }
         headers["Authorization"] = f"Bearer {MEMORY_API_KEY}"
+        headers["X-Request-ID"] = request.state.request_id
         try:
             upstream = await client.request(
                 request.method,
