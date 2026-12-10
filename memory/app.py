@@ -13,8 +13,11 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
+from kurolace import KurolaceEngine, split_sentences
+
 DB_PATH = Path(os.getenv("MEMORY_DB_PATH", "/data/memories.sqlite3"))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+ENGINE = KurolaceEngine()
 
 
 def utc_now() -> str:
@@ -49,14 +52,25 @@ def init_db() -> None:
             USING fts5(id UNINDEXED, content, tags)
             """
         )
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS memory_spans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+                ordinal INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                embedding BLOB NOT NULL,
+                UNIQUE(memory_id, ordinal)
+            )
+            """
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS idx_memory_spans_memory_id ON memory_spans(memory_id)")
 
-
-init_db()
 
 app = FastAPI(
     title="AI API Hub Memory",
-    version="0.1.0",
-    description="Local-first memory storage with explicit user-controlled CRUD and export.",
+    version="0.2.0",
+    description="Local-first memory storage with optional Kurolace ONNX semantic recall and reranking.",
 )
 
 
@@ -79,6 +93,9 @@ class MemoryRecord(BaseModel):
     source: str
     created_at: str
     updated_at: str
+    search_score: float | None = None
+    matched_span: str | None = None
+    retrieval: str | None = None
 
 
 def require_auth(authorization: Annotated[str | None, Header()] = None) -> None:
@@ -109,9 +126,134 @@ def row_to_record(row: sqlite3.Row) -> MemoryRecord:
     )
 
 
+def index_memory(memory_id: str, content: str) -> None:
+    if not ENGINE.available:
+        return
+    spans = split_sentences(content)
+    if not spans:
+        spans = [type("Span", (), {"text": content.strip()})()]
+    vectors = ENGINE.encode([span.text for span in spans], max_length=256)
+    if not vectors:
+        return
+    with connect() as db:
+        db.execute("DELETE FROM memory_spans WHERE memory_id = ?", (memory_id,))
+        db.executemany(
+            "INSERT INTO memory_spans(memory_id, ordinal, text, embedding) VALUES (?, ?, ?, ?)",
+            [
+                (memory_id, index, spans[index].text, vector.astype("float32").tobytes())
+                for index, vector in enumerate(vectors)
+            ],
+        )
+
+
+def rebuild_missing_vectors() -> None:
+    if not ENGINE.available:
+        return
+    with connect() as db:
+        rows = db.execute(
+            """
+            SELECT m.id, m.content FROM memories m
+            WHERE NOT EXISTS (
+                SELECT 1 FROM memory_spans s WHERE s.memory_id = m.id
+            )
+            ORDER BY m.created_at ASC
+            """
+        ).fetchall()
+    for row in rows:
+        try:
+            index_memory(row["id"], row["content"])
+        except Exception as exc:
+            # One malformed or overlong item must not prevent service startup.
+            print(f"[memory] Could not index memory {row['id']}: {type(exc).__name__}: {exc}")
+
+
+def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
+    if not ENGINE.available:
+        return None
+    query_vectors = ENGINE.encode([query], max_length=256)
+    if not query_vectors:
+        return None
+    query_vector = query_vectors[0]
+    np = ENGINE.numpy
+
+    with connect() as db:
+        rows = db.execute(
+            """
+            SELECT m.*, s.text AS matched_span, s.embedding
+            FROM memory_spans s
+            JOIN memories m ON m.id = s.memory_id
+            """
+        ).fetchall()
+    if not rows:
+        return None
+
+    best: dict[str, dict[str, object]] = {}
+    for row in rows:
+        try:
+            vector = np.frombuffer(row["embedding"], dtype=np.float32)
+            if vector.shape != query_vector.shape:
+                continue
+            cosine = float(np.dot(query_vector, vector))
+            memory_id = row["id"]
+            previous = best.get(memory_id)
+            if previous is None or cosine > float(previous["cosine"]):
+                best[memory_id] = {
+                    "row": row,
+                    "cosine": cosine,
+                    "matched_span": row["matched_span"],
+                }
+        except (ValueError, TypeError):
+            continue
+
+    if not best:
+        return None
+
+    candidate_count = min(max(limit * 3, 15), 60)
+    candidates = sorted(best.values(), key=lambda item: float(item["cosine"]), reverse=True)[:candidate_count]
+    candidate_texts = [str(item["matched_span"]) for item in candidates]
+    rerank_scores = ENGINE.score_pairs(query, candidate_texts, max_length=256, batch_size=4)
+
+    cosine_values = [float(item["cosine"]) for item in candidates]
+    if rerank_scores and len(rerank_scores) == len(candidates):
+        cosine_norm = ENGINE.z_normalize(cosine_values)
+        rerank_norm = ENGINE.z_normalize([float(value) for value in rerank_scores])
+        combined = [0.40 * cosine_norm[i] + 0.60 * rerank_norm[i] for i in range(len(candidates))]
+        retrieval = "kurolace-embedding+reranker"
+    else:
+        combined = cosine_values
+        retrieval = "kurolace-embedding"
+
+    ranked = sorted(
+        zip(candidates, combined),
+        key=lambda pair: pair[1],
+        reverse=True,
+    )[:limit]
+    results: list[MemoryRecord] = []
+    for item, score in ranked:
+        base = row_to_record(item["row"])
+        results.append(
+            MemoryRecord(
+                **base.model_dump(),
+                search_score=round(float(score), 6),
+                matched_span=str(item["matched_span"]),
+                retrieval=retrieval,
+            )
+        )
+    return results
+
+
+init_db()
+rebuild_missing_vectors()
+
+
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "service": "memory"}
+def health() -> dict[str, object]:
+    return {
+        "status": "ok",
+        "service": "memory",
+        "semantic_search": ENGINE.available,
+        "semantic_status": ENGINE.status,
+    }
 
 
 @app.post("/v1/memories", response_model=MemoryRecord, status_code=201)
@@ -130,6 +272,7 @@ def create_memory(payload: MemoryCreate, _: Auth) -> MemoryRecord:
             (memory_id, payload.content, tags_text),
         )
         row = db.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
+    index_memory(memory_id, payload.content)
     return row_to_record(row)
 
 
@@ -139,35 +282,41 @@ def list_memories(
     query: str | None = Query(default=None, max_length=500),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> list[MemoryRecord]:
-    with connect() as db:
-        if not query or not query.strip():
+    if not query or not query.strip():
+        with connect() as db:
             rows = db.execute(
                 "SELECT * FROM memories ORDER BY updated_at DESC LIMIT ?", (limit,)
             ).fetchall()
-        else:
-            terms = re.findall(r"[\w\u4e00-\u9fff]+", query)
-            if not terms:
-                return []
-            fts_query = " AND ".join('"' + term.replace('"', '""') + '"*' for term in terms)
-            try:
-                rows = db.execute(
-                    """
-                    SELECT m.* FROM memories m
-                    JOIN memories_fts ON memories_fts.id = m.id
-                    WHERE memories_fts MATCH ?
-                    ORDER BY rank
-                    LIMIT ?
-                    """,
-                    (fts_query, limit),
-                ).fetchall()
-            except sqlite3.OperationalError:
-                rows = []
-            if not rows:
-                like_query = f"%{query.strip()}%"
-                rows = db.execute(
-                    "SELECT * FROM memories WHERE content LIKE ? OR tags LIKE ? ORDER BY updated_at DESC LIMIT ?",
-                    (like_query, like_query, limit),
-                ).fetchall()
+        return [row_to_record(row) for row in rows]
+
+    semantic_results = semantic_search(query.strip(), limit)
+    if semantic_results is not None:
+        return semantic_results
+
+    with connect() as db:
+        terms = re.findall(r"[\w\u4e00-\u9fff]+", query)
+        if not terms:
+            return []
+        fts_query = " AND ".join('"' + term.replace('"', '""') + '"*' for term in terms)
+        try:
+            rows = db.execute(
+                """
+                SELECT m.* FROM memories m
+                JOIN memories_fts ON memories_fts.id = m.id
+                WHERE memories_fts MATCH ?
+                ORDER BY rank
+                LIMIT ?
+                """,
+                (fts_query, limit),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            rows = []
+        if not rows:
+            like_query = f"%{query.strip()}%"
+            rows = db.execute(
+                "SELECT * FROM memories WHERE content LIKE ? OR tags LIKE ? ORDER BY updated_at DESC LIMIT ?",
+                (like_query, like_query, limit),
+            ).fetchall()
     return [row_to_record(row) for row in rows]
 
 
@@ -194,6 +343,7 @@ def update_memory(memory_id: str, payload: MemoryUpdate, _: Auth) -> MemoryRecor
             (memory_id, content, " ".join(tags)),
         )
         updated = db.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
+    index_memory(memory_id, content)
     return row_to_record(updated)
 
 
@@ -212,6 +362,7 @@ def export_memories(_: Auth) -> dict[str, object]:
 def delete_memory(memory_id: str, _: Auth) -> Response:
     with connect() as db:
         db.execute("DELETE FROM memories_fts WHERE id = ?", (memory_id,))
+        db.execute("DELETE FROM memory_spans WHERE memory_id = ?", (memory_id,))
         db.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
     return Response(status_code=204)
 
@@ -225,5 +376,6 @@ def delete_all_memories(
         raise HTTPException(status_code=400, detail="Pass confirm=true to delete all memories.")
     with connect() as db:
         db.execute("DELETE FROM memories_fts")
+        db.execute("DELETE FROM memory_spans")
         db.execute("DELETE FROM memories")
     return Response(status_code=204)
