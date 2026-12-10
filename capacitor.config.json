@@ -3,6 +3,6 @@
   "appName": "API Hub",
   "webDir": "ui",
   "server": {
-    "androidScheme": "https"
+    "androidScheme": "http"
   }
 }
