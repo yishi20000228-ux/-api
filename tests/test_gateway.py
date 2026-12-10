@@ -72,7 +72,7 @@ def test_memory_capture_requires_opt_in_and_filters_secrets(monkeypatch):
         headers={"Authorization": "Bearer test-master-key", "X-Memory-Capture": "true"},
         json=payload,
     )
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
     assert captured == ["这是一条明确允许保存的测试发言"]
 
     captured.clear()
