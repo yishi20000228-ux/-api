@@ -31,7 +31,7 @@ The project does not scrape browser cookies, borrow third-party web sessions, by
 - **Request tracing.** A valid client request ID is preserved; otherwise the gateway generates a UUID and forwards it. No prompt, completion, or API key is written to application logs by the gateway.
 - **Memory trust boundary.** Retrieved notes are explicitly untrusted. Automatic capture is opt-in and filters common key/password patterns, but the filter is not a full DLP system.
 - **Local-first storage.** SQLite memory and embedding vectors are plaintext at rest. Use OS disk encryption and do not store passwords, cookies, recovery codes, or provider keys in memory.
-- **Network exposure.** Ports bind to localhost by default. LAN mode is HTTP and transmits keys in cleartext; use only trusted private Wi-Fi and firewall rules. Never port-forward the services to the public internet.
+- **Network exposure.** Ports bind to localhost by default. Port 4000 (LiteLLM admin) remains localhost-only; LAN clients use port 4010 with the separate `API_HUB_KEY`. LAN mode is HTTP and transmits keys in cleartext; use only trusted private Wi-Fi and firewall rules. Never port-forward the services to the public internet.
 - **Optional semantic search.** If Kurolace model files are missing, malformed, or fail to index a record, the service falls back to the complete FTS5/CJK search corpus instead of trusting stale vectors.
 
 ## GitHub projects consulted
