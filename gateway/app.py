@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 LITELLM_BASE_URL = os.getenv("LITELLM_BASE_URL", "http://litellm:4000/v1").rstrip("/")
+API_HUB_KEY = os.getenv("API_HUB_KEY", "")
 LITELLM_MASTER_KEY = os.getenv("LITELLM_MASTER_KEY", "")
 MEMORY_BASE_URL = os.getenv("MEMORY_BASE_URL", "http://memory:8010").rstrip("/")
 MEMORY_API_KEY = os.getenv("MEMORY_API_KEY", "")
@@ -86,12 +87,12 @@ async def read_limited_body(request: Request) -> bytes:
 
 
 def require_auth(authorization: Annotated[str | None, Header()] = None) -> None:
-    if not LITELLM_MASTER_KEY or LITELLM_MASTER_KEY.startswith("sk-change"):
-        raise HTTPException(status_code=503, detail="Gateway API key is not configured.")
+    if not API_HUB_KEY or API_HUB_KEY.startswith("sk-change"):
+        raise HTTPException(status_code=503, detail="API Hub client key is not configured.")
     supplied = ""
     if authorization and authorization.lower().startswith("bearer "):
         supplied = authorization[7:].strip()
-    if not supplied or not secrets.compare_digest(supplied, LITELLM_MASTER_KEY):
+    if not supplied or not secrets.compare_digest(supplied, API_HUB_KEY):
         raise HTTPException(status_code=401, detail="Invalid API key.")
 
 
