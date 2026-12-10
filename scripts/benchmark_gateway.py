@@ -42,6 +42,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--timeout", type=float, default=300.0, help="Per-request timeout in seconds")
     parser.add_argument("--prompt", default="Reply with one short sentence: why measure API latency?", help="Prompt sent to the model")
     parser.add_argument("--no-stream", action="store_true", help="Use non-streaming Chat Completions")
+    parser.add_argument("--no-memory-recall", action="store_true", help="Disable memory recall to isolate provider/gateway latency")
     parser.add_argument("--output", type=Path, help="Optional JSON result path")
     args = parser.parse_args()
     if not args.api_key:
@@ -108,6 +109,8 @@ async def one_request(
 async def run(args: argparse.Namespace) -> dict[str, Any]:
     url = args.base_url.rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {args.api_key}", "Content-Type": "application/json"}
+    if args.no_memory_recall:
+        headers["X-Memory-Recall"] = "false"
     payload: dict[str, Any] = {
         "model": args.model,
         "messages": [{"role": "user", "content": args.prompt}],
