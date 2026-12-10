@@ -177,6 +177,19 @@ def rebuild_missing_vectors() -> None:
             print(f"[memory] Could not index memory {row['id']}: {type(exc).__name__}: {exc}")
 
 
+def should_skip_reranker(cosine_scores: list[float]) -> bool:
+    """Apply Kurolace's high-confidence margin gate before expensive reranking."""
+    if len(cosine_scores) < 2:
+        return False
+    ordered = sorted((float(score) for score in cosine_scores), reverse=True)
+    return ordered[0] >= 0.78 and (ordered[0] - ordered[1]) >= 0.14
+
+
+def passes_false_positive_gate(rerank_scores: list[float]) -> bool:
+    """Reject a candidate set when even its strongest calibrated logit is weak."""
+    return bool(rerank_scores) and max(float(score) for score in rerank_scores) >= -2.0
+
+
 def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
     if not ENGINE.available:
         return None
@@ -221,21 +234,28 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
     candidate_count = min(max(limit * 3, 15), 60)
     candidates = sorted(best.values(), key=lambda item: float(item["cosine"]), reverse=True)[:candidate_count]
     candidate_texts = [str(item["matched_span"]) for item in candidates]
-    try:
-        rerank_scores = ENGINE.score_pairs(query, candidate_texts, max_length=256, batch_size=4)
-    except Exception as exc:
-        print(f"[memory] Reranking failed; using embedding scores: {type(exc).__name__}: {exc}")
-        rerank_scores = []
-
     cosine_values = [float(item["cosine"]) for item in candidates]
-    if rerank_scores and len(rerank_scores) == len(candidates):
-        cosine_norm = ENGINE.z_normalize(cosine_values)
-        rerank_norm = ENGINE.z_normalize([float(value) for value in rerank_scores])
-        combined = [0.40 * cosine_norm[i] + 0.60 * rerank_norm[i] for i in range(len(candidates))]
-        retrieval = "kurolace-embedding+reranker"
-    else:
+
+    if should_skip_reranker(cosine_values):
         combined = cosine_values
-        retrieval = "kurolace-embedding"
+        retrieval = "kurolace-embedding+margin-skip"
+    else:
+        try:
+            rerank_scores = ENGINE.score_pairs(query, candidate_texts, max_length=256, batch_size=4)
+        except Exception as exc:
+            print(f"[memory] Reranking failed; using embedding scores: {type(exc).__name__}: {exc}")
+            rerank_scores = []
+
+        if rerank_scores and len(rerank_scores) == len(candidates):
+            if not passes_false_positive_gate(rerank_scores):
+                return []
+            cosine_norm = ENGINE.z_normalize(cosine_values)
+            rerank_norm = ENGINE.z_normalize([float(value) for value in rerank_scores])
+            combined = [0.40 * cosine_norm[i] + 0.60 * rerank_norm[i] for i in range(len(candidates))]
+            retrieval = "kurolace-embedding+reranker"
+        else:
+            combined = cosine_values
+            retrieval = "kurolace-embedding-fallback"
 
     ranked = sorted(
         zip(candidates, combined),
