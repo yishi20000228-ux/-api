@@ -1,4 +1,5 @@
 const STORE_KEY = "apiHubAnswerGuard";
+let captureQueue = Promise.resolve();
 const MAX_BYTES = 8 * 1024 * 1024;
 
 async function readStore() {
@@ -53,7 +54,8 @@ async function capture(payload) {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "CAPTURE") {
-    capture(message.payload).then(sendResponse).catch((error) => sendResponse({ error: error.message }));
+    captureQueue = captureQueue.then(() => capture(message.payload));
+    captureQueue.then(sendResponse).catch((error) => sendResponse({ error: error.message }));
     return true;
   }
   if (message?.type === "STATUS") {
