@@ -97,6 +97,6 @@ $("#memory-form").addEventListener("submit",async(e)=>{
     $("#memory-dialog").close(); $("#memory-content").value=""; $("#memory-tags").value=""; await loadMemories();
   } catch(err) { alert(err.message); }
 });
-$("#api-key").value=key(); $("#memory-key").value=memoryKey(); $("#memory-key").value=memoryKey();
+$("#api-key").value=key(); $("#memory-key").value=memoryKey();
 if(key()) testConnection().catch(()=>setStatus("连接失败"));
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
