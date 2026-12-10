@@ -1,8 +1,10 @@
 const $ = (s) => document.querySelector(s);
 const state = { messages: [], models: [], busy: false };
 const KEY_NAME = "api-hub-key";
+const MEMORY_KEY_NAME = "api-hub-memory-key";
 const key = () => localStorage.getItem(KEY_NAME) || "";
-const headers = () => ({ Authorization: "Bearer " + key(), "Content-Type": "application/json" });
+const memoryKey = () => localStorage.getItem(MEMORY_KEY_NAME) || "";
+const headers = (path) => ({ Authorization: "Bearer " + (path.startsWith("/memory/") ? memoryKey() : key()), "Content-Type": "application/json" });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function setStatus(text, ok=false) { $("#connection-label").textContent=text; $(".status-dot").classList.toggle("ok",ok); }
 function showPage(name) {
@@ -95,6 +97,6 @@ $("#memory-form").addEventListener("submit",async(e)=>{
     $("#memory-dialog").close(); $("#memory-content").value=""; $("#memory-tags").value=""; await loadMemories();
   } catch(err) { alert(err.message); }
 });
-$("#api-key").value=key(); $("#memory-key").value=memoryKey();
+$("#api-key").value=key(); $("#memory-key").value=memoryKey(); $("#memory-key").value=memoryKey();
 if(key()) testConnection().catch(()=>setStatus("连接失败"));
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
