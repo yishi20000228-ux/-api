@@ -20,7 +20,7 @@ Copy `.env.example` to `.env`. Fill in at least one complete provider group:
 
 You can configure up to eight providers with `PROVIDER_2_*` through `PROVIDER_8_*`. Keep provider keys in `.env`; never commit them or paste them into chat.
 
-The local service keys do not need manual setup. On first start, `start.ps1` generates strong random `LITELLM_MASTER_KEY` and `MEMORY_API_KEY` values if the placeholders remain, saves them to `.env`, and prints the single API Hub key to paste into the UI. The memory-service key stays inside the Docker network.
+The local service keys do not need manual setup. On first start, `start.ps1` generates strong random `API_HUB_KEY`, `LITELLM_MASTER_KEY`, and `MEMORY_API_KEY` values if the placeholders remain, saves them to `.env`, and prints only the API Hub client key to paste into the UI. The memory-service key stays inside the Docker network.
 
 A free web-chat login is not an API key. This app uses provider APIs or a local model; it does not borrow browser login sessions or promise unlimited free access.
 
@@ -54,11 +54,11 @@ A native Android debug APK is built by the **Android APK** GitHub Actions workfl
 5. Open the latest successful **Android APK** workflow run in GitHub Actions and download the `api-hub-android-debug-apk` artifact.
 6. Install the APK. In **连接设置**, enter `http://PC-LAN-IP:8080` as the server address and paste the API Hub key printed by `start.ps1`.
 
-The APK permits HTTP so it can reach a private-LAN server. The API key is not encrypted in transit in this mode: use only a trusted Wi-Fi network and never expose port 8080 to the public internet. If other Android apps (such as DSH/QQ companion clients) need to call the API directly, also set `API_BIND_ADDRESS=0.0.0.0` and allow ports 4000/4010 only on the Windows **Private** firewall profile. Their base URL is `http://PC-LAN-IP:4010/v1` (the gateway, with optional memory recall). Use `API_HUB_KEY`; set `X-Memory-Recall: false` to disable recall. Port 4000 remains localhost-only and requires the private LiteLLM administrator key. These API ports also send the key over cleartext HTTP, so use only a trusted Wi-Fi network.
+The APK permits HTTP so it can reach a private-LAN server. The API key is not encrypted in transit in this mode: use only a trusted Wi-Fi network and never expose port 8080 to the public internet. If other Android apps (such as DSH/QQ companion clients) need to call the API directly, also set `API_BIND_ADDRESS=0.0.0.0` and allow TCP port 4010 only on the Windows **Private** firewall profile. Their base URL is `http://PC-LAN-IP:4010/v1` (the gateway, with optional memory recall). Use `API_HUB_KEY`; set `X-Memory-Recall: false` to disable recall. Port 4000 remains localhost-only and requires the private LiteLLM administrator key. These API ports also send the key over cleartext HTTP, so use only a trusted Wi-Fi network.
 
 ### Connect DSH / OCS / other OpenAI-compatible clients
 
-- API base URL: `http://PC-LAN-IP:4010/v1` for memory-aware chat, or `http://PC-LAN-IP:4000/v1` for direct chat.
+- API base URL: `http://PC-LAN-IP:4010/v1` for all LAN clients. Use `X-Memory-Recall: false` to disable memory injection for a request.
 - API key: the `API_HUB_KEY` printed by `start.ps1`.
 - Model: use the configured alias from `PROVIDER_n_ALIAS` (or `local-qwen` when Ollama is enabled).
 - Keep the ports closed to public networks; allow them only on the Windows Private firewall profile. The debug APK is not a signed production release.
@@ -77,7 +77,7 @@ docker exec -it $(docker ps --filter "name=ollama" --format "{{.ID}}") ollama pu
 
 - The API key is stored in the current browser session by default. Only enable “在此设备长期记住密钥” if you want it written to local storage; chat history is stored locally in the browser. The SQLite memory database is stored on the backend and is not encrypted at rest; use device disk encryption.
 - Memory recall and automatic conversation capture are separate switches. The “保存我的发言” switch defaults off and only saves successful non-streaming user messages when explicitly enabled; assistant replies are not stored.
-- Memory-enhanced requests send retrieved memory snippets to the selected model provider. Use the direct API on port 4000 when you do not want memory injection.
+- Memory-enhanced requests send retrieved memory snippets to the selected model provider. Turn off the UI's memory-recall switch or send `X-Memory-Recall: false` to use the gateway without memory injection. Port 4000 is localhost-only and requires the LiteLLM administrator key.
 - Secret-like patterns are filtered from automatic capture, but this is not a complete DLP system. Never intentionally store passwords, cookies, recovery codes, or API keys in memory.
 - OpenAI-compatible protocol does not guarantee every provider supports tools, vision, audio, JSON schema, or identical context limits. Capabilities depend on each provider.
 - Provider free tiers, quotas, pricing, availability and terms are controlled by the provider. This software does not bypass them.
