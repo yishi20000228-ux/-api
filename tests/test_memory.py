@@ -7,6 +7,7 @@ os.environ["MEMORY_DB_PATH"] = str(Path(__file__).parent / "test-memory.sqlite3"
 sys.path.insert(0, str(Path(__file__).parents[1] / "memory"))
 
 from fastapi.testclient import TestClient
+import app as memory_module  # noqa: E402
 from app import app, init_db  # noqa: E402
 
 client = TestClient(app)
@@ -79,7 +80,7 @@ def test_create_survives_optional_semantic_index_failure(monkeypatch):
     fetched = client.get(f"/v1/memories/{memory_id}", headers=AUTH)
     assert fetched.status_code == 200
     assert "语义模型暂时不可用" in fetched.json()["content"]
-    with app.__globals__["connect"]() as db:
+    with memory_module.connect() as db:
         stale_spans = db.execute("SELECT COUNT(*) FROM memory_spans WHERE memory_id = ?", (memory_id,)).fetchone()[0]
     assert stale_spans == 0
 
