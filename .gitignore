@@ -28,3 +28,7 @@ Thumbs.db
 
 # Generated from local browser-authorized model list
 config/litellm.generated.yaml
+
+# Downloaded Kurolace model weights (do not commit model binaries)
+models/*
+!models/.gitkeep
