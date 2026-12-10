@@ -60,5 +60,11 @@ def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
     assert "proxy_read_timeout 360s;" in config
     assert "connect-src 'self'" in config
     assert "Access-Control-Allow-Origin $http_origin" not in config
+
+    app_js = (Path(__file__).parents[1] / "ui" / "app.js").read_text(encoding="utf-8")
+    assert 'const key = () => sessionStorage.getItem(KEY_NAME) || localStorage.getItem(KEY_NAME)' in app_js
+    assert 'const route="/api/v1/chat/completions"' in app_js
+    assert 'X-Memory-Recall' in app_js
+    assert '"/direct/v1/chat/completions"' not in app_js
     assert "location /memory/" in config
     assert "proxy_pass http://chat-gateway:4010/memory/;" in config
