@@ -8,10 +8,7 @@ All model requests require:
 
     Authorization: Bearer <LITELLM_MASTER_KEY>
 
-The proxy exposes LiteLLM's OpenAI-compatible endpoints according to the configured model deployments. The initial config provides:
-
-- web-claude: Token-Free Gateway browser-session provider.
-- local-qwen: optional Ollama model; available after starting the Compose profile and pulling the model.
+The initial configuration is generated from the models returned by the locally running Token-Free Gateway. Model IDs are kept as their TFG IDs. Use GET /v1/models to discover the exact current list.
 
 Example request:
 
@@ -20,10 +17,12 @@ Example request:
     Authorization: Bearer <LITELLM_MASTER_KEY>
 
     {
-      "model": "web-claude",
+      "model": "MODEL_ID_FROM_V1_MODELS",
       "messages": [{"role": "user", "content": "Hello"}],
       "stream": true
     }
+
+LiteLLM is the unified API layer. The request/response capabilities still depend on the actual upstream. The local-qwen alias is available only after starting the Ollama Compose profile and pulling the configured model.
 
 ## Memory API
 
@@ -34,7 +33,7 @@ All /v1/memories endpoints require:
     Authorization: Bearer <MEMORY_API_KEY>
 
 - GET /health: public process health check.
-- POST /v1/memories: add a memory. Body: {"content":"...","tags":["..."],"source":"manual"}.
+- POST /v1/memories: create a memory. Body: {"content":"...","tags":["..."],"source":"manual"}.
 - GET /v1/memories?query=...&limit=20: list recent memories or full-text search.
 - PUT /v1/memories/{id}: update content, tags, or source.
 - GET /v1/memories/export: export all records as JSON.
