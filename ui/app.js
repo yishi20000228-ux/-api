@@ -110,5 +110,6 @@ $("#memory-form").addEventListener("submit",async(e)=>{
   } catch(err) { alert(err.message); }
 });
 $("#api-key").value=key(); $("#memory-key").value=memoryKey();
-renderMessages();\nif(key()) testConnection().catch(()=>setStatus("连接失败"));
+renderMessages();
+if(key()) testConnection().catch(()=>setStatus("连接失败"));
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
