@@ -1,0 +1,14 @@
+// CI only: prefer Google's public mirror for Maven Central artifacts.
+// Shared GitHub-hosted runner IPs can be rate-limited by repo.maven.apache.org
+// (HTTP 429). Keep the standard repositories as fallback in settings.gradle.
+def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+def addMirror = { handler ->
+    handler.maven {
+        name = "MavenCentralMirror"
+        url = mirrorUrl
+    }
+}
+beforeSettings { settings ->
+    addMirror(settings.pluginManagement.repositories)
+    addMirror(settings.dependencyResolutionManagement.repositories)
+}
