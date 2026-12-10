@@ -17,7 +17,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":
 function setStatus(text, ok=false) { $("#connection-label").textContent=text; $(".status-dot").classList.toggle("ok",ok); }
 function showPage(name) {
   document.querySelectorAll(".page").forEach((x)=>x.classList.toggle("active",x.id==="page-"+name));
-  document.querySelectorAll(".nav").forEach((x)=>x.classList.toggle("active",x.dataset.page===name));
+  document.querySelectorAll(".nav").forEach((x)=>{const active=x.dataset.page===name;x.classList.toggle("active",active);if(active)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current");});
   $("#page-title").textContent=({chat:"对话",memories:"长期记忆",settings:"连接设置"})[name];
   if(name==="memories") loadMemories();
   if(name==="settings") checkHealth();
