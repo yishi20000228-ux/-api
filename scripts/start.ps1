@@ -23,6 +23,13 @@ foreach ($name in @("LITELLM_MASTER_KEY", "MEMORY_API_KEY")) {
     }
 }
 
+# Kurolace is optional at runtime, but install its small CPU models on first start.
+# If GitHub is unavailable, continue with the built-in SQLite FTS/keyword fallback.
+python "scripts/download_kurolace_models.py"
+if ($LASTEXITCODE -ne 0) {
+    Write-Warning "Kurolace models are unavailable; memory search will use keyword fallback until models are installed."
+}
+
 python "scripts/generate_config.py"
 if ($LASTEXITCODE -ne 0) {
     throw "Provider configuration failed. Set PROVIDER_n_BASE_URL, PROVIDER_n_API_KEY and PROVIDER_n_MODEL, or enable the local model."
