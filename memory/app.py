@@ -151,8 +151,10 @@ def safe_index_memory(memory_id: str, content: str) -> None:
     try:
         index_memory(memory_id, content)
     except Exception as exc:
-        # The canonical memory and FTS record are already committed. Semantic
-        # indexing is best-effort; keyword search remains available.
+        # Remove stale vectors (e.g. after an update) so semantic search can
+        # detect the incomplete index and fall back to the complete FTS corpus.
+        with connect() as db:
+            db.execute("DELETE FROM memory_spans WHERE memory_id = ?", (memory_id,))
         print(f"[memory] Could not index memory {memory_id}: {type(exc).__name__}: {exc}")
 
 
@@ -200,6 +202,10 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
     np = ENGINE.numpy
 
     with connect() as db:
+        total_memories = db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
+        indexed_memories = db.execute("SELECT COUNT(DISTINCT memory_id) FROM memory_spans").fetchone()[0]
+        if indexed_memories < total_memories:
+            return None
         rows = db.execute(
             """
             SELECT m.*, s.text AS matched_span, s.embedding
@@ -228,7 +234,7 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
         except (ValueError, TypeError):
             continue
 
-    if not best:
+    if not best or len(best) < indexed_memories:
         return None
 
     candidate_count = min(max(limit * 3, 15), 60)
