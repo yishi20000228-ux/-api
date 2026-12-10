@@ -423,6 +423,30 @@ $("#api-key").value="";
 $("#server-url").value=serverBase();
 $("#remember-key").checked=!!secureStore();
 renderMessages();
-loadSecureKey().then(()=>{if(key()) testConnection().catch(()=>setStatus("连接失败"));});
+function appendSharedText(text) {
+  const content = String(text || "").trim();
+  if (!content) return;
+  state.messages.push({ role: "user", content: "〔来自系统分享〕\n" + content });
+  state.messages = state.messages.slice(-120);
+  renderMessages();
+  showPage("chat");
+  setStatus("已接收分享内容", true);
+}
+async function importPendingShare() {
+  const receiver = window.Capacitor?.Plugins?.ShareReceiver;
+  if (!isNative() || !receiver?.getPendingShare) return;
+  try {
+    const shared = await receiver.getPendingShare();
+    if (shared?.text) appendSharedText(shared.text);
+    await receiver.clearPendingShare?.();
+  } catch (error) {
+    setStatus("读取系统分享失败：" + (error.message || "未知错误"));
+  }
+}
+window.addEventListener("api-hub-share", (event) => {
+  appendSharedText(event.detail?.text);
+  window.Capacitor?.Plugins?.ShareReceiver?.clearPendingShare?.().catch?.(() => {});
+});
+loadSecureKey().then(async()=>{ await importPendingShare(); if(key()) testConnection().catch(()=>setStatus("连接失败")); });
 if(connectionMode()==="standalone") setStatus("独立设备模式");
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
