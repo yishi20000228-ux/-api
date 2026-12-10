@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import xml.etree.ElementTree as ET
 import cairosvg
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,17 +30,11 @@ adaptive.mkdir(parents=True, exist_ok=True)
     '</adaptive-icon>\n',
     encoding="utf-8",
 )
-colors = RES / "values" / "colors.xml"
-colors.parent.mkdir(parents=True, exist_ok=True)
-if colors.exists():
-    tree = ET.parse(colors)
-    root = tree.getroot()
-else:
-    root = ET.Element("resources")
-entry = root.find("./color[@name='ic_launcher_background']")
-if entry is None:
-    entry = ET.SubElement(root, "color", {"name": "ic_launcher_background"})
-entry.text = "#F3EFFF"
-ET.indent(root, space="    ")
-ET.ElementTree(root).write(colors, encoding="utf-8", xml_declaration=True)
+values = RES / "values"
+values.mkdir(parents=True, exist_ok=True)
+(values / "ic_launcher_background.xml").write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\\n'
+    '<resources><color name="ic_launcher_background">#F3EFFF</color></resources>\\n',
+    encoding="utf-8",
+)
 print("Generated matching Android launcher icons for mdpi through xxxhdpi.")
