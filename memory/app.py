@@ -66,6 +66,12 @@ class MemoryCreate(BaseModel):
     source: str = Field(default="manual", max_length=80)
 
 
+class MemoryUpdate(BaseModel):
+    content: str | None = Field(default=None, min_length=1, max_length=20000)
+    tags: list[str] | None = Field(default=None, max_length=30)
+    source: str | None = Field(default=None, max_length=80)
+
+
 class MemoryRecord(BaseModel):
     id: str
     content: str
@@ -160,6 +166,32 @@ def list_memories(
                     (f"%{query.strip()}%", limit),
                 ).fetchall()
     return [row_to_record(row) for row in rows]
+
+
+@app.put("/v1/memories/{memory_id}", response_model=MemoryRecord)
+def update_memory(memory_id: str, payload: MemoryUpdate, _: Auth) -> MemoryRecord:
+    changes = payload.model_dump(exclude_unset=True, exclude_none=True)
+    if not changes:
+        raise HTTPException(status_code=400, detail="Provide at least one field to update.")
+    with connect() as db:
+        row = db.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Memory not found.")
+        content = changes.get("content", row["content"])
+        tags = changes.get("tags", json.loads(row["tags"]))
+        source = changes.get("source", row["source"])
+        now = utc_now()
+        db.execute(
+            "UPDATE memories SET content = ?, tags = ?, source = ?, updated_at = ? WHERE id = ?",
+            (content, json.dumps(tags, ensure_ascii=False), source, now, memory_id),
+        )
+        db.execute("DELETE FROM memories_fts WHERE id = ?", (memory_id,))
+        db.execute(
+            "INSERT INTO memories_fts(id, content, tags) VALUES (?, ?, ?)",
+            (memory_id, content, " ".join(tags)),
+        )
+        updated = db.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
+    return row_to_record(updated)
 
 
 @app.get("/v1/memories/export")
