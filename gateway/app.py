@@ -132,7 +132,8 @@ def response_headers(headers: httpx.Headers) -> dict[str, str]:
 async def forward_request(path: str, request: Request, body: bytes, stream: bool) -> Response:
     if not LITELLM_MASTER_KEY:
         raise HTTPException(status_code=503, detail="LiteLLM upstream key is not configured.")
-    client = httpx.AsyncClient(timeout=None)
+    timeout = httpx.Timeout(connect=15.0, read=None, write=60.0, pool=15.0)
+    client = httpx.AsyncClient(timeout=timeout)
     headers = {
         key: value
         for key, value in request.headers.items()
@@ -157,7 +158,7 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
     if stream and upstream.status_code < 400:
         async def iterator():
             try:
-                async for chunk in upstream.aiter_raw():
+                async for chunk in upstream.aiter_bytes():
                     yield chunk
             finally:
                 await upstream.aclose()
