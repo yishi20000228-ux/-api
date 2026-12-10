@@ -105,7 +105,8 @@ def test_memory_api_proxy_uses_gateway_auth(monkeypatch):
         calls.append((path, request.method, body))
         return Response(content=b"[]", media_type="application/json")
 
-    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-upstream-key")
     monkeypatch.setattr(gateway, "forward_memory_request", fake_memory)
     client = TestClient(gateway.app)
 
@@ -126,7 +127,8 @@ def test_gateway_limits_request_size_and_returns_openai_error(monkeypatch):
     from fastapi.testclient import TestClient
     import gateway.app as gateway
 
-    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-upstream-key")
     monkeypatch.setattr(gateway, "MAX_REQUEST_BYTES", 128)
     client = TestClient(gateway.app)
     response = client.post(
@@ -154,7 +156,8 @@ def test_gateway_generates_and_forwards_request_id(monkeypatch):
     def fake_client(*args, **kwargs):
         return original_client(transport=httpx.MockTransport(upstream), **kwargs)
 
-    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-upstream-key")
     client = TestClient(gateway.app)
     monkeypatch.setattr(gateway.httpx, "AsyncClient", fake_client)
     response = client.get("/v1/models", headers={"Authorization": "Bearer test-master-key"})
@@ -188,7 +191,8 @@ def test_gateway_stream_idle_timeout_is_reported_in_sse(monkeypatch):
     def fake_client(*args, **kwargs):
         return original_client(transport=httpx.MockTransport(upstream), **kwargs)
 
-    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-upstream-key")
     monkeypatch.setattr(gateway, "MEMORY_API_KEY", "")
     monkeypatch.setattr(gateway, "STREAM_IDLE_TIMEOUT_SECONDS", 0.01)
     client = TestClient(gateway.app)
@@ -218,7 +222,8 @@ def test_memory_recall_can_be_disabled_without_disabling_capture(monkeypatch):
     async def fake_forward(*_args, **_kwargs):
         return Response(content=b'{"choices":[]}', media_type="application/json")
 
-    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-upstream-key")
     monkeypatch.setattr(gateway, "retrieve_memory", no_memories)
     monkeypatch.setattr(gateway, "forward_request", fake_forward)
     client = TestClient(gateway.app)
