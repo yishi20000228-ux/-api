@@ -218,48 +218,45 @@ def semantic_search(query: str, limit: int) -> list[MemoryRecord] | None:
 
     # Fetch only vector payloads and span text on the hot path. Selecting m.*
     # here duplicates full memory records once for every sentence/span.
+    best: dict[str, dict[str, object]] = {}
     with connect() as db:
         total_memories = db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
         indexed_memories = db.execute("SELECT COUNT(DISTINCT memory_id) FROM memory_spans").fetchone()[0]
         if indexed_memories < total_memories:
             return None
-        rows = db.execute(
-            "SELECT memory_id, text, embedding FROM memory_spans"
-        ).fetchall()
-    if not rows:
-        return None
-
-    vectors = []
-    memory_ids: list[str] = []
-    span_texts: list[str] = []
-    for row in rows:
-        try:
-            vector = np.frombuffer(row["embedding"], dtype=np.float32)
-            if vector.shape != query_vector.shape:
+        cursor = db.execute("SELECT memory_id, text, embedding FROM memory_spans")
+        # Bound temporary NumPy allocations while still scoring each batch in C.
+        while True:
+            rows = cursor.fetchmany(4096)
+            if not rows:
+                break
+            vectors = []
+            memory_ids: list[str] = []
+            span_texts: list[str] = []
+            for row in rows:
+                try:
+                    vector = np.frombuffer(row["embedding"], dtype=np.float32)
+                    if vector.shape != query_vector.shape:
+                        continue
+                    vectors.append(vector)
+                    memory_ids.append(row["memory_id"])
+                    span_texts.append(row["text"])
+                except (ValueError, TypeError):
+                    continue
+            if not vectors:
                 continue
-            vectors.append(vector)
-            memory_ids.append(row["memory_id"])
-            span_texts.append(row["text"])
-        except (ValueError, TypeError):
-            continue
 
-    if not vectors or len(set(memory_ids)) < indexed_memories:
-        return None
-
-    # NumPy performs the dot products in one contiguous operation instead of
-    # calling Python once per span.
-    scores = np.stack(vectors).astype(np.float32, copy=False) @ query_vector
-    best: dict[str, dict[str, object]] = {}
-    for index, raw_score in enumerate(scores):
-        cosine = float(raw_score)
-        memory_id = memory_ids[index]
-        previous = best.get(memory_id)
-        if previous is None or cosine > float(previous["cosine"]):
-            best[memory_id] = {
-                "memory_id": memory_id,
-                "cosine": cosine,
-                "matched_span": span_texts[index],
-            }
+            scores = np.stack(vectors).astype(np.float32, copy=False) @ query_vector
+            for index, raw_score in enumerate(scores):
+                cosine = float(raw_score)
+                memory_id = memory_ids[index]
+                previous = best.get(memory_id)
+                if previous is None or cosine > float(previous["cosine"]):
+                    best[memory_id] = {
+                        "memory_id": memory_id,
+                        "cosine": cosine,
+                        "matched_span": span_texts[index],
+                    }
 
     if not best or len(best) < indexed_memories:
         return None
