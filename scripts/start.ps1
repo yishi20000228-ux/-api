@@ -46,7 +46,8 @@ foreach ($name in @("LITELLM_MASTER_KEY", "MEMORY_API_KEY")) {
     }
 }
 if ($secretsChanged) {
-    [System.IO.File]::WriteAllLines((Resolve-Path ".env"), $envLines, (New-Object System.Text.UTF8Encoding($false)))
+    $utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
+    [System.IO.File]::WriteAllLines((Join-Path (Get-Location) ".env"), $envLines, $utf8NoBom)
     Write-Host "Generated strong local service keys and saved them to .env." -ForegroundColor Green
 }
 Write-Host "API Hub key for the UI: $($envValues['LITELLM_MASTER_KEY'])" -ForegroundColor Cyan
