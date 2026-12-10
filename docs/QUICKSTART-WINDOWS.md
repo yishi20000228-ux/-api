@@ -64,12 +64,13 @@ Optional: set OPENAI_API_KEY and OPENAI_MODEL in .env to add a real official Ope
 
 ## 5. Optional local Ollama model
 
-Start the optional model service:
+Set ENABLE_LOCAL_MODEL=true in .env and run .\scripts\start.ps1 again. The script will start the Ollama profile and add the local-qwen alias to the generated model list.
 
-    docker compose --profile local-model up -d
+Pull the model:
+
     docker exec -it $(docker ps --filter "name=ollama" --format "{{.ID}}") ollama pull qwen2.5:7b
 
-Then call the local-qwen model alias using the same API endpoint. Model download size and inference speed depend on your PC.
+Then call local-qwen using the same API endpoint. Model download size and inference speed depend on your PC.
 
 ## Android on the same Wi-Fi
 
