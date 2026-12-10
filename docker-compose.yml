@@ -7,13 +7,10 @@ services:
       TFG_API_KEY: ${TFG_API_KEY:?Set TFG_API_KEY in .env}
       TFG_BASE_URL: ${TFG_BASE_URL:-http://host.docker.internal:3456/v1}
     volumes:
-      - ./config/litellm.yaml:/app/config.yaml:ro
+      - ./config/litellm.generated.yaml:/app/config.yaml:ro
     ports:
       # Localhost only by default. Change to 0.0.0.0:4000:4000 only for trusted LAN use.
       - "127.0.0.1:4000:4000"
-    depends_on:
-      memory:
-        condition: service_started
     restart: unless-stopped
 
   memory:
