@@ -1,0 +1,43 @@
+services:
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+      TFG_API_KEY: ${TFG_API_KEY:?Set TFG_API_KEY in .env}
+      TFG_BASE_URL: ${TFG_BASE_URL:-http://host.docker.internal:3456/v1}
+    volumes:
+      - ./config/litellm.yaml:/app/config.yaml:ro
+    ports:
+      # Localhost only by default. Change to 0.0.0.0:4000:4000 only for trusted LAN use.
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      memory:
+        condition: service_started
+    restart: unless-stopped
+
+  memory:
+    build:
+      context: ./memory
+    environment:
+      MEMORY_API_KEY: ${MEMORY_API_KEY:?Set MEMORY_API_KEY in .env}
+      MEMORY_DB_PATH: /data/memories.sqlite3
+    volumes:
+      - memory_data:/data
+    ports:
+      # Localhost only by default. Do not expose this service directly to the public internet.
+      - "127.0.0.1:8010:8010"
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local-model"]
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    restart: unless-stopped
+
+volumes:
+  memory_data:
+  ollama_data:
