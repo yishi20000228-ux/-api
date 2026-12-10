@@ -193,7 +193,8 @@ async def health() -> dict[str, Any]:
             ("memory", f"{MEMORY_BASE_URL}/health"),
         ):
             try:
-                response = await client.get(url)
+                headers = {"Authorization": f"Bearer {LITELLM_MASTER_KEY}"} if name == "litellm" else {}
+                response = await client.get(url, headers=headers)
                 result[name] = "reachable" if response.status_code < 500 else "error"
             except httpx.HTTPError:
                 result[name] = "unavailable"
