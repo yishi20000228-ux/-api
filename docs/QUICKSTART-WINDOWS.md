@@ -36,8 +36,9 @@ From the repository folder, run:
 
     .\scripts\start.ps1
 
-The script generates the LiteLLM model configuration and starts the independent API, memory service, and memory-aware gateway.
+The script generates the LiteLLM model configuration and starts the independent web UI, API, memory service, and memory-aware gateway.
 
+- Web interface: `http://127.0.0.1:8080` (open this first; it includes chat and memory management)
 - Direct OpenAI-compatible API: `http://127.0.0.1:4000/v1`
 - Memory-aware OpenAI-compatible API: `http://127.0.0.1:4010/v1`
 - Memory management API: `http://127.0.0.1:8010`
@@ -54,7 +55,7 @@ Local model speed depends on your computer's hardware and available memory.
 
 ## 5. Android access
 
-The services bind to Windows localhost by default. To use them from an Android device on the same trusted Wi-Fi, change the relevant port mappings in `docker-compose.yml` from `127.0.0.1:PORT:PORT` to `PORT:PORT`, then allow those ports only on the Windows private network firewall profile. Use the PC's LAN IP in the Android client. Do not expose these ports directly to the public internet.
+The services bind to Windows localhost by default. To use the UI from an Android device on the same trusted Wi-Fi, change only the UI port mapping in `docker-compose.yml` from `127.0.0.1:8080:8080` to `8080:8080`, then allow port 8080 only on the Windows private network firewall profile. Open `http://PC-LAN-IP:8080` on Android and use the browser's Add to Home Screen option. Keep the internal API ports bound to localhost; the UI proxies requests inside the Docker network. Do not expose these ports directly to the public internet.
 
 ## 6. Important limits and privacy
 
