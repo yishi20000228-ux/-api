@@ -384,3 +384,23 @@ def test_stream_releases_upstream_slot_after_completion(monkeypatch):
         assert response.status_code == 200
         assert "data: [DONE]" in response.text
         assert gateway.app.state.upstream_semaphore._value == 1
+        assert gateway.UPSTREAM_INFLIGHT._value.get() == 0
+
+
+def test_metrics_endpoint_is_authenticated_and_uses_low_cardinality_labels(monkeypatch):
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "metrics-client-key")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "metrics-upstream-key")
+    client = TestClient(gateway.app)
+
+    denied = client.get("/metrics")
+    assert denied.status_code == 401
+
+    response = client.get("/metrics", headers={"Authorization": "Bearer metrics-client-key"})
+    assert response.status_code == 200
+    assert "api_hub_http_requests_total" in response.text
+    assert 'route="metrics"' in response.text
+    assert gateway.metric_route("/memory/v1/memories/private-record-id") == "memory_proxy"
+    assert "private-record-id" not in response.text

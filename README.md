@@ -16,6 +16,7 @@
 - Android APK：GitHub Actions 自动构建 debug APK；APK 是连接 Windows/服务器后端的客户端，不在手机本机运行 Docker 服务。手机与后端主机需在可信局域网内，Android 设置页填写服务地址。若其他 Android 客户端需直接调用 API，可单独启用 `API_BIND_ADDRESS=0.0.0.0`，默认仍只监听本机。
 - Docker Compose：独立启动 UI、API、记忆服务和聊天网关，默认仅监听本机。
 - 网关资源隔离：模型请求与记忆/健康检查使用独立 HTTP 连接池；模型上游有每进程并发上限，超载时短暂等待后返回标准 429 + Retry-After，SSE 流在结束/断开/超时后释放并发槽。
+- 可观测性：4010 网关提供需要 API Hub key 的 Prometheus `/metrics`，只暴露低基数聚合指标，不记录 prompt、completion、密钥或原始 URL。
 
 ## 快速开始
 
@@ -40,5 +41,7 @@ OpenAI 兼容只代表接口协议相近，不代表模型能力完全相同。�
 - tanxena llmgw（streaming reliability design reference）：https://github.com/tanxena/llmgw
 - Bifrost（独立连接池、keep-alive 与上游负载控制参考）：https://github.com/maximhq/bifrost
 - Rhed-Dev/llm-inference-gateway（有界并发、SSE 生命周期、故障隔离设计参考）：https://github.com/Rhed-Dev/llm-inference-gateway
+
+本地低负载压测：`python scripts/benchmark_gateway.py --model <模型别名> --requests 10 --concurrency 2`。它测 p50/p95/p99、流式 TTFT、吞吐和状态码；实际模型请求可能产生费用。该脚本是固定并发测试，不等同于开环容量测试。
 
 第三方组件保留各自许可证。本项目代码采用 MIT License。

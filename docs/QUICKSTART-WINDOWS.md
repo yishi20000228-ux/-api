@@ -24,6 +24,8 @@ The local service keys do not need manual setup. On first start, `start.ps1` gen
 
 A free web-chat login is not an API key. This app uses provider APIs or a local model; it does not borrow browser login sessions or promise unlimited free access.
 
+Authenticated Prometheus metrics are available at `http://127.0.0.1:4010/metrics` using the API Hub bearer key. A small fixed-concurrency benchmark is included; run `python .\\scripts\\benchmark_gateway.py --model <configured-alias> --requests 10 --concurrency 2`. Real model calls may be billable.
+
 Optional gateway tuning in `.env`: `UPSTREAM_MAX_CONCURRENCY=48` controls simultaneous model calls per gateway worker, and `UPSTREAM_QUEUE_TIMEOUT_SECONDS=0.25` controls how long a new request waits for a free slot before receiving 429. Keep the defaults unless you have measured a reason to change them. Memory pool timeout and recall context size can be tuned with `MEMORY_TIMEOUT_SECONDS`, `MEMORY_INJECTION_LIMIT`, and `MAX_MEMORY_CONTEXT_CHARS`.
 
 ## 3. Start

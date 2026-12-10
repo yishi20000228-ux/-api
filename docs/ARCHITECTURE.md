@@ -32,6 +32,8 @@ The project does not scrape browser cookies, borrow third-party web sessions, by
 - **Bounded inputs and waits.** Gateway request bodies default to 10 MiB. SSE idle timeout defaults to 90 seconds; upstream non-stream read timeout defaults to 300 seconds. Model calls use a bounded per-worker concurrency semaphore (default 48) with a short admission wait and return 429 + Retry-After when saturated.
 - **Pool isolation.** Model-provider requests and internal memory/health requests use separate HTTPX clients and connection pools. A long-running SSE stream cannot consume the memory service's connection capacity.
 - **Memory hot path.** Semantic vectors are read in bounded 4,096-row batches and scored with NumPy matrix operations. The query loads only span text and embeddings; complete memory records are fetched only for top-ranked results.
+- **Observability without prompt logging.** The authenticated `/metrics` endpoint exports low-cardinality Prometheus metrics for request/response-start latency, upstream latency, stream duration, admission rejections, active slots, and memory recall/capture. Prompts, completions, API keys, user IDs, and raw paths are never metric labels.
+- **Measure before tuning.** `scripts/benchmark_gateway.py` provides a low-volume fixed-concurrency probe with p50/p95/p99 latency and streaming TTFT. It is explicitly not an open-loop saturation benchmark.
 - **Request tracing.** A valid client request ID is preserved; otherwise the gateway generates a UUID and forwards it. No prompt, completion, or API key is written to application logs by the gateway.
 - **Memory trust boundary.** Retrieved notes are explicitly untrusted. Automatic capture is opt-in and filters common key/password patterns, but the filter is not a full DLP system.
 - **Local-first storage.** SQLite memory and embedding vectors are plaintext at rest. Use OS disk encryption and do not store passwords, cookies, recovery codes, or provider keys in memory.
@@ -47,6 +49,8 @@ The project does not scrape browser cookies, borrow third-party web sessions, by
 - [tanxena/llmgw](https://github.com/tanxena/llmgw): unbuffered streaming and bounded stream-idle handling.
 - [maximhq/bifrost](https://github.com/maximhq/bifrost): provider connection keep-alive tuning and independent transport limits.
 - [Rhed-Dev/llm-inference-gateway](https://github.com/Rhed-Dev/llm-inference-gateway): concurrency controls, stream cleanup, and offline deterministic tests.
+- [maximhq/bifrost Prometheus observability](https://github.com/maximhq/bifrost/blob/dev/docs/features/observability/prometheus.mdx): bounded metric labels, HTTP/upstream counters and histograms.
+- [msradam/xk6-llm](https://github.com/msradam/xk6-llm): streaming TTFT/ITL benchmarking methodology; the bundled Python probe is intentionally a smaller closed-loop tool.
 
 These are design references, not copied source code.
 
