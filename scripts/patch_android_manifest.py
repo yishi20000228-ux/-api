@@ -110,12 +110,19 @@ public class SecureStoragePlugin extends Plugin {
 
 activity = main_activity.read_text(encoding="utf-8")
 if "SecureStoragePlugin.class" not in activity:
-    activity = re.sub(
-        r"(public class MainActivity extends BridgeActivity\s*\{)",
-        r"\1\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(SecureStoragePlugin.class);\n        super.onCreate(savedInstanceState);\n    }",
+    on_create = re.search(
+        r"((?:@Override\\s*)?(?:public|protected)\\s+void\\s+onCreate\\s*\\([^)]*\\)\\s*\\{)",
         activity,
-        count=1,
     )
+    if on_create:
+        activity = activity[:on_create.end()] + "\\n        registerPlugin(SecureStoragePlugin.class);" + activity[on_create.end():]
+    else:
+        activity = re.sub(
+            r"(public class MainActivity extends BridgeActivity\\s*\\{)",
+            r"\\1\\n    @Override\\n    public void onCreate(android.os.Bundle savedInstanceState) {\\n        registerPlugin(SecureStoragePlugin.class);\\n        super.onCreate(savedInstanceState);\\n    }",
+            activity,
+            count=1,
+        )
     if "SecureStoragePlugin.class" not in activity:
         raise SystemExit("Could not safely register SecureStoragePlugin in MainActivity.java.")
 main_activity.write_text(activity, encoding="utf-8")
