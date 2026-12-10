@@ -8,7 +8,8 @@ async function readStore() {
 }
 async function capture(payload) {
   if (!payload || !Array.isArray(payload.messages)) return { saved: 0, paused: false };
-  const url = new URL(payload.url);
+  let url;
+  try { url = new URL(payload.url); } catch { return { saved: 0, error: "无效的会话地址" }; }
   const state = await readStore();
   if (state.paused) return { saved: 0, paused: true };
   const conversationId = [payload.platform, url.origin, url.pathname].join("|");
@@ -39,7 +40,9 @@ async function capture(payload) {
     }
   }
   try {
-    const bytes = await chrome.storage.local.getBytesInUse(null);
+    // Estimate the complete serialized archive before writing. This keeps a
+    // single large streamed response from pushing local storage over budget.
+    const bytes = new TextEncoder().encode(JSON.stringify(state.captures)).byteLength;
     if (bytes > MAX_BYTES) {
       await chrome.storage.local.set({ paused: true });
       return { saved: 0, paused: true, reason: "本地空间保护已暂停捕获" };
@@ -47,15 +50,14 @@ async function capture(payload) {
     await chrome.storage.local.set({ [STORE_KEY]: state.captures });
     return { saved, paused: false };
   } catch (error) {
-    await chrome.storage.local.set({ paused: true });
+    try { await chrome.storage.local.set({ paused: true }); } catch {}
     return { saved: 0, paused: true, reason: "本地存储写入失败，已暂停以保护旧记录" };
   }
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "CAPTURE") {
-    // Recover the queue after a malformed payload so one bad event cannot
-    // permanently block every subsequent capture in this service worker.
+    // Recover the queue after a failed event so later captures still run.
     captureQueue = captureQueue.catch(() => {}).then(() => capture(message.payload));
     captureQueue.then(sendResponse).catch((error) => sendResponse({ error: error.message }));
     return true;
