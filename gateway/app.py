@@ -297,7 +297,7 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
     client = getattr(app.state, "http_client", None)
     owns_client = client is None
     if owns_client:
-        client = httpx.AsyncClient(timeout=timeout, limits=HTTP_LIMITS)
+        client = None
     headers = {
         key: value
         for key, value in request.headers.items()
@@ -305,21 +305,23 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
     }
     headers["Authorization"] = f"Bearer {LITELLM_MASTER_KEY}"
     headers["X-Request-ID"] = request.state.request_id
-    upstream_request = client.build_request(
-        request.method,
-        f"{LITELLM_BASE_URL}/{path}",
-        params=request.query_params,
-        headers=headers,
-        content=body if body else None,
-        timeout=timeout,
-    )
     slot_acquired = await acquire_upstream_slot()
     try:
+        if owns_client:
+            client = httpx.AsyncClient(timeout=timeout, limits=MODEL_HTTP_LIMITS)
+        upstream_request = client.build_request(
+            request.method,
+            f"{LITELLM_BASE_URL}/{path}",
+            params=request.query_params,
+            headers=headers,
+            content=body if body else None,
+            timeout=timeout,
+        )
         upstream = await client.send(upstream_request, stream=stream)
     except BaseException as exc:
         if slot_acquired:
             app.state.upstream_semaphore.release()
-        if owns_client:
+        if owns_client and client is not None:
             await client.aclose()
         if isinstance(exc, httpx.HTTPError):
             raise HTTPException(status_code=502, detail="AI model upstream is unavailable.") from exc
