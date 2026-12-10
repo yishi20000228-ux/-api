@@ -352,7 +352,7 @@ def test_stream_releases_upstream_slot_after_completion(monkeypatch):
     from fastapi.testclient import TestClient
     import gateway.app as gateway
 
-    chunk = b"data: [DONE]\\n\\n"
+    chunk = b"data: [DONE]\n\n"
 
     class EventStream(httpx.AsyncByteStream):
         async def __aiter__(self):
