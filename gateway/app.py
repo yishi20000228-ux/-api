@@ -47,6 +47,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await app.state.http_client.aclose()
+        app.state.http_client = None
 
 
 app = FastAPI(
