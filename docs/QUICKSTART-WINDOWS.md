@@ -67,6 +67,12 @@ The model list is refreshed when you run scripts/start.ps1. If you authorize ano
 
 Optional: set OPENAI_API_KEY and OPENAI_MODEL in .env to add a real official OpenAI API deployment. Or set CUSTOM_API_BASE_URL, CUSTOM_API_MODEL, and CUSTOM_API_KEY to add another OpenAI-compatible provider. These are optional and may incur provider charges.
 
+## Keep the existing OCS and Doubao adapters
+
+Your existing OCS chain can remain unchanged: OCS continues to call `http://127.0.0.1:8070/answer`, and that adapter can keep checking the local question bank on port 8060 before using TFG. Do not point OCS directly at the general Chat Completions endpoint; the request/response formats are different.
+
+If you want to expose the existing 8081 OpenAI-compatible Doubao adapter as an additional model, configure `CUSTOM_API_BASE_URL=http://host.docker.internal:8081/v1`, `CUSTOM_API_MODEL` to the exact model ID returned by that adapter, and `CUSTOM_MODEL_ALIAS` to the name you want clients to see. Set `CUSTOM_API_KEY` only if 8081 requires one. Then rerun `.\\scripts\\start.ps1`. The 8081 adapter still depends on your local 3456 TFG session.
+
 ## 5. Optional local Ollama model
 
 Set ENABLE_LOCAL_MODEL=true in .env and run .\scripts\start.ps1 again. The script will start the Ollama profile and add the local-qwen alias to the generated model list.
