@@ -1,5 +1,11 @@
 const $ = (s) => document.querySelector(s);
-const state = { messages: [], models: [], busy: false };
+const loadMessages = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("api-hub-messages") || "[]");
+    return Array.isArray(saved) ? saved.filter((m) => m && ["user","assistant"].includes(m.role) && typeof m.content === "string") : [];
+  } catch { return []; }
+};
+const state = { messages: loadMessages(), models: [], busy: false };
 const KEY_NAME = "api-hub-key";
 const MEMORY_KEY_NAME = "api-hub-memory-key";
 const key = () => localStorage.getItem(KEY_NAME) || "";
@@ -58,7 +64,10 @@ $("#forget-settings").addEventListener("click",()=>{
 $("#refresh-health").addEventListener("click",checkHealth);
 function renderMessages() {
   const root=$("#messages");
-  root.innerHTML=state.messages.map((m)=>'<div class="bubble '+(m.role==="user"?"user":"assistant")+'"><div class="role">'+(m.role==="user"?"你":"AI")+"</div>"+esc(m.content)+"</div>").join("");
+  localStorage.setItem("api-hub-messages", JSON.stringify(state.messages));
+  root.innerHTML=state.messages.length
+    ? state.messages.map((m)=>'<div class="bubble '+(m.role==="user"?"user":"assistant")+'"><div class="role">'+(m.role==="user"?"你":"AI")+"</div>"+esc(m.content)+"</div>").join("")
+    : '<div class="welcome"><div class="welcome-icon">✳</div><h2>准备好开始了</h2><p>连接一个模型服务商，就可以在这里聊天。</p></div>';
   root.scrollTop=root.scrollHeight;
 }
 async function sendChat(e) {
@@ -77,7 +86,7 @@ async function sendChat(e) {
   } catch(err) { state.messages.push({role:"assistant",content:"请求失败："+err.message}); }
   finally { state.busy=false; $("#send-btn").disabled=false; renderMessages(); }
 }
-$("#chat-form").addEventListener("submit",sendChat);
+$("#chat-form").addEventListener("submit",sendChat);\n$("#clear-chat").addEventListener("click",()=>{if(!state.messages.length||confirm("清空当前设备保存的对话记录？")){state.messages=[];renderMessages();}});
 $("#prompt").addEventListener("keydown",(e)=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#chat-form").requestSubmit();}});
 async function loadMemories() {
   const root=$("#memory-list"); root.innerHTML='<div class="empty-state">正在加载…</div>';
@@ -101,5 +110,5 @@ $("#memory-form").addEventListener("submit",async(e)=>{
   } catch(err) { alert(err.message); }
 });
 $("#api-key").value=key(); $("#memory-key").value=memoryKey();
-if(key()) testConnection().catch(()=>setStatus("连接失败"));
+renderMessages();\nif(key()) testConnection().catch(()=>setStatus("连接失败"));
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
