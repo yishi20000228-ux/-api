@@ -9,7 +9,7 @@ if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
 }
 if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
-    Write-Host "Created .env. Set app keys and at least one model provider, then run again." -ForegroundColor Yellow
+    Write-Host "Created .env. Configure at least one model provider (or enable the local model), then run again. Local service keys are generated automatically." -ForegroundColor Yellow
     exit 2
 }
 
@@ -71,6 +71,26 @@ if ($envValues["ENABLE_LOCAL_MODEL"] -match "^(?i:true|1|yes)$") {
 }
 if ($LASTEXITCODE -ne 0) {
     throw "Docker Compose failed. Run 'docker compose logs' to inspect the error."
+}
+
+Write-Host "Waiting for the API and memory services..."
+$servicesReady = $false
+for ($attempt = 0; $attempt -lt 30; $attempt++) {
+    try {
+        $health = Invoke-RestMethod -Uri "http://127.0.0.1:8080/health" -TimeoutSec 3
+        if ($health.ok -and $health.litellm -eq "reachable" -and $health.memory -eq "reachable") {
+            $servicesReady = $true
+            break
+        }
+    } catch {
+        # Containers may still be starting; retry for up to one minute.
+    }
+    Start-Sleep -Seconds 2
+}
+if ($servicesReady) {
+    Write-Host "API and memory services are ready." -ForegroundColor Green
+} else {
+    Write-Warning "Containers were started, but health checks did not pass within one minute. Run 'docker compose logs -f' to inspect."
 }
 
 Write-Host ""
