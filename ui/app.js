@@ -39,7 +39,10 @@ async function checkHealth() {
 }
 async function testConnection() {
   if(!key()) throw new Error("请先输入 API Hub 密钥");
-  await loadModels(); await checkHealth();
+  if(!memoryKey()) throw new Error("请再输入记忆服务密钥");
+  await loadModels();
+  await api("/memory/v1/memories?limit=1");
+  await checkHealth();
 }
 $("#save-settings").addEventListener("click",async()=>{
   const v=$("#api-key").value.trim(); const mv=$("#memory-key").value.trim(); if(v) localStorage.setItem(KEY_NAME,v); if(mv) localStorage.setItem(MEMORY_KEY_NAME,mv);
