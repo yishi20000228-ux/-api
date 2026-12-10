@@ -21,6 +21,8 @@
 
 Provider translation, model routing and provider-level retry policy belong to LiteLLM. The gateway owns application-specific memory policy and transport guardrails. The memory service owns user-controlled persistent data and the optional local semantic engine. Nginx keeps the browser on one origin and prevents the memory-service credential from reaching the client.
 
+Nginx serves the PWA same-origin and permits only the fixed `http://localhost` origin used by the Capacitor Android WebView. It does not reflect arbitrary Origin headers. Other browser origins must be explicitly listed in `CORS_ORIGINS` when calling port 4010 directly.
+
 The project does not scrape browser cookies, borrow third-party web sessions, bypass provider quotas, or turn a web-chat login into an API credential. Provider access must be configured with an API key the user is authorized to use, or with the optional local Ollama model.
 
 ## Reliability and safety decisions
