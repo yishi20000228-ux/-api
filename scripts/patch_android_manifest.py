@@ -11,6 +11,27 @@ if not manifest.is_file():
 content = manifest.read_text(encoding="utf-8")
 if "android:usesCleartextTraffic" not in content:
     content = content.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+if "android.intent.action.SEND" not in content:
+    activity_match = re.search(r"(<activity\b[^>]*MainActivity[^>]*>)(.*?)(</activity>)", content, re.DOTALL)
+    if not activity_match:
+        raise SystemExit("Could not locate MainActivity in AndroidManifest.xml for share intents.")
+    activity_open, activity_body, activity_close = activity_match.groups()
+    if "android:launchMode" not in activity_open:
+        activity_open = activity_open[:-1] + ' android:launchMode="singleTop">'
+    share_filters = """
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/html" />
+            </intent-filter>
+"""
+    content = content[:activity_match.start()] + activity_open + activity_body + share_filters + activity_close + content[activity_match.end():]
+
 manifest.write_text(content, encoding="utf-8")
 
 main_activity = root / "java/com/apihub/client/MainActivity.java"
@@ -108,6 +129,40 @@ public class SecureStoragePlugin extends Plugin {
 }
 """, encoding="utf-8")
 
+share_plugin = java_dir / "ShareReceiverPlugin.java"
+share_plugin.write_text(r"""package com.apihub.client;
+
+import android.content.Intent;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "ShareReceiver")
+public class ShareReceiverPlugin extends Plugin {
+    @PluginMethod
+    public void getPendingShare(PluginCall call) {
+        Intent intent = getActivity().getIntent();
+        JSObject result = new JSObject();
+        if (intent != null && Intent.ACTION_SEND.equals(intent.getAction())) {
+            result.put("text", intent.getStringExtra(Intent.EXTRA_TEXT));
+            result.put("title", intent.getStringExtra(Intent.EXTRA_TITLE));
+            result.put("mimeType", intent.getType());
+        } else {
+            result.put("text", (String) null);
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void clearPendingShare(PluginCall call) {
+        getActivity().setIntent(new Intent(getContext(), MainActivity.class));
+        call.resolve();
+    }
+}
+""", encoding="utf-8")
+
 activity = main_activity.read_text(encoding="utf-8")
 if "SecureStoragePlugin.class" not in activity:
     on_create = re.search(
@@ -125,5 +180,42 @@ if "SecureStoragePlugin.class" not in activity:
         )
     if "SecureStoragePlugin.class" not in activity:
         raise SystemExit("Could not safely register SecureStoragePlugin in MainActivity.java.")
+if "ShareReceiverPlugin.class" not in activity:
+    if "registerPlugin(SecureStoragePlugin.class);" in activity:
+        activity = activity.replace(
+            "registerPlugin(SecureStoragePlugin.class);",
+            "registerPlugin(SecureStoragePlugin.class);\n        registerPlugin(ShareReceiverPlugin.class);",
+            1,
+        )
+    else:
+        raise SystemExit("SecureStoragePlugin registration is missing; cannot safely register ShareReceiverPlugin.")
+
+if "onNewIntent(Intent intent)" not in activity:
+    if "import android.content.Intent;" not in activity:
+        activity = activity.replace(
+            "package com.apihub.client;",
+            "package com.apihub.client;\n\nimport android.content.Intent;\nimport org.json.JSONObject;",
+            1,
+        )
+    method = r"""
+    @Override
+    public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (sharedText != null && getBridge() != null && getBridge().getWebView() != null) {
+                String safeText = JSONObject.quote(sharedText);
+                getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('api-hub-share',{detail:{text:" + safeText + "}}))",
+                    null
+                ));
+            }
+        }
+    }
+"""
+    activity = activity.rstrip()
+    activity = activity[:-1] + method + "\n}\n"
+
 main_activity.write_text(activity, encoding="utf-8")
 print("Configured Android Keystore-backed AES-GCM secure storage plugin.")
