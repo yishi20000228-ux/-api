@@ -16,7 +16,9 @@ for density, size in sizes.items():
     folder = RES / f"mipmap-{density}"
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / "ic_launcher.png"
+    foreground = folder / "ic_launcher_foreground.png"
     cairosvg.svg2png(url=str(SOURCE), write_to=str(output), output_width=size, output_height=size)
+    cairosvg.svg2png(url=str(SOURCE), write_to=str(foreground), output_width=size, output_height=size)
 
 # Android 8+ adaptive launcher icon. Keep the same mark and palette across launchers.
 adaptive = RES / "mipmap-anydpi-v26"
