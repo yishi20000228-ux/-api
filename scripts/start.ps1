@@ -23,7 +23,7 @@ foreach ($name in @("LITELLM_MASTER_KEY", "MEMORY_API_KEY")) {
     }
 }
 
-python "scripts/sync_tfg_models.py"
+python "scripts/generate_config.py"
 if ($LASTEXITCODE -ne 0) {
     throw "Provider configuration failed. Set PROVIDER_n_BASE_URL, PROVIDER_n_API_KEY and PROVIDER_n_MODEL, or enable the local model."
 }
