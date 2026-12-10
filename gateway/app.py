@@ -87,8 +87,12 @@ async def read_limited_body(request: Request) -> bytes:
 
 
 def require_auth(authorization: Annotated[str | None, Header()] = None) -> None:
-    if not API_HUB_KEY or API_HUB_KEY.startswith("sk-change"):
-        raise HTTPException(status_code=503, detail="API Hub client key is not configured.")
+    if (
+        not API_HUB_KEY
+        or API_HUB_KEY.startswith("sk-change")
+        or (LITELLM_MASTER_KEY and secrets.compare_digest(API_HUB_KEY, LITELLM_MASTER_KEY))
+    ):
+        raise HTTPException(status_code=503, detail="API_HUB_KEY must be configured and must differ from LITELLM_MASTER_KEY.")
     supplied = ""
     if authorization and authorization.lower().startswith("bearer "):
         supplied = authorization[7:].strip()
