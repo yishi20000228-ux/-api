@@ -6,6 +6,9 @@ services:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
       TFG_API_KEY: ${TFG_API_KEY:?Set TFG_API_KEY in .env}
       TFG_BASE_URL: ${TFG_BASE_URL:-http://host.docker.internal:3456/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CUSTOM_API_BASE_URL: ${CUSTOM_API_BASE_URL:-}
+      CUSTOM_API_KEY: ${CUSTOM_API_KEY:-}
     volumes:
       - ./config/litellm.generated.yaml:/app/config.yaml:ro
     ports:
