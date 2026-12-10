@@ -79,3 +79,13 @@ def test_create_survives_optional_semantic_index_failure(monkeypatch):
     fetched = client.get(f"/v1/memories/{memory_id}", headers=AUTH)
     assert fetched.status_code == 200
     assert "语义模型暂时不可用" in fetched.json()["content"]
+
+def test_kurolace_margin_skip_gate():
+    from app import should_skip_reranker, passes_false_positive_gate
+
+    assert should_skip_reranker([0.82, 0.66, 0.40]) is True
+    assert should_skip_reranker([0.82, 0.71, 0.40]) is False
+    assert should_skip_reranker([0.77, 0.50]) is False
+    assert passes_false_positive_gate([-2.1, -1.9]) is True
+    assert passes_false_positive_gate([-2.5, -2.01]) is False
+    assert passes_false_positive_gate([]) is False
