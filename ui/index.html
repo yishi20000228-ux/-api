@@ -20,7 +20,7 @@
     <main class="main">
       <header class="topbar"><div><div class="eyebrow">PERSONAL AI WORKSPACE</div><h1 id="page-title">对话</h1></div><button id="mobile-settings" class="icon-btn" aria-label="连接设置">⚙</button></header>
       <section id="page-chat" class="page active">
-        <div class="chat-toolbar"><label for="model-select">模型</label><select id="model-select"><option value="">先配置 API 连接</option></select><span id="chat-mode" class="mode-pill">记忆增强</span><label class="switch"><input id="memory-toggle" type="checkbox" checked><span></span>记忆召回</label><label class="switch"><input id="memory-capture-toggle" type="checkbox"><span></span>保存我的发言</label><button id="clear-chat" class="quiet">清空对话</button></div>
+        <div class="chat-toolbar"><label for="model-select">模型</label><select id="model-select"><option value="">先配置 API 连接</option></select><span id="chat-mode" class="mode-pill">记忆增强</span><label class="switch"><input id="memory-toggle" type="checkbox" checked><span></span>记忆召回</label><label class="switch"><input id="stream-toggle" type="checkbox" checked><span></span>流式输出</label><label class="switch"><input id="memory-capture-toggle" type="checkbox"><span></span>保存我的发言</label><button id="clear-chat" class="quiet">清空对话</button></div>
         <div id="messages" class="messages"><div class="welcome"><div class="welcome-icon">✳</div><h2>准备好开始了</h2><p>连接一个模型服务商，就可以在这里聊天。</p></div></div>
         <form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="输入消息…（Enter 发送，Shift + Enter 换行）" required></textarea><button id="send-btn" type="submit" aria-label="发送">↑</button></form>
         <div class="composer-note">请求发送到你配置的模型服务商 · API 密钥仅保存在当前浏览器</div>
@@ -35,12 +35,14 @@
           <article class="panel"><h2>API 连接</h2><p class="muted">只需填入 API Hub 本地访问密钥；记忆服务密钥由后端内部保管。</p>
             <label>服务地址<input id="server-url" type="url" autocomplete="url" placeholder="留空使用当前地址；手机填 http://电脑IP:8080"></label>
             <label>API Hub 密钥<input id="api-key" type="password" autocomplete="off" placeholder="LITELLM_MASTER_KEY"></label>
+            <label class="switch"><input id="remember-key" type="checkbox"><span></span>在此设备长期记住密钥</label>
+            <p class="muted">默认只保存在当前浏览器会话；勾选后才写入本机长期存储。</p>
             <label>模型 API 地址<input value="/api/v1" readonly></label>
             <label>记忆 API 地址<input value="/memory/v1" readonly></label>
             <div class="actions"><button id="save-settings" class="primary">保存并测试连接</button><button id="forget-settings" class="quiet">清除本机密钥</button></div>
             <p id="settings-status" class="form-status" role="status"></p>
           </article>
-          <article class="panel"><h2>隐私说明</h2><ul class="privacy-list"><li>密钥和当前设备的对话记录保存在浏览器本地存储中。</li><li>记忆增强模式会把相关记忆片段发送给当前模型服务商。</li><li>关闭对话页的“记忆召回”开关，可使用不注入记忆的 API。</li><li>“保存我的发言”默认关闭；打开后只保存成功请求中的用户发言，不保存模型回复。</li><li>不要把密码、Cookie、恢复码或 API 密钥保存为记忆。</li><li>当前版本不提供端到端加密；请保护运行设备和数据库文件。</li><li>Android 局域网连接使用 HTTP，只在可信 Wi-Fi 中使用，不要在公共网络传输密钥。</li></ul></article>
+          <article class="panel"><h2>隐私说明</h2><ul class="privacy-list"><li>密钥默认只保存在当前浏览器会话；勾选“在此设备长期记住密钥”后才写入本机长期存储。对话记录保存在浏览器本地。</li><li>记忆增强模式会把相关记忆片段发送给当前模型服务商。</li><li>关闭对话页的“记忆召回”开关，可使用不注入记忆的 API。</li><li>“保存我的发言”默认关闭；打开后只保存成功请求中的用户发言，不保存模型回复。为确保保存成功，本次请求会自动使用非流式模式。</li><li>不要把密码、Cookie、恢复码或 API 密钥保存为记忆。</li><li>当前版本不提供端到端加密；请保护运行设备和数据库文件。</li><li>Android 局域网连接使用 HTTP，只在可信 Wi-Fi 中使用，不要在公共网络传输密钥。</li></ul></article>
           <article class="panel health-panel"><h2>服务状态</h2><div id="health-list"><div class="health-row"><span>模型服务</span><b>未检测</b></div><div class="health-row"><span>记忆服务</span><b>未检测</b></div></div><button id="refresh-health" class="quiet">重新检测</button></article>
         </div>
       </section>
