@@ -354,11 +354,11 @@ $("#web-capture-file").addEventListener("change", async (event) => {
       }
     }
     if (!additions.length) throw new Error("捕获文件中没有可导入的消息");
-    if (additions.length > 120) throw new Error("单次最多导入 120 条消息；请在扩展中按会话分别导出");
-    if (!confirm(`将 ${additions.length} 条网页消息追加到当前对话。当前对话最多保留最近 120 条，继续吗？`)) return;
-    state.messages = [...state.messages, ...additions].slice(-120);
+    const imported = additions.slice(-120);
+    if (!confirm(`捕获文件共 ${additions.length} 条网页消息；当前对话最多保留最近 120 条，本次将追加其中最新 ${imported.length} 条。完整捕获和修订记录仍保存在扩展导出文件中。继续吗？`)) return;
+    state.messages = [...state.messages, ...imported].slice(-120);
     renderMessages();
-    $("#backup-status").textContent = `已导入 ${additions.length} 条网页消息；原有长期记忆和密钥未改动。`;
+    $("#backup-status").textContent = `已导入最新 ${imported.length} 条网页消息；完整修订记录仍保存在捕获文件中。`;
     showPage("chat");
   } catch (error) {
     $("#backup-status").textContent = error.message || "网页捕获导入失败";
