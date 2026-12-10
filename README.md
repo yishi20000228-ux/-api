@@ -18,7 +18,7 @@
 
 ## 快速开始
 
-按 `docs/QUICKSTART-WINDOWS.md` 配置。首次运行 `scripts/start.ps1` 会自动生成本地服务密钥并打印 UI 所需的单一 API Hub key。启动后打开 `http://127.0.0.1:8080` 使用图形界面。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型（默认 qwen2.5:3b，需要下载模型权重）。
+按 `docs/QUICKSTART-WINDOWS.md` 配置。首次运行 `scripts/start.ps1` 会自动生成 API Hub 客户端密钥、LiteLLM 管理密钥和记忆服务密钥；只把打印出的 API Hub key 填入 UI、Android 和 4010 端口客户端。启动后打开 `http://127.0.0.1:8080` 使用图形界面。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型（默认 qwen2.5:3b，需要下载模型权重）。
 
 - 直接 API：`http://127.0.0.1:4000/v1`
 - 带记忆 API：`http://127.0.0.1:4010/v1`
