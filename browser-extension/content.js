@@ -8,6 +8,7 @@
     : host.includes("grok.com") ? "Grok" : null;
   if (!platform) return;
 
+  const FLUSH_INTERVAL_MS = 500;
   const selectors = {
     ChatGPT: '[data-message-author-role]',
     Claude: '[data-testid="user-message"], .font-claude-message, [data-testid="assistant-message"]',
@@ -19,9 +20,7 @@
   const nodeIds = new WeakMap();
   let nextNodeId = 0;
   function stableId(node, role) {
-    // data-testid describes a component type on several sites (for example,
-    // every Claude assistant turn may share "assistant-message"). It is NOT
-    // a message identifier and using it would overwrite unrelated turns.
+    // data-testid describes a component type on several sites, not a message ID.
     const explicit = node.getAttribute("data-message-id")
       || node.getAttribute("data-message-uuid")
       || node.getAttribute("data-turn-id")
@@ -53,7 +52,8 @@
     }).filter(Boolean);
   };
 
-  let timer = 0;
+  let flushTimer = 0;
+  let lastFlushAt = 0;
   let lastUrl = location.href;
   const sendCapture = (url, messages) => {
     if (!messages.length) return;
@@ -66,27 +66,35 @@
     }).catch(() => {});
   };
   const sendNow = () => {
+    clearTimeout(flushTimer);
+    flushTimer = 0;
     const currentUrl = location.href;
     sendCapture(currentUrl, collect(document));
     lastUrl = currentUrl;
+    lastFlushAt = Date.now();
   };
-  const send = () => {
-    clearTimeout(timer);
-    timer = setTimeout(sendNow, 250);
+  // Throttle instead of debounce so continuous token updates are persisted
+  // periodically while generation is still in progress.
+  const scheduleFlush = () => {
+    if (flushTimer) return;
+    const wait = Math.max(0, FLUSH_INTERVAL_MS - (Date.now() - lastFlushAt));
+    flushTimer = setTimeout(sendNow, wait);
   };
 
   const start = () => {
     if (!document.body) return;
     const observer = new MutationObserver((records) => {
-      // MutationRecord keeps detached nodes readable. Persist them immediately
-      // before a SPA route change or a page rerender can discard the final text.
+      // Persist detached message nodes immediately before a rerender discards them.
       const removedNodes = records.flatMap((record) => Array.from(record.removedNodes || []));
       if (removedNodes.length) {
-        clearTimeout(timer);
+        clearTimeout(flushTimer);
+        flushTimer = 0;
         const removedMessages = removedNodes.flatMap((node) => collect(node));
         sendCapture(lastUrl, removedMessages);
         sendNow();
-      } else send();
+      } else {
+        scheduleFlush();
+      }
     });
     observer.observe(document.body, { subtree: true, childList: true, characterData: true });
     sendNow();
