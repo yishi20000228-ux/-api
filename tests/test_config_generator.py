@@ -60,7 +60,8 @@ def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
     assert "proxy_read_timeout 360s;" in config
     assert "connect-src 'self'" in config
     assert "Access-Control-Allow-Origin $http_origin" not in config
-    assert 'if ($http_origin = "http://localhost")' in config
+    assert 'map $http_origin $cors_origin' in config
+    assert '"http://localhost" $http_origin;' in config
     assert "X-Memory-Recall" in config
 
     app_js = (Path(__file__).parents[1] / "ui" / "app.js").read_text(encoding="utf-8")
