@@ -166,13 +166,13 @@ def test_gateway_stream_idle_timeout_is_reported_in_sse(monkeypatch):
     from fastapi.testclient import TestClient
     import gateway.app as gateway
 
-    chunk = b'data: {"choices":[{"delta":{"content":"first"}}]}\\n\\n'
+    chunk = b'data: {"choices":[{"delta":{"content":"first"}}]}\n\n'
 
     class SlowStream(httpx.AsyncByteStream):
         async def __aiter__(self):
             yield chunk
             await asyncio.sleep(0.05)
-            yield b"data: [DONE]\\n\\n"
+            yield b"data: [DONE]\n\n"
 
         async def aclose(self):
             return None
