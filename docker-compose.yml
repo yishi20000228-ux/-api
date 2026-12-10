@@ -52,6 +52,17 @@ services:
       - memory
     restart: unless-stopped
 
+  ui:
+    build:
+      context: ./ui
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - chat-gateway
+      - memory
+      - litellm
+    restart: unless-stopped
+
   ollama:
     image: ollama/ollama:latest
     profiles: ["local-model"]
