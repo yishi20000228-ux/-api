@@ -39,6 +39,9 @@ def test_memory_crud_search_export_and_auth():
     assert results.status_code == 200
     assert any(item["id"] == memory_id for item in results.json())
 
+    cjk_results = client.get("/v1/memories?query=伙伴", headers=AUTH)
+    assert any(item["id"] == memory_id for item in cjk_results.json())
+
     exported = client.get("/v1/memories/export", headers=AUTH)
     assert exported.status_code == 200
     assert any(item["id"] == memory_id for item in exported.json()["memories"])
