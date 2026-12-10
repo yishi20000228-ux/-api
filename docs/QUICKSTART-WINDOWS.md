@@ -10,9 +10,11 @@ Copy .env.example to .env. Replace LITELLM_MASTER_KEY, TFG_API_KEY, and MEMORY_A
 
 Never commit .env or send these keys to anyone.
 
-## 2. Install and authorize Token-Free Gateway
+## 2. Reuse or install Token-Free Gateway
 
-Install Node.js LTS and Google Chrome. In the repository folder, open PowerShell and run:
+If your existing Token-Free Gateway is already running on port 3456, do not reinstall it or repeat browser authorization. Confirm that its local API key matches TFG_API_KEY in this project's .env. The Windows-side sync uses http://127.0.0.1:3456/v1; Docker uses http://host.docker.internal:3456/v1. Keep the browser session running while using web-session models.
+
+If you have not installed TFG yet, install Node.js LTS and Google Chrome. In the repository folder, open PowerShell and run:
 
     npm install -g token-free-gateway
     $env:TFG_API_KEY = ((Get-Content .env | Where-Object { $_ -match '^TFG_API_KEY=' })[0] -split '=', 2)[1]
@@ -30,7 +32,7 @@ In the same repository folder, run:
 
     .\scripts\start.ps1
 
-The script reads the local TFG model list, generates a LiteLLM model configuration, and starts the API and memory services with Docker Compose.
+The script reads the local TFG model list, generates a LiteLLM model configuration, and starts LiteLLM, the memory service, and the optional memory-aware chat gateway with Docker Compose.
 
 Model API (direct LiteLLM): http://127.0.0.1:4000/v1
 Memory-aware Model API: http://127.0.0.1:4010/v1
@@ -94,5 +96,5 @@ By default, the API binds to Windows localhost only. To use it from Android on a
 - A model appearing in /v1/models means TFG advertised it at sync time; it does not prove that the upstream session is currently valid.
 - Web-session access is not an official API. Availability, limits, supported modalities and terms are decided by each upstream provider; unlimited or permanent access is not guaranteed.
 - Tools/function calling, images, audio, JSON modes and context size depend on the selected upstream model.
-- Memory is currently a separate authenticated store with create/read/update/delete and export. Install Kurolace to enable local semantic recall and reranking; without model files, it falls back to FTS5/CJK substring search. Automatic extraction and injection into chat prompts are a later milestone.
+- Port 4010 injects retrieved memories into Chat Completions requests. Port 4000 remains the direct LiteLLM route. Other API endpoints are transparently proxied but do not receive memory injection yet. Automatic extraction of new memories from chats remains a later milestone.
 - The SQLite memory database and vector index are not encrypted at rest. Enable Windows disk encryption and avoid storing passwords or API secrets in it.
