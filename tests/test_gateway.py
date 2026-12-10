@@ -298,3 +298,4 @@ def test_gateway_lifespan_creates_and_closes_shared_http_client():
         assert gateway.app.state.http_client is shared_client
 
     assert shared_client.is_closed
+    assert gateway.app.state.http_client is None
