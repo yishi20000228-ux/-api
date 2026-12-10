@@ -1,1 +1,18 @@
-{"name":"API Hub","short_name":"API Hub","description":"独立 AI API 与长期记忆工作台","start_url":"/","display":"standalone","background_color":"#0b1020","theme_color":"#111827","lang":"zh-CN","icons":[]}
+{
+  "name": "API Hub",
+  "short_name": "API Hub",
+  "description": "独立 AI API 与长期记忆工作台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1020",
+  "theme_color": "#111827",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
