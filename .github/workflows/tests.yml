@@ -42,7 +42,7 @@ jobs:
           docker build -t ai-api-hub-memory ./memory
           docker build -t ai-api-hub-chat-gateway ./gateway
           docker build -t ai-api-hub-ui ./ui
-          docker run --rm ai-api-hub-ui nginx -t
+          docker run --rm --add-host chat-gateway:127.0.0.1 --add-host litellm:127.0.0.1 ai-api-hub-ui nginx -t
 
   windows-script-parse:
     runs-on: windows-latest
