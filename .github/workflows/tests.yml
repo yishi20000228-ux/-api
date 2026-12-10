@@ -39,3 +39,27 @@ jobs:
           docker build -t ai-api-hub-memory ./memory
           docker build -t ai-api-hub-chat-gateway ./gateway
           docker build -t ai-api-hub-ui ./ui
+
+  windows-script-parse:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout SHA-256 repository
+        shell: pwsh
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "$env:GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      - name: Parse Windows startup script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD "scripts/start.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+          }
