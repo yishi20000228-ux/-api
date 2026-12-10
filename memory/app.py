@@ -6,9 +6,10 @@ import re
 import secrets
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Iterator
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
@@ -24,16 +25,26 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def connect() -> sqlite3.Connection:
+@contextmanager
+def connect() -> Iterator[sqlite3.Connection]:
+    """Open a short-lived SQLite connection and always commit/close it."""
     connection = sqlite3.connect(DB_PATH, timeout=15)
     connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA journal_mode=WAL")
-    connection.execute("PRAGMA foreign_keys=ON")
-    return connection
+    try:
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=15000")
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def init_db() -> None:
     with connect() as db:
+        db.execute("PRAGMA journal_mode=WAL")
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS memories (
@@ -134,6 +145,10 @@ def index_memory(memory_id: str, content: str) -> None:
         spans = [type("Span", (), {"text": content.strip()})()]
     vectors = ENGINE.encode([span.text for span in spans], max_length=256)
     if not vectors:
+        # If an update cannot be indexed, remove stale vectors so search falls
+        # back to the complete FTS corpus instead of returning outdated content.
+        with connect() as db:
+            db.execute("DELETE FROM memory_spans WHERE memory_id = ?", (memory_id,))
         return
     with connect() as db:
         db.execute("DELETE FROM memory_spans WHERE memory_id = ?", (memory_id,))
@@ -289,9 +304,12 @@ rebuild_missing_vectors()
 
 @app.get("/health")
 def health() -> dict[str, object]:
+    with connect() as db:
+        db.execute("SELECT 1").fetchone()
     return {
         "status": "ok",
         "service": "memory",
+        "database": "reachable",
         "semantic_search": ENGINE.available,
         "semantic_status": ENGINE.status,
     }
