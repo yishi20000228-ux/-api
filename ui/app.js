@@ -47,7 +47,7 @@ async function testConnection() {
 $("#save-settings").addEventListener("click",async()=>{
   const v=$("#api-key").value.trim(); const mv=$("#memory-key").value.trim(); if(v) localStorage.setItem(KEY_NAME,v); if(mv) localStorage.setItem(MEMORY_KEY_NAME,mv);
   $("#settings-status").textContent="正在测试…";
-  try { await testConnection(); $("#settings-status").textContent="连接成功"; $("#settings-status").style.color="var(--green)"; }
+  try { await testConnection(); $("#settings-status").textContent="连接成功"; $("#settings-status").classList.add("success"); $("#settings-status").classList.remove("error"); }
   catch(e) { $("#settings-status").textContent=e.message; $("#settings-status").style.color="var(--red)"; setStatus("连接失败"); }
 });
 $("#forget-settings").addEventListener("click",()=>{
