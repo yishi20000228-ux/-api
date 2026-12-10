@@ -7,9 +7,10 @@ async function readStore() {
   return { captures: data[STORE_KEY] || {}, paused: !!data.paused };
 }
 async function capture(payload) {
-  const state = await readStore();
-  if (state.paused || !payload || !Array.isArray(payload.messages)) return { saved: 0, paused: state.paused };
+  if (!payload || !Array.isArray(payload.messages)) return { saved: 0, paused: false };
   const url = new URL(payload.url);
+  const state = await readStore();
+  if (state.paused) return { saved: 0, paused: true };
   const conversationId = [payload.platform, url.origin, url.pathname].join("|");
   const conversation = state.captures[conversationId] || {
     id: conversationId, platform: payload.platform, url: payload.url,
@@ -37,7 +38,6 @@ async function capture(payload) {
       saved++;
     }
   }
-  state.captures[conversationId] = conversation;
   try {
     const bytes = await chrome.storage.local.getBytesInUse(null);
     if (bytes > MAX_BYTES) {
@@ -54,7 +54,9 @@ async function capture(payload) {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "CAPTURE") {
-    captureQueue = captureQueue.then(() => capture(message.payload));
+    // Recover the queue after a malformed payload so one bad event cannot
+    // permanently block every subsequent capture in this service worker.
+    captureQueue = captureQueue.catch(() => {}).then(() => capture(message.payload));
     captureQueue.then(sendResponse).catch((error) => sendResponse({ error: error.message }));
     return true;
   }
@@ -63,11 +65,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const conversations = Object.values(captures);
       const count = conversations.reduce((sum, item) => sum + Object.keys(item.messages || {}).length, 0);
       sendResponse({ paused, conversations: conversations.length, messages: count });
-    });
+    }).catch((error) => sendResponse({ error: error.message }));
     return true;
   }
   if (message?.type === "PAUSE") {
-    chrome.storage.local.set({ paused: !!message.value }).then(() => sendResponse({ ok: true }));
+    chrome.storage.local.set({ paused: !!message.value })
+      .then(() => sendResponse({ ok: true }))
+      .catch((error) => sendResponse({ error: error.message }));
     return true;
   }
   if (message?.type === "EXPORT") {
@@ -78,7 +82,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         messages: Object.values(conversation.messages || {}).sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt))
       }));
       sendResponse({ format: "api-hub-web-capture-v1", exportedAt: new Date().toISOString(), conversations });
-    });
+    }).catch((error) => sendResponse({ error: error.message }));
     return true;
   }
 });
