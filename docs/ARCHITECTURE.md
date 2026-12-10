@@ -2,35 +2,53 @@
 
 ## Runtime topology
 
-- **LiteLLM Proxy** is the single OpenAI-compatible model API exposed to clients.
-- **Token-Free Gateway (TFG)** runs on the Windows host. It owns browser-based sign-in and exposes an OpenAI-compatible local endpoint. LiteLLM routes to it over Docker's host.docker.internal.
-- **Ollama** is an optional local inference backend, started with the local-model Compose profile.
-- Optional official OpenAI and custom OpenAI-compatible endpoints can be added through environment settings and are emitted by the model-sync script.
-- **Memory service** is a separate local SQLite service with authenticated CRUD, export, deletion, and FTS5/CJK fallback search. When Kurolace ONNX weights are installed, it stores per-sentence embeddings and uses a Bi-Encoder + Tiny Cross-Encoder for local semantic recall. Results are not yet automatically injected into chat prompts.
-- **Clients** can be any OpenAI SDK-compatible app, a desktop wrapper, Android client, or a QQ bot.
+- **LiteLLM Proxy** is the direct OpenAI-compatible provider router on port 4000. The startup script generates up to eight provider routes from local `.env` settings; an optional Ollama container provides local inference.
+- **Memory-aware gateway** is a small FastAPI proxy on port 4010. It authenticates with the API Hub key, optionally retrieves local memories, injects them as untrusted context, supports opt-in capture of user turns, forwards request IDs, bounds request size, and relays SSE without buffering.
+- **Memory service** is a separate FastAPI + SQLite service on port 8010. It owns CRUD, export, FTS5/CJK fallback, and optional per-sentence Kurolace embedding/reranking. Its secret is only available to containers on the internal Docker network; the browser reaches it through the gateway.
+- **Nginx UI** is served on port 8080. It provides Chinese responsive chat, model selection, streaming, separate memory recall/capture switches, memory CRUD/search/export, health checks, and PWA assets.
+- **Android client** is generated with Capacitor in GitHub Actions. It is a client to the Windows/server backend, not a local Docker host.
+
+## Request flow
+
+1. The browser or client sends an OpenAI-shaped request with the API Hub bearer key.
+2. LiteLLM direct requests go straight to the provider router. Memory-aware requests go through the FastAPI gateway.
+3. The gateway validates the key, bounds the request body, assigns/validates `X-Request-ID`, and optionally queries the memory service.
+4. Retrieved memory is capped and marked as untrusted reference data. The `X-Memory-Recall: false` header disables retrieval for a request without disabling opt-in capture.
+5. The gateway forwards the request to LiteLLM. SSE is passed through as chunks; the upstream is closed in a `finally` block, and an idle timeout emits an in-band SSE error instead of leaving a client hanging.
+6. If the UI explicitly enables “保存我的发言”, only a successful non-streaming user turn is sent to the memory service. Assistant replies are not captured.
 
 ## Why this split
 
-TFG adapts browser sessions; it should not be responsible for API keys, model routing, retries, or application-level memory. LiteLLM owns model routing and the public API shape. The memory service owns user-controlled persistent memory.
+Provider translation, model routing and provider-level retry policy belong to LiteLLM. The gateway owns application-specific memory policy and transport guardrails. The memory service owns user-controlled persistent data and the optional local semantic engine. Nginx keeps the browser on one origin and prevents the memory-service credential from reaching the client.
 
-## Security model
+The project does not scrape browser cookies, borrow third-party web sessions, bypass provider quotas, or turn a web-chat login into an API credential. Provider access must be configured with an API key the user is authorized to use, or with the optional local Ollama model.
 
-- Both API services require separate bearer keys.
-- Compose binds ports to localhost by default.
-- Browser session files remain with TFG on the Windows host; they are not copied into this repository or the containers.
-- The current SQLite memory file and vector index are plaintext on local disk. Use OS-level disk encryption and do not save passwords, recovery codes, or API secrets as memories.
-- Kurolace model code/docs use Apache-2.0; the model repository notes its weights are intended for learning, research, and personal-project use, and asks users to check upstream dataset licenses before commercial deployment. This project targets personal use; do not assume commercial clearance.
-- Do not expose TFG, Chrome CDP, or the memory service to the public internet.
-- For Android access, bind the required API port to the private LAN only and restrict it with the OS firewall. Use a strong key and a trusted Wi-Fi network.
+## Reliability and safety decisions
 
-## Compatibility boundary
+- **No custom retry after generation starts.** A timeout can occur after the provider accepted and billed a request. LiteLLM owns provider-aware retry/fallback behavior; the gateway does not replay a completion after it starts.
+- **SSE cleanup.** Stream chunks are relayed without full-response buffering. The HTTPX response and client are closed when the stream finishes, times out, or the client disconnects.
+- **Bounded inputs and waits.** Gateway request bodies default to 10 MiB. SSE idle timeout defaults to 90 seconds; upstream non-stream read timeout defaults to 300 seconds.
+- **Request tracing.** A valid client request ID is preserved; otherwise the gateway generates a UUID and forwards it. No prompt, completion, or API key is written to application logs by the gateway.
+- **Memory trust boundary.** Retrieved notes are explicitly untrusted. Automatic capture is opt-in and filters common key/password patterns, but the filter is not a full DLP system.
+- **Local-first storage.** SQLite memory and embedding vectors are plaintext at rest. Use OS disk encryption and do not store passwords, cookies, recovery codes, or provider keys in memory.
+- **Network exposure.** Ports bind to localhost by default. LAN mode is HTTP and transmits keys in cleartext; use only trusted private Wi-Fi and firewall rules. Never port-forward the services to the public internet.
+- **Optional semantic search.** If Kurolace model files are missing, malformed, or fail to index a record, the service falls back to the complete FTS5/CJK search corpus instead of trusting stale vectors.
 
-OpenAI-compatible means a compatible request/response interface, not identical model behavior. Tools, vision, audio, JSON modes, context length, and model-specific parameters depend on the upstream. LiteLLM can route and normalize supported providers, but it cannot manufacture unsupported capabilities or bypass upstream quotas and terms.
+## GitHub projects consulted
 
-## Milestones
+- [BerriAI/litellm](https://github.com/BerriAI/litellm): provider routing, model aliases, and OpenAI-compatible protocol translation.
+- [ollama/ollama](https://github.com/ollama/ollama): optional local inference runtime.
+- [bxbyfy-hash/kurolace-memory-models](https://github.com/bxbyfy-hash/kurolace-memory-models): local ONNX embedding and reranker model assets; their weights/datasets have separate usage and licensing terms.
+- [PDiTO/llm-gateway](https://github.com/PDiTO/llm-gateway): request IDs, SSE-aware cleanup, explicit timeout behavior, and the rule against retrying a partially delivered completion.
+- [tanxena/llmgw](https://github.com/tanxena/llmgw): unbuffered streaming and bounded stream-idle handling.
 
-1. Gateway + memory service skeleton (current).
-2. Windows one-command setup and smoke tests.
-3. Chat memory extraction and retrieval/injection middleware with user-visible memory controls.
-4. Android client and encrypted sync.
-5. Provider health checks, model discovery refresh, and richer API surface.
+These are design references, not copied source code.
+
+## Known limitations and next hardening steps
+
+1. SQLite is appropriate for this single-host personal stack. A multi-instance deployment needs shared storage and a distributed rate limiter.
+2. API Hub currently uses one local gateway key. If exposing it to multiple untrusted users, add per-client key issuance, revocation, per-key limits, and tenant-bound memory identities before doing so.
+3. SQLite data is not encrypted at rest; backup/restore and key rotation should be documented and tested on the target Windows machine.
+4. Token accounting, provider spend budgets, provider health dashboards, and cross-provider circuit breakers are not implemented by the custom gateway. LiteLLM handles provider routing/retries; do not infer exact spend from gateway latency metrics.
+5. The Android workflow produces a debug-signed APK for testing. A release needs a separately managed signing key and a deliberate release process.
+6. Live inference depends on the user's own provider credentials and terms. Automated CI uses mocked upstreams and does not prove a specific provider account works.
