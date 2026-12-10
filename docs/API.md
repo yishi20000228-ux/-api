@@ -1,47 +1,80 @@
 # API surface
 
-## Model API (LiteLLM)
+The standalone stack exposes three public application ports by default on loopback. The UI reverse-proxies the model and memory-aware endpoints so the browser only needs one API Hub key.
 
-Base URL: http://localhost:4000/v1
+| Service | Default URL | Purpose |
+|---|---|---|
+| Web UI / PWA | http://127.0.0.1:8080 | Chinese chat UI, memory controls and settings |
+| Direct model API | http://127.0.0.1:4000/v1 | LiteLLM OpenAI-compatible endpoint, no memory injection |
+| Memory-aware API | http://127.0.0.1:4010/v1 | Authenticated gateway with optional recall and opt-in capture |
+| Raw memory API | http://127.0.0.1:8010 | Internal memory service; UI should use the gateway proxy |
 
-All model requests require:
+All model API requests require:
 
     Authorization: Bearer <LITELLM_MASTER_KEY>
 
-The initial configuration is generated from the models returned by the locally running Token-Free Gateway. Model IDs are kept as their TFG IDs. Use GET /v1/models to discover the exact current list.
+The startup script generates the local service keys when placeholders are still present and prints the API Hub key. Keep it private. The memory-service key remains inside the Docker network and is not exposed to the browser.
 
-Example request:
+## Direct model API
+
+LiteLLM exposes the provider routes generated from `PROVIDER_1_*` through `PROVIDER_8_*` in `.env`. An optional local Ollama route is added when `ENABLE_LOCAL_MODEL=true`.
+
+- `GET /v1/models`: list configured model aliases.
+- `POST /v1/chat/completions`: OpenAI-compatible chat completion, including SSE when `stream: true`.
+- Other LiteLLM-supported `/v1/*` endpoints are served directly by LiteLLM.
+
+Example:
 
     POST /v1/chat/completions
     Content-Type: application/json
     Authorization: Bearer <LITELLM_MASTER_KEY>
 
     {
-      "model": "MODEL_ID_FROM_V1_MODELS",
+      "model": "deepseek-chat",
       "messages": [{"role": "user", "content": "Hello"}],
       "stream": true
     }
 
-LiteLLM is the unified API layer. The request/response capabilities still depend on the actual upstream. The local-qwen alias is available only after starting the Ollama Compose profile and pulling the configured model.
+Protocol compatibility does not guarantee every provider supports tools, vision, audio, JSON schema, or identical context limits.
 
-## Memory API
+## Memory-aware gateway
 
-Base URL: http://localhost:8010
+Base URL: `http://localhost:4010/v1`
 
-All /v1/memories endpoints require:
+The gateway accepts the same bearer key and forwards supported OpenAI-compatible paths to LiteLLM. It also:
 
-    Authorization: Bearer <MEMORY_API_KEY>
+- Adds a request ID when the client does not supply a valid `X-Request-ID`, forwards it upstream, and returns it in the response.
+- Limits request bodies to 10 MiB by default (`MAX_REQUEST_BYTES`).
+- Passes SSE through without buffering, closes upstream resources on disconnect, and emits an in-band SSE error if no chunk arrives within `STREAM_IDLE_TIMEOUT_SECONDS`.
+- Retrieves relevant memories and injects them as explicitly untrusted context by default.
+- Can disable recall for one request with `X-Memory-Recall: false`.
+- Saves only the latest user text when `X-Memory-Capture: true` is set and the request succeeds with a non-streaming response. Capture is opt-in in the UI and filters common secret-like patterns; this is a safety filter, not a complete DLP system.
 
-- GET /health: public process health check.
-- POST /v1/memories: create a memory. Body: {"content":"...","tags":["..."],"source":"manual"}.
-- GET /v1/memories?query=...&limit=20: list recent memories; query uses Kurolace semantic recall + reranking when ONNX weights are installed, otherwise FTS5 plus CJK substring fallback. Semantic results include search_score, matched_span, and retrieval.
-- PUT /v1/memories/{id}: update content, tags, or source.
-- GET /v1/memories/export: export all records as JSON.
-- DELETE /v1/memories/{id}: delete one record.
-- DELETE /v1/memories?confirm=true: delete every record.
+The UI's **记忆召回** switch controls recall independently from **保存我的发言**. If capture is enabled while stream mode is selected, the UI switches that request to non-streaming so it can confirm success before saving the user turn.
 
-The memory API is deliberately separate from model chat in this milestone. Applications must explicitly save/search memories until the later memory middleware is implemented.
+## Memory proxy endpoints
 
-## Semantic memory status
+The browser should call these same-origin paths through the gateway; it must not receive `MEMORY_API_KEY`:
 
-GET /health reports semantic_search and semantic_status. Set up the Kurolace model folders under ./models and restart the memory container to enable the CPU ONNX engine. The API automatically indexes new/updated memories and backfills records that do not yet have vectors.
+- `GET /memory/v1/memories?query=...&limit=20`
+- `POST /memory/v1/memories`
+- `GET /memory/v1/memories/{id}`
+- `PUT /memory/v1/memories/{id}`
+- `GET /memory/v1/memories/export`
+- `DELETE /memory/v1/memories/{id}`
+- `DELETE /memory/v1/memories?confirm=true`
+
+The raw memory service at port 8010 uses `Authorization: Bearer <MEMORY_API_KEY>` and is bound to localhost by default. It supports authenticated CRUD, export, FTS5/CJK fallback, and optional Kurolace semantic recall/reranking.
+
+## Health and metrics
+
+- `GET /health` on port 8080: gateway/UI-facing dependency health summary (LiteLLM, memory, and semantic-memory status).
+- `GET /health` on port 8010: memory database and semantic engine status.
+- The memory-aware gateway also exposes `GET /health` on port 4010.
+- Responses from the memory-aware gateway include `X-Request-ID`.
+
+## Browser origins and LAN use
+
+The gateway CORS allowlist is configured by `CORS_ORIGINS`. Add exact origins only when browser clients call port 4010 directly. The default UI uses same-origin Nginx proxy paths and does not need broad CORS.
+
+Ports bind to 127.0.0.1 by default. For Android or other clients on a trusted private Wi-Fi, set the relevant `UI_BIND_ADDRESS` / `API_BIND_ADDRESS` to `0.0.0.0`, restrict access with the Windows private-network firewall, and use only a trusted LAN. HTTP sends the key unencrypted; never expose these ports to the public internet.
