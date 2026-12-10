@@ -1,15 +1,44 @@
 # AI API Hub
 
-A cross-device AI gateway and memory hub for Windows and Android.
+一个以本地优先为原则、面向 Windows + Android 的统一 AI API 与长期记忆项目。
 
-## Project goals
+目标不是伪装成某家官方 API，而是把多个真实上游统一成一个 OpenAI 兼容入口，同时明确区分网页会话、本地推理和官方 API 的能力边界。
 
-- Provide one OpenAI-compatible API entry point for supported model backends.
-- Support local models as an optional offline/fallback backend.
-- Add a privacy-conscious long-term memory layer with user-controlled export and deletion.
-- Provide a Windows host and an Android-friendly client.
-- Keep credentials local, protect upstream sessions, and never expose private browser sessions to the public internet.
+## 当前实现
 
-## Status
+- LiteLLM Proxy：统一模型入口，提供 OpenAI 兼容路由、重试和后续扩展能力。
+- Token-Free Gateway：可选网页会话上游，在 Windows 本机通过 Chrome 授权；LiteLLM 代理到它。
+- Ollama：可选本地推理备用模型。
+- Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、写入、搜索、导出和删除。
+- Docker Compose：启动 LiteLLM 与记忆服务；默认只监听本机地址。
 
-Project initialized. Architecture and implementation plan are to be documented next.
+## 快速开始
+
+请按 docs/QUICKSTART-WINDOWS.md 操作。先复制 .env.example 为 .env，为三个服务密钥分别生成强随机值，再启动 TFG 和 Docker Compose。
+
+API 地址：http://127.0.0.1:4000/v1
+记忆服务：http://127.0.0.1:8010
+
+## 项目参考
+
+- LiteLLM：https://github.com/BerriAI/litellm
+- Token-Free Gateway：https://github.com/andeya/token-free-gateway
+- Ollama：https://github.com/ollama/ollama
+- Mem0：https://github.com/mem0ai/mem0
+
+Kurolace Memory Models 暂不作为硬依赖：仓库地址、接口、模型文件和许可证尚未完成验证，不会把未验证组件塞进关键链路。
+
+## 重要边界
+
+OpenAI 兼容只代表接口协议相近，不代表模型能力完全相同。工具调用、图片、音频、结构化输出、上下文长度、可用性和限额由具体上游决定。网页端会话不是官方 API，也不保证无限额度或长期稳定。项目不会尝试绕过服务商限制。
+
+自动从聊天中提取记忆、将检索记忆自动注入提示词，以及 Android 独立客户端/加密同步，属于后续里程碑；当前记忆服务已具备独立存储和管理 API，但尚未自动接入聊天请求。
+
+## 安全原则
+
+- 不提交 .env、浏览器 Cookie 或会话令牌。
+- API 密钥必须分开设置。
+- 默认仅本机访问，不把 Chrome CDP、TFG 或记忆服务暴露到公网。
+- 允许用户导出和删除自己的长期记忆。
+
+本项目代码采用 MIT License。第三方依赖保留其各自许可证。
