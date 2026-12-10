@@ -34,7 +34,7 @@ async function loadModels() {
 async function checkHealth() {
   try {
     const h=await fetch("/health").then((r)=>r.json());
-    $("#health-list").innerHTML=[["模型服务",h.litellm],["记忆服务",h.memory]].map(([n,v])=>'<div class="health-row"><span>'+n+'</span><b class="'+(v==="reachable"?"ok":"")+'">'+esc(v||"未知")+"</b></div>").join("");
+    $("#health-list").innerHTML=[["模型服务",h.litellm],["记忆服务",h.memory],["Kurolace 语义模型",h.memory_semantic?(h.memory_semantic_status||"已加载"):"未加载（关键词回退）"]].map(([n,v])=>'<div class="health-row"><span>'+n+'</span><b class="'+((v==="reachable"||n==="Kurolace 语义模型"&&h.memory_semantic)?"ok":"")+'">'+esc(v||"未知")+"</b></div>").join("");
   } catch { $("#health-list").innerHTML='<div class="health-row">无法读取服务状态</div>'; }
 }
 async function testConnection() {
