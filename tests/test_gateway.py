@@ -116,3 +116,113 @@ def test_memory_api_proxy_uses_gateway_auth(monkeypatch):
     )
     assert allowed.status_code == 200
     assert calls == [("v1/memories", "GET", b"")]
+
+
+
+def test_gateway_limits_request_size_and_returns_openai_error(monkeypatch):
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "MAX_REQUEST_BYTES", 128)
+    client = TestClient(gateway.app)
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer test-master-key"},
+        json={"model": "test", "messages": [{"role": "user", "content": "x" * 300}]},
+    )
+    assert response.status_code == 413
+    assert response.json()["error"]["type"] == "invalid_request_error"
+
+
+def test_gateway_generates_and_forwards_request_id(monkeypatch):
+    import httpx
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    seen = {}
+
+    def upstream(request):
+        seen["request_id"] = request.headers.get("x-request-id")
+        return httpx.Response(200, json={"data": []})
+
+    original_client = httpx.AsyncClient
+
+    def fake_client(*args, **kwargs):
+        return original_client(transport=httpx.MockTransport(upstream), **kwargs)
+
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    client = TestClient(gateway.app)
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", fake_client)
+    response = client.get("/v1/models", headers={"Authorization": "Bearer test-master-key"})
+    assert response.status_code == 200
+    assert response.headers.get("x-request-id")
+    assert response.headers["x-request-id"] == seen["request_id"]
+
+
+def test_gateway_stream_idle_timeout_is_reported_in_sse(monkeypatch):
+    import asyncio
+    import httpx
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    chunk = b'data: {"choices":[{"delta":{"content":"first"}}]}\\n\\n'
+
+    class SlowStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield chunk
+            await asyncio.sleep(0.05)
+            yield b"data: [DONE]\\n\\n"
+
+        async def aclose(self):
+            return None
+
+    def upstream(_request):
+        return httpx.Response(200, stream=SlowStream(), headers={"content-type": "text/event-stream"})
+
+    original_client = httpx.AsyncClient
+
+    def fake_client(*args, **kwargs):
+        return original_client(transport=httpx.MockTransport(upstream), **kwargs)
+
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "MEMORY_API_KEY", "")
+    monkeypatch.setattr(gateway, "STREAM_IDLE_TIMEOUT_SECONDS", 0.01)
+    client = TestClient(gateway.app)
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", fake_client)
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer test-master-key"},
+        json={"model": "test", "stream": True, "messages": [{"role": "user", "content": "hello"}]},
+    )
+    assert response.status_code == 200
+    assert "first" in response.text
+    assert "Upstream stream idle timeout" in response.text
+    assert "data: [DONE]" in response.text
+
+
+def test_memory_recall_can_be_disabled_without_disabling_capture(monkeypatch):
+    from fastapi import Response
+    from fastapi.testclient import TestClient
+    import gateway.app as gateway
+
+    calls = []
+
+    async def no_memories(query):
+        calls.append(query)
+        return []
+
+    async def fake_forward(*_args, **_kwargs):
+        return Response(content=b'{"choices":[]}', media_type="application/json")
+
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "test-master-key")
+    monkeypatch.setattr(gateway, "retrieve_memory", no_memories)
+    monkeypatch.setattr(gateway, "forward_request", fake_forward)
+    client = TestClient(gateway.app)
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer test-master-key", "X-Memory-Recall": "false"},
+        json={"model": "test", "messages": [{"role": "user", "content": "a question"}]},
+    )
+    assert response.status_code == 200
+    assert calls == []
