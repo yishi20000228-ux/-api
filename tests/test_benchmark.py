@@ -24,10 +24,10 @@ def test_stream_benchmark_records_first_content_and_reads_to_done():
 
     class MockSSE(httpx.AsyncByteStream):
         async def __aiter__(self):
-            yield b'data: {"choices":[{"delta":{"content":"first"}}]}\\n\\n'
+            yield b'data: {"choices":[{"delta":{"content":"first"}}]}\n\n'
             await asyncio.sleep(0.01)
-            yield b'data: {"choices":[{"delta":{"content":"second"}}]}\\n\\n'
-            yield b"data: [DONE]\\n\\n"
+            yield b'data: {"choices":[{"delta":{"content":"second"}}]}\n\n'
+            yield b"data: [DONE]\n\n"
 
         async def aclose(self):
             closed["value"] = True
