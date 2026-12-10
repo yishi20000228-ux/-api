@@ -186,3 +186,5 @@ dialog::backdrop { background: #29251f66; backdrop-filter: blur(3px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+.cancel-btn { padding: 0 12px; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--muted); font-size: 12px; cursor: pointer; }
+.cancel-btn[hidden] { display: none; }
