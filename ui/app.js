@@ -197,7 +197,7 @@ async function sendChat(e) {
     const route="/api/v1/chat/completions";
     const response=await api(route,{
       method:"POST",rawResponse:streaming,
-      headers:{"X-Memory-Capture":capture?"true":"false","X-Memory-Recall":memory?"true":"false"},
+      headers:connectionMode()==="standalone"?{}:{"X-Memory-Capture":capture?"true":"false","X-Memory-Recall":memory?"true":"false"},
       signal:state.abortController.signal,
       body:JSON.stringify({model:$("#model-select").value,messages:requestMessages,stream:streaming})
     });
