@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import uuid
+from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 import httpx
@@ -27,11 +28,33 @@ MAX_REQUEST_BYTES = max(1024, int(os.getenv("MAX_REQUEST_BYTES", str(10 * 1024 *
 STREAM_IDLE_TIMEOUT_SECONDS = max(1.0, float(os.getenv("STREAM_IDLE_TIMEOUT_SECONDS", "90")))
 UPSTREAM_READ_TIMEOUT_SECONDS = max(30.0, float(os.getenv("UPSTREAM_READ_TIMEOUT_SECONDS", "300")))
 CORS_ORIGINS = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:8080,http://127.0.0.1:8080").split(",") if item.strip()]
+HTTP_LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=30.0)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Reuse one connection pool for model and memory upstreams per worker.
+    app.state.http_client = httpx.AsyncClient(
+        timeout=httpx.Timeout(
+            connect=15.0,
+            read=UPSTREAM_READ_TIMEOUT_SECONDS,
+            write=60.0,
+            pool=15.0,
+        ),
+        limits=HTTP_LIMITS,
+    )
+    try:
+        yield
+    finally:
+        await app.state.http_client.aclose()
+        app.state.http_client = None
+
 
 app = FastAPI(
     title="AI API Hub Memory-Aware Gateway",
     version="0.2.0",
     description="OpenAI-compatible proxy with optional, local memory retrieval.",
+    lifespan=lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
@@ -165,21 +188,31 @@ def is_safe_memory_candidate(text: str) -> bool:
     return len(normalized) >= MEMORY_CAPTURE_MIN_CHARS and SECRET_LIKE_PATTERN.search(normalized) is None
 
 
+async def request_with_client(method: str, url: str, **kwargs: Any) -> httpx.Response:
+    client = getattr(app.state, "http_client", None)
+    if client is not None:
+        return await client.request(method, url, **kwargs)
+    # Keeps unit tests and direct function use safe outside the ASGI lifespan.
+    async with httpx.AsyncClient(limits=HTTP_LIMITS) as temporary_client:
+        return await temporary_client.request(method, url, **kwargs)
+
+
 async def capture_user_turn(text: str) -> None:
     if not is_safe_memory_candidate(text) or not MEMORY_API_KEY:
         return
     try:
-        async with httpx.AsyncClient(timeout=MEMORY_TIMEOUT_SECONDS) as client:
-            response = await client.post(
-                f"{MEMORY_BASE_URL}/v1/memories",
-                json={
-                    "content": text[:2000],
-                    "tags": ["conversation", "user-turn"],
-                    "source": "conversation",
-                },
-                headers={"Authorization": f"Bearer {MEMORY_API_KEY}"},
-            )
-            response.raise_for_status()
+        response = await request_with_client(
+            "POST",
+            f"{MEMORY_BASE_URL}/v1/memories",
+            json={
+                "content": text[:2000],
+                "tags": ["conversation", "user-turn"],
+                "source": "conversation",
+            },
+            headers={"Authorization": f"Bearer {MEMORY_API_KEY}"},
+            timeout=MEMORY_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
     except (httpx.HTTPError, ValueError) as exc:
         print(f"[gateway] Conversation capture skipped: {type(exc).__name__}")
 
@@ -188,15 +221,16 @@ async def retrieve_memory(query: str) -> list[dict[str, Any]]:
     if not query or not MEMORY_API_KEY:
         return []
     try:
-        async with httpx.AsyncClient(timeout=MEMORY_TIMEOUT_SECONDS) as client:
-            response = await client.get(
-                f"{MEMORY_BASE_URL}/v1/memories",
-                params={"query": query, "limit": MEMORY_LIMIT},
-                headers={"Authorization": f"Bearer {MEMORY_API_KEY}"},
-            )
-            response.raise_for_status()
-            payload = response.json()
-            return payload if isinstance(payload, list) else []
+        response = await request_with_client(
+            "GET",
+            f"{MEMORY_BASE_URL}/v1/memories",
+            params={"query": query, "limit": MEMORY_LIMIT},
+            headers={"Authorization": f"Bearer {MEMORY_API_KEY}"},
+            timeout=MEMORY_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        return payload if isinstance(payload, list) else []
     except (httpx.HTTPError, ValueError) as exc:
         # Memory is an enhancement, not a dependency: chat must still work.
         print(f"[gateway] Memory lookup skipped: {type(exc).__name__}")
@@ -223,7 +257,10 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
     if not LITELLM_MASTER_KEY:
         raise HTTPException(status_code=503, detail="LiteLLM upstream key is not configured.")
     timeout = httpx.Timeout(connect=15.0, read=UPSTREAM_READ_TIMEOUT_SECONDS, write=60.0, pool=15.0)
-    client = httpx.AsyncClient(timeout=timeout)
+    client = getattr(app.state, "http_client", None)
+    owns_client = client is None
+    if owns_client:
+        client = httpx.AsyncClient(timeout=timeout, limits=HTTP_LIMITS)
     headers = {
         key: value
         for key, value in request.headers.items()
@@ -237,11 +274,13 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
         params=request.query_params,
         headers=headers,
         content=body if body else None,
+        timeout=timeout,
     )
     try:
         upstream = await client.send(upstream_request, stream=stream)
     except httpx.HTTPError as exc:
-        await client.aclose()
+        if owns_client:
+            await client.aclose()
         raise HTTPException(status_code=502, detail="AI model upstream is unavailable.") from exc
 
     outgoing_headers = response_headers(upstream.headers)
@@ -264,7 +303,8 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
                     yield chunk
             finally:
                 await upstream.aclose()
-                await client.aclose()
+                if owns_client:
+                    await client.aclose()
 
         outgoing_headers["Cache-Control"] = "no-cache"
         outgoing_headers["X-Accel-Buffering"] = "no"
@@ -286,38 +326,38 @@ async def forward_request(path: str, request: Request, body: bytes, stream: bool
         )
     finally:
         await upstream.aclose()
-        await client.aclose()
+        if owns_client:
+            await client.aclose()
 
 
 
 async def forward_memory_request(path: str, request: Request, body: bytes) -> Response:
     if not MEMORY_API_KEY:
         raise HTTPException(status_code=503, detail="Memory service key is not configured.")
-    timeout = httpx.Timeout(MEMORY_TIMEOUT_SECONDS)
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        headers = {
-            key: value
-            for key, value in request.headers.items()
-            if key.lower() not in {"host", "content-length", "authorization", "connection", "x-request-id"}
-        }
-        headers["Authorization"] = f"Bearer {MEMORY_API_KEY}"
-        headers["X-Request-ID"] = request.state.request_id
-        try:
-            upstream = await client.request(
-                request.method,
-                f"{MEMORY_BASE_URL}/{path}",
-                params=request.query_params,
-                headers=headers,
-                content=body if body else None,
-            )
-        except httpx.HTTPError as exc:
-            raise HTTPException(status_code=502, detail="Memory service is unavailable.") from exc
-        return Response(
-            content=upstream.content,
-            status_code=upstream.status_code,
-            media_type=upstream.headers.get("content-type"),
-            headers=response_headers(upstream.headers),
+    headers = {
+        key: value
+        for key, value in request.headers.items()
+        if key.lower() not in {"host", "content-length", "authorization", "connection", "x-request-id"}
+    }
+    headers["Authorization"] = f"Bearer {MEMORY_API_KEY}"
+    headers["X-Request-ID"] = request.state.request_id
+    try:
+        upstream = await request_with_client(
+            request.method,
+            f"{MEMORY_BASE_URL}/{path}",
+            params=request.query_params,
+            headers=headers,
+            content=body if body else None,
+            timeout=MEMORY_TIMEOUT_SECONDS,
         )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Memory service is unavailable.") from exc
+    return Response(
+        content=upstream.content,
+        status_code=upstream.status_code,
+        media_type=upstream.headers.get("content-type"),
+        headers=response_headers(upstream.headers),
+    )
 
 
 @app.api_route(
@@ -332,25 +372,24 @@ async def proxy_memory_endpoints(path: str, request: Request, _: Auth) -> Respon
 @app.get("/health")
 async def health() -> dict[str, Any]:
     result: dict[str, Any] = {"status": "ok", "service": "memory-aware-gateway"}
-    async with httpx.AsyncClient(timeout=2.0) as client:
-        for name, url in (
-            ("litellm", f"{LITELLM_BASE_URL}/models"),
-            ("memory", f"{MEMORY_BASE_URL}/health"),
-        ):
-            try:
-                headers = {"Authorization": f"Bearer {LITELLM_MASTER_KEY}"} if name == "litellm" else {}
-                response = await client.get(url, headers=headers)
-                result[name] = "reachable" if response.status_code < 500 else "error"
-                if name == "memory" and response.status_code < 500:
-                    try:
-                        memory_health = response.json()
-                        result["memory_semantic"] = bool(memory_health.get("semantic_search"))
-                        result["memory_semantic_status"] = memory_health.get("semantic_status", "unknown")
-                    except ValueError:
-                        result["memory_semantic"] = False
-                        result["memory_semantic_status"] = "health response was not JSON"
-            except httpx.HTTPError:
-                result[name] = "unavailable"
+    for name, url in (
+        ("litellm", f"{LITELLM_BASE_URL}/models"),
+        ("memory", f"{MEMORY_BASE_URL}/health"),
+    ):
+        try:
+            headers = {"Authorization": f"Bearer {LITELLM_MASTER_KEY}"} if name == "litellm" else {}
+            response = await request_with_client("GET", url, headers=headers, timeout=2.0)
+            result[name] = "reachable" if response.status_code < 500 else "error"
+            if name == "memory" and response.status_code < 500:
+                try:
+                    memory_health = response.json()
+                    result["memory_semantic"] = bool(memory_health.get("semantic_search"))
+                    result["memory_semantic_status"] = memory_health.get("semantic_status", "unknown")
+                except ValueError:
+                    result["memory_semantic"] = False
+                    result["memory_semantic_status"] = "health response was not JSON"
+        except httpx.HTTPError:
+            result[name] = "unavailable"
     return result
 
 
