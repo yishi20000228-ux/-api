@@ -37,7 +37,7 @@
           <button id="clear-chat" class="quiet">清空对话</button>
         </div>
         <div id="messages" class="messages"><div class="welcome"><div class="welcome-icon">✳</div><h2>准备好开始了</h2><p>连接一个模型服务商，就可以在这里聊天。</p></div></div>
-        <form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="输入消息…（Enter 发送，Shift + Enter 换行）" required></textarea><button id="send-btn" type="submit" aria-label="发送">↑</button></form>
+        <form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="输入消息…（Enter 发送，Shift + Enter 换行）" required></textarea><button id="cancel-btn" class="cancel-btn" type="button" hidden>停止</button><button id="send-btn" type="submit" aria-label="发送">↑</button></form>
         <div class="composer-note">请求直接发送到当前配置的模型服务商 · 对话记录保存在本机</div>
       </section>
       <section id="page-memories" class="page">
@@ -53,7 +53,7 @@
             <label>模型服务地址<input id="provider-url" type="url" autocomplete="url" placeholder="https://api.openai.com/v1"></label>
             <label>模型名称<input id="provider-model" type="text" autocomplete="off" placeholder="例如 gpt-4o-mini"></label>
             <label>模型 API 密钥<input id="api-key" type="password" autocomplete="off" placeholder="sk-…"></label>
-            <p class="muted">Android 使用系统 Keystore 加密保存密钥；网页端仅保存在当前会话。模型请求直接发送给你填写的服务商。</p>
+            <p class="muted">Android 使用系统 Keystore 加密保存密钥；网页端仅保存在当前会话。模型请求直接发送给你填写的服务商；服务商需支持浏览器跨域访问。</p>
             <label>API Hub 网关地址（仅网关模式）<input id="server-url" type="url" autocomplete="url" placeholder="例如 http://192.168.1.10:8080"></label>
             <label class="switch"><input id="remember-key" type="checkbox" disabled><span></span>Android 自动使用系统安全存储</label>
             <div class="actions"><button id="save-settings" class="primary">保存并测试连接</button><button id="forget-settings" class="quiet">清除本机密钥</button></div>
