@@ -27,6 +27,14 @@ def test_memory_crud_search_export_and_auth():
     assert created.status_code == 201
     memory_id = created.json()["id"]
 
+    fetched = client.get(f"/v1/memories/{memory_id}", headers=AUTH)
+    assert fetched.status_code == 200
+    assert fetched.json()["id"] == memory_id
+    assert fetched.json()["content"] == "用户希望 AI 伙伴记住项目进度"
+
+    missing = client.get("/v1/memories/not-a-real-id", headers=AUTH)
+    assert missing.status_code == 404
+
     updated = client.put(
         f"/v1/memories/{memory_id}",
         headers=AUTH,
@@ -48,6 +56,8 @@ def test_memory_crud_search_export_and_auth():
 
     deleted = client.delete(f"/v1/memories/{memory_id}", headers=AUTH)
     assert deleted.status_code == 204
+    assert client.get(f"/v1/memories/{memory_id}", headers=AUTH).status_code == 404
+    assert client.delete("/v1/memories/not-a-real-id", headers=AUTH).status_code == 404
 
     remaining = client.get("/v1/memories", headers=AUTH)
     assert all(item["id"] != memory_id for item in remaining.json())
