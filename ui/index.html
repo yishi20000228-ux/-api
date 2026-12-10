@@ -20,7 +20,7 @@
     <main class="main">
       <header class="topbar"><div><div class="eyebrow">PERSONAL AI WORKSPACE</div><h1 id="page-title">对话</h1></div><button id="mobile-settings" class="icon-btn" aria-label="连接设置">⚙</button></header>
       <section id="page-chat" class="page active">
-        <div class="chat-toolbar"><label for="model-select">模型</label><select id="model-select"><option value="">先配置 API 连接</option></select><span id="chat-mode" class="mode-pill">记忆增强</span><label class="switch"><input id="memory-toggle" type="checkbox" checked><span></span>记忆召回</label><label class="switch"><input id="memory-capture-toggle" type="checkbox"><span></span>自动保存对话</label><button id="clear-chat" class="quiet">清空对话</button></div>
+        <div class="chat-toolbar"><label for="model-select">模型</label><select id="model-select"><option value="">先配置 API 连接</option></select><span id="chat-mode" class="mode-pill">记忆增强</span><label class="switch"><input id="memory-toggle" type="checkbox" checked><span></span>记忆召回</label><label class="switch"><input id="memory-capture-toggle" type="checkbox"><span></span>保存我的发言</label><button id="clear-chat" class="quiet">清空对话</button></div>
         <div id="messages" class="messages"><div class="welcome"><div class="welcome-icon">✳</div><h2>准备好开始了</h2><p>连接一个模型服务商，就可以在这里聊天。</p></div></div>
         <form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="输入消息…（Enter 发送，Shift + Enter 换行）" required></textarea><button id="send-btn" type="submit" aria-label="发送">↑</button></form>
         <div class="composer-note">请求发送到你配置的模型服务商 · API 密钥仅保存在当前浏览器</div>
