@@ -7,6 +7,7 @@
 ## 当前实现
 
 - LiteLLM Proxy：统一模型入口，提供 OpenAI 兼容路由、重试和后续扩展能力。
+- 动态模型发现：启动时读取 TFG 的 /v1/models，只把当前授权的模型注册到统一 API。
 - Token-Free Gateway：可选网页会话上游，在 Windows 本机通过 Chrome 授权；LiteLLM 代理到它。
 - Ollama：可选本地推理备用模型。
 - Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、写入、搜索、导出和删除。
