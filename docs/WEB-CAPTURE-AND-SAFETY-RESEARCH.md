@@ -22,7 +22,7 @@ Research snapshot: 2026-12-11. This document records implementation choices for 
 
 ## Link-downloader architecture reference
 
-[ MoyerZhang-Claude/link-downloader ](https://github.com/MoyerZhang-Claude/link-downloader) was reviewed as a design reference (GPL-3.0; no code copied).
+[MoyerZhang-Claude/link-downloader](https://github.com/MoyerZhang-Claude/link-downloader) was reviewed as a design reference (GPL-3.0; no code copied).
 
 Useful patterns adopted or retained:
 - Separate user data from application files. Windows provider secrets, generated model config, semantic model files and download cache now live under `%APPDATA%\\APIHub`; the SQLite memory database remains in a persistent Docker named volume.
