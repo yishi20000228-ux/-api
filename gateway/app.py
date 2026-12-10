@@ -13,6 +13,7 @@ import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from starlette.background import BackgroundTask
 
 LITELLM_BASE_URL = os.getenv("LITELLM_BASE_URL", "http://litellm:4000/v1").rstrip("/")
 API_HUB_KEY = os.getenv("API_HUB_KEY", "")
@@ -475,7 +476,8 @@ async def chat_completions(request: Request, _: Auth) -> Response:
         and response.status_code < 400
         and request.headers.get("x-memory-capture", "").lower() == "true"
     ):
-        await capture_user_turn(query)
+        # Send the model response before the optional memory write completes.
+        response.background = BackgroundTask(capture_user_turn, query)
     return response
 
 
