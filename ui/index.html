@@ -41,7 +41,7 @@
         <div class="composer-note">请求直接发送到当前配置的模型服务商 · 对话记录保存在本机</div>
       </section>
       <section id="page-memories" class="page">
-        <div class="section-intro"><div><h2>长期记忆</h2><p>查看、添加或删除保存在本机的记忆。</p></div><div class="section-actions"><button id="export-backup" class="quiet">导出备份</button><button id="import-backup" class="quiet">导入备份</button><input id="backup-file" type="file" accept="application/json,.json" hidden><button id="add-memory" class="primary">＋ 添加记忆</button></div></div><p id="backup-status" class="form-status" role="status" aria-live="polite"></p>
+        <div class="section-intro"><div><h2>长期记忆</h2><p>查看、添加或删除保存在本机的记忆。</p></div><div class="section-actions"><button id="export-backup" class="quiet">导出备份</button><button id="import-backup" class="quiet">导入备份</button><button id="import-web-capture" class="quiet">导入网页回答</button><input id="backup-file" type="file" accept="application/json,.json" hidden><input id="web-capture-file" type="file" accept="application/json,.json" hidden><button id="add-memory" class="primary">＋ 添加记忆</button></div></div><p id="backup-status" class="form-status" role="status" aria-live="polite"></p>
         <form id="memory-search-form" class="memory-search"><input id="memory-query" placeholder="搜索记忆内容或标签…"><button class="quiet" type="submit">搜索</button><button id="clear-memory-search" class="quiet" type="button">清除</button></form>
         <div id="memory-list" class="memory-list"><div class="empty-state">连接后加载记忆。</div></div>
       </section>
