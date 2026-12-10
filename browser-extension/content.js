@@ -16,6 +16,14 @@
     Grok: '.message-bubble, [data-testid*="message"]'
   };
   const clean = (node) => (node.innerText || node.textContent || "").replace(/\u00a0/g, " ").trim();
+  const nodeIds = new WeakMap();
+  let nextNodeId = 0;
+  function stableId(node, role, index) {
+    const explicit = node.getAttribute("data-message-id") || node.getAttribute("data-testid") || node.id;
+    if (explicit) return String(explicit);
+    if (!nodeIds.has(node)) nodeIds.set(node, role + "-" + index + "-" + (++nextNodeId));
+    return nodeIds.get(node);
+  }
   const roleOf = (node) => {
     if (platform === "ChatGPT") return node.getAttribute("data-message-author-role");
     if (platform === "Claude") return node.matches('[data-testid="user-message"]') ? "user" : "assistant";
@@ -35,51 +43,46 @@
       const content = clean(node);
       if (!["user", "assistant"].includes(role) || !content || seen.has(node)) return null;
       seen.add(node);
-      const stable = node.getAttribute("data-message-id") || node.getAttribute("data-testid") || node.id;
-      return { id: String(stable || role + "-" + index), role, content };
+      return { id: stableId(node, role, index), role, content };
     }).filter(Boolean);
   };
 
   let timer = 0;
   let lastUrl = location.href;
+  const sendCapture = (url, messages) => {
+    if (!messages.length) return;
+    chrome.runtime.sendMessage({
+      type: "CAPTURE",
+      payload: {
+        platform, url, title: document.title || platform,
+        capturedAt: new Date().toISOString(), messages
+      }
+    }).catch(() => {});
+  };
+  const sendNow = () => {
+    const currentUrl = location.href;
+    sendCapture(currentUrl, collect(document));
+    lastUrl = currentUrl;
+  };
   const send = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      lastUrl = location.href;
-      chrome.runtime.sendMessage({
-        type: "CAPTURE",
-        payload: {
-          platform,
-          url: location.href,
-          title: document.title || platform,
-          capturedAt: new Date().toISOString(),
-          messages: collect(document)
-        }
-      }).catch(() => {});
-    }, 250);
+    timer = setTimeout(sendNow, 250);
   };
 
   const start = () => {
     if (!document.body) return;
     const observer = new MutationObserver((records) => {
-      // Flush before large DOM removals/navigation can discard a completed answer.
-      const removed = records.some((record) => record.removedNodes?.length);
-      if (removed) {
+      // MutationRecord keeps detached nodes readable. Persist them immediately
+      // before a SPA route change or a page rerender can discard the final text.
+      const removedNodes = records.flatMap((record) => Array.from(record.removedNodes || []));
+      if (removedNodes.length) {
         clearTimeout(timer);
-        timer = setTimeout(sendNow, 0);
+        const removedMessages = removedNodes.flatMap((node) => collect(node));
+        sendCapture(lastUrl, removedMessages);
+        sendNow();
       } else send();
     });
     observer.observe(document.body, { subtree: true, childList: true, characterData: true });
-    function sendNow() {
-      lastUrl = location.href;
-      chrome.runtime.sendMessage({
-        type: "CAPTURE",
-        payload: {
-          platform, url: location.href, title: document.title || platform,
-          capturedAt: new Date().toISOString(), messages: collect(document)
-        }
-      }).catch(() => {});
-    }
     sendNow();
     // SPA navigation can change the conversation without a full page load.
     setInterval(() => { if (location.href !== lastUrl) sendNow(); }, 1000);
