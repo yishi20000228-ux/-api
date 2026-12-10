@@ -64,10 +64,11 @@ def main() -> int:
 
     local_enabled = os.getenv("ENABLE_LOCAL_MODEL", "false").strip().lower() in {"1", "true", "yes"}
     if local_enabled:
+        local_model = os.getenv("LOCAL_MODEL_NAME", "qwen2.5:3b").strip() or "qwen2.5:3b"
         lines.extend([
             "  - model_name: local-qwen",
             "    litellm_params:",
-            "      model: ollama_chat/qwen2.5:7b",
+            f"      model: {yaml_string('ollama_chat/' + local_model)}",
             "      api_base: http://ollama:11434",
             "      timeout: 300",
         ])
