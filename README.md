@@ -13,16 +13,16 @@
 - Kurolace：首次启动自动下载上游 INT8 ONNX 粗排与精排模型，逐个核验 GitHub Release 发布的 SHA-256；下载失败时自动退回 FTS5/关键词检索。
 - Memory-aware chat gateway：检索相关记忆并注入 Chat Completions 上下文；直接 API 仍保留。UI 可单独选择是否自动保存用户发言（默认关闭），只对成功的非流式对话启用。
 - 简洁中文 Web UI / PWA：对话、模型切换、记忆召回/自动保存、记忆搜索/编辑/导出/删除、连接检测；Windows 可通过 Edge 安装，Android 提供 Capacitor APK 客户端。UI 只保存 API Hub 密钥；记忆服务密钥留在 Docker 内部，不暴露给浏览器。
-- Android APK：GitHub Actions 自动构建 debug APK；APK 是连接 Windows/服务器后端的客户端，不在手机本机运行 Docker 服务。
+- Android APK：GitHub Actions 自动构建 debug APK；APK 是连接 Windows/服务器后端的客户端，不在手机本机运行 Docker 服务。手机与后端主机需在可信局域网内，Android 设置页填写服务地址。
 - Docker Compose：独立启动 UI、API、记忆服务和聊天网关，默认仅监听本机。
 
 ## 快速开始
 
-按 `docs/QUICKSTART-WINDOWS.md` 配置。启动后打开 `http://127.0.0.1:8080` 使用图形界面。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型（默认 qwen2.5:3b，需要下载模型权重）。
+按 `docs/QUICKSTART-WINDOWS.md` 配置。首次运行 `scripts/start.ps1` 会自动生成本地服务密钥并打印 UI 所需的单一 API Hub key。启动后打开 `http://127.0.0.1:8080` 使用图形界面。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型（默认 qwen2.5:3b，需要下载模型权重）。
 
 - 直接 API：`http://127.0.0.1:4000/v1`
 - 带记忆 API：`http://127.0.0.1:4010/v1`
-- 记忆管理：`http://127.0.0.1:8010`
+- 记忆管理原始 API：`http://127.0.0.1:8010`（使用 `.env` 中的 `MEMORY_API_KEY`；UI 通过网关使用 API Hub key）
 
 ## 重要边界
 
