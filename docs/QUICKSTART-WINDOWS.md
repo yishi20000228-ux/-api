@@ -69,7 +69,7 @@ docker exec -it $(docker ps --filter "name=ollama" --format "{{.ID}}") ollama pu
 ## 6. Privacy and capability boundaries
 
 - API keys and browser chat history are stored in the browser's local storage. The SQLite memory database is stored on the backend and is not encrypted at rest; use device disk encryption.
-- Memory recall and automatic conversation capture are separate switches. Automatic capture defaults off and only saves successful non-streaming user turns when explicitly enabled.
+- Memory recall and automatic conversation capture are separate switches. The “保存我的发言” switch defaults off and only saves successful non-streaming user messages when explicitly enabled; assistant replies are not stored.
 - Memory-enhanced requests send retrieved memory snippets to the selected model provider. Use the direct API on port 4000 when you do not want memory injection.
 - Secret-like patterns are filtered from automatic capture, but this is not a complete DLP system. Never intentionally store passwords, cookies, recovery codes, or API keys in memory.
 - OpenAI-compatible protocol does not guarantee every provider supports tools, vision, audio, JSON schema, or identical context limits. Capabilities depend on each provider.
