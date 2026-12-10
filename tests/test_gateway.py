@@ -44,6 +44,15 @@ def test_gateway_auth_separates_client_and_upstream_keys(monkeypatch):
         else:
             raise AssertionError("only the API Hub client key must be accepted")
 
+    monkeypatch.setattr(gateway, "API_HUB_KEY", "same-secret")
+    monkeypatch.setattr(gateway, "LITELLM_MASTER_KEY", "same-secret")
+    try:
+        gateway.require_auth("Bearer same-secret")
+    except HTTPException as exc:
+        assert exc.status_code == 503
+    else:
+        raise AssertionError("the public client key must differ from the admin key")
+
 
 def test_memory_capture_requires_opt_in_and_filters_secrets(monkeypatch):
     import asyncio
