@@ -54,7 +54,11 @@ def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
     config = (Path(__file__).parents[1] / "ui" / "nginx.conf").read_text(encoding="utf-8")
     assert "location /api/" in config
     assert "proxy_pass http://chat-gateway:4010/;" in config
-    assert "location /direct/" in config
-    assert "proxy_pass http://litellm:4000/;" in config
+    assert "location /direct/" not in config
+    assert "proxy_pass http://litellm:4000/;" not in config
+    assert "client_max_body_size 10m;" in config
+    assert "proxy_read_timeout 360s;" in config
+    assert "connect-src 'self'" in config
+    assert "Access-Control-Allow-Origin $http_origin" not in config
     assert "location /memory/" in config
     assert "proxy_pass http://chat-gateway:4010/memory/;" in config
