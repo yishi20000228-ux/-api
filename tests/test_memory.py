@@ -27,6 +27,14 @@ def test_memory_crud_search_export_and_auth():
     assert created.status_code == 201
     memory_id = created.json()["id"]
 
+    updated = client.put(
+        f"/v1/memories/{memory_id}",
+        headers=AUTH,
+        json={"content": "用户希望 AI 伙伴记住项目进度和 API 方案", "tags": ["AI", "项目", "更新"]},
+    )
+    assert updated.status_code == 200
+    assert "API 方案" in updated.json()["content"]
+
     results = client.get("/v1/memories?query=项目", headers=AUTH)
     assert results.status_code == 200
     assert any(item["id"] == memory_id for item in results.json())
