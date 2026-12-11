@@ -402,8 +402,8 @@ async function handle(req, res) {
     if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
     let ready = false;
     try { ready = (await sessionStatus()).page_ready; } catch {}
-    if (!ready) return apiError(res, 503, "server_error", "Open ChatGPT and complete official login first");
-    return sendJson(res, 200, { object: "list", data: [{ id: modelId(), object: "model", created: Math.floor(Date.now() / 1000), owned_by: "chatgpt-web" }] });
+    if (!ready) return apiError(res, 503, "server_error", "Open the selected provider and complete official login first");
+    return sendJson(res, 200, { object: "list", data: [{ id: modelId(), object: "model", created: Math.floor(Date.now() / 1000), owned_by: selectedProvider + "-web" }] });
   }
   if (req.method === "POST" && route === "/v1/chat/completions") return handleChat(req, res);
 
