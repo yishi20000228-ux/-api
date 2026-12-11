@@ -59,7 +59,7 @@ Image inputs are OpenAI-style `image_url` content parts containing base64 data U
 
 - DeepSeek: implemented upload path.
 - ChatGPT, Claude, Gemini, Doubao and Kimi: experimental visible-UI upload paths. The adapter requires evidence of a newly attached preview before sending.
-- Qwen: unsupported; the request is rejected.
+- Qwen: experimental visible-UI upload with attachment-preview evidence; not live-account verified.
 
 Experimental paths are not considered stable until verified with live authorized accounts on the target platform.
 
