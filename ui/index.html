@@ -90,13 +90,19 @@
         <pre class="runtime-log" id="astrbot-runtime-log">等待读取运行状态…</pre>
       </article>
       <article class="card">
-        <div class="card-head"><div><h2>QQ 官方机器人与控制台</h2><p>在 AstrBot 内创建 QQ 官方机器人（WebSocket），扫码绑定后查看连接和运行日志。</p></div><span class="status-chip" id="qq-status">尚未连接</span></div>
+        <div class="card-head"><div><h2>个人 QQ 接入与控制台</h2><p>使用个人 QQ 协议端接入 OneBot v11 反向 WebSocket；AstrBot 负责消息处理和模型回复。</p></div><span class="status-chip" id="qq-status">尚未连接</span></div>
         <div class="qq-account-row"><div class="qq-avatar" >QQ</div><div class="qq-account-copy"><b id="qq-account-name">尚未连接机器人</b><small id="qq-account-detail">连接后显示机器人状态</small></div></div>
         <div class="quick-actions"><button class="button primary" id="qq-open-console">连接并显示控制台</button><button class="button secondary" id="qq-check-status">检查连接</button></div>
-        <p class="hint" id="qq-message" role="status">AstrBot 由 API Hub 在本机部署和管理。扫码授权在 QQ 官方机器人流程内完成，API Hub 不读取 QQ 密码。</p>
+        <p class="hint" id="qq-message" role="status">这里接入的是个人 QQ，不是 QQ 开放平台机器人。先在 AstrBot 创建 OneBot v11 平台，再让个人 QQ 协议端连接本机反向 WebSocket。</p>
+        <div class="onebot-setup">
+          <b>个人 QQ · OneBot v11 连接参数</b>
+          <p>在 AstrBot「机器人 → 创建机器人」中选择 OneBot v11，设置反向 WebSocket 主机 <code>127.0.0.1</code>、端口 <code>6199</code>。协议端连接下面的地址：</p>
+          <div class="onebot-endpoint"><code id="onebot-ws-url">ws://127.0.0.1:6199/ws</code><button class="button secondary" id="onebot-copy-url" type="button">复制地址</button></div>
+          <p class="hint">若协议端启用了 Token，AstrBot 与协议端必须填写相同 Token。协议端负责个人 QQ 扫码登录；API Hub 不接触 QQ 密码或二维码凭据。</p>
+        </div>
         <div id="qq-console-area" class="qq-console-area"><div class="qq-console-placeholder">尚未连接 AstrBot 控制台。点击上方按钮后，这里会显示本机控制台。</div></div>
       </article>
-      <article class="card"><h2>安全说明</h2><ul class="safety-list"><li>QQ 官方机器人授权配置保留在本机 AstrBot 数据目录。</li><li>不在 API Hub 中保存 QQ 明文密码。</li><li>默认只允许本机访问，不开放公网端口。</li><li>优先使用 QQ 官方机器人 WebSocket 适配器；非官方协议接入可能导致账号限制。</li></ul></article>
+      <article class="card"><h2>安全说明</h2><ul class="safety-list"><li>个人 QQ 协议端的登录态由协议端本机管理，API Hub 不读取或上传登录凭据。</li><li>不在 API Hub 中保存 QQ 明文密码。</li><li>默认只允许本机访问，不开放公网端口。</li><li>个人 QQ 第三方协议存在封号与账号安全风险，不要使用主力账号；只连接可信、可审计的协议端。</li></ul></article>
     </section>
   </main>
 </div>
