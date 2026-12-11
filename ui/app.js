@@ -898,6 +898,11 @@ $("#qq-snowluma-install")?.addEventListener("click", async () => {
       if (attempt % 5 === 0) $("#qq-message").textContent = "SnowLuma 正在安装，已完成下载校验并解压…";
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
+    const desktop = await plugin.linuxQQDesktopStatus();
+    if (!desktop.compatProfileAvailable) {
+      const log = await plugin.readSnowLumaRuntimeLog().catch(() => null);
+      throw new Error(log?.text?.split("\n").slice(-10).join("\n") || "SnowLuma 已解压，但 QQ 原生兼容配置未生成。请先安装 Linux 桌面依赖后重试。");
+    }
   } catch (error) { $("#qq-message").textContent = error.message || "SnowLuma 安装失败"; }
   finally { button.disabled = false; button.textContent = "安装个人 QQ 协议端"; await refreshAstrBotRuntimeStatus(); await refreshSnowLumaRuntimeStatus(); }
 });
