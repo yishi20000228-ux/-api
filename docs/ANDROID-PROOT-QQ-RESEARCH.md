@@ -49,11 +49,11 @@ Official release: https://nodejs.org/dist/v24.24.0/
 
 ### 6. SnowLuma Android ARM64 release asset
 
-Archived release source: https://github.com/XingYunStar/snowluma/releases/tag/v2.4.2
+Archived release source: https://github.com/SnowLuma/SnowLuma/releases/tag/v2.2.1
 
 The release API currently exposes:
-- `SnowLuma-v2.4.2-linux-arm64-lite.tar.gz`, SHA-256 `f3bc5cdc660fc23701d64e16082aead3159bf24968f7c08cff49933cba7b5753`, 8,064,625 bytes.
-- `SnowLuma-v2.4.2-linux-arm64.tar.gz`, SHA-256 `c4bcff22828fb465d6fbd8caa375e82432fd3af684b297c43f2c428a2de2200c`, 52,545,976 bytes.
+- `SnowLuma-v2.2.1-linux-arm64-lite.tar.gz`, SHA-256 `f3bc5cdc660fc23701d64e16082aead3159bf24968f7c08cff49933cba7b5753`, 8,064,625 bytes.
+- `SnowLuma-v2.2.1-linux-arm64.tar.gz`, SHA-256 `26727d30109a5a7cc19e95f7c7a7ca9cbf9eb17adce7c122129e96bda88a2945`, 52,107,302 bytes.
 
 These are Linux ARM64 archives, not Android APK/native binaries. They still require a compatible ARM64 Linux userspace and the correct PRoot host executable. The smaller `lite` archive is a candidate for evaluation only; its runtime dependencies and WebUI/OneBot behavior have not been verified on Android.
 
@@ -65,7 +65,7 @@ The Android implementation should follow this sequence:
 2. **Ubuntu rootfs bootstrap:** add a cancellable, resumable download + SHA-256 verification + path-safe extraction pipeline into app-private storage. Stage first, verify architecture and guest command execution, then atomically commit. Never reset or overwrite an existing guest.
 3. **Foreground runtime supervisor:** one Android foreground service owns AstrBot and the QQ protocol child processes, with process handles, bounded stop, persistent status, logs, notification and explicit user stop. Avoid detached shell processes and broad `pkill`.
 4. **AstrBot install:** install into a dedicated Ubuntu user-data directory, pin a compatible Python/runtime version, configure the dashboard and OneBot reverse-WebSocket listener to loopback only.
-5. **SnowLuma ARM64 provisioning:** download the selected v2.4.2 archive only after explicit user confirmation, verify the release digest, inspect/extract safely into a separate directory, then validate launcher/dependencies before exposing Start. Keep QQ session data separate from app backups by default.
+5. **SnowLuma ARM64 provisioning:** download the selected v2.2.1 archive only after explicit user confirmation, verify the release digest, inspect/extract safely into a separate directory, then validate launcher/dependencies before exposing Start. Keep QQ session data separate from app backups by default.
 6. **Integration and acceptance:** show actual process state, WebUI state, QQ login state and AstrBot OneBot adapter connection as separate signals. A listening port is not proof of QR login or adapter connection.
 
 ## Current API Hub Android state
@@ -84,7 +84,7 @@ The Android implementation should follow this sequence:
 - PRoot pins: `proot 5.1.107.105`, `libtalloc 2.5.0`, `libandroid-shmem 0.7`. These match the Termux package recipes and dependency declarations.
 - Android can download and install the official Ubuntu Noble ARM64 PRoot-Distro rootfs (64,133,552 bytes), verify SHA-256 `91acaa786b8e2fbba56a9fd0f8a1188cee482b5c7baeed707b29ddaa9a294daa`, safely extract into a staging directory and atomically switch it into the app-private rootfs path.
 - AstrBot installation uses its documented `uv` tool installation path with Python 3.12, then runs `astrbot init --yes`; the app-owned foreground service starts `astrbot run --port 6185` and keeps logs locally.
-- SnowLuma v2.4.2 full ARM64 Linux release is downloaded on-device (52,545,976 bytes), verified against SHA-256 `c4bcff22828fb465d6fbd8caa375e82432fd3af684b297c43f2c428a2de2200c`, extracted inside Ubuntu, and managed by a separate foreground service. Its `launcher.sh` requires Node.js 24+, which is not bundled in the archive. The installer therefore also downloads the official Node.js 24.24.0 ARM64 archive (31,173,808 bytes), verifies SHA-256 `1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31`, installs it under `/opt/node-v24.24.0`, and places `node`, `npm` and `npx` on the guest PATH. The full SnowLuma archive is selected to retain its full Linux ARM64 integration payload; native QQ process attachment is still not automated.
+- SnowLuma v2.2.1 full ARM64 Linux release is downloaded on-device (52,107,302 bytes), verified against SHA-256 `26727d30109a5a7cc19e95f7c7a7ca9cbf9eb17adce7c122129e96bda88a2945`, extracted inside Ubuntu, and managed by a separate foreground service. Its `launcher.sh` requires Node.js 24+, which is not bundled in the archive. The installer therefore also downloads the official Node.js 24.24.0 ARM64 archive (31,173,808 bytes), verifies SHA-256 `1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31`, installs it under `/opt/node-v24.24.0`, and places `node`, `npm` and `npx` on the guest PATH. The full SnowLuma archive is selected to retain its full Linux ARM64 integration payload; native QQ process attachment is still not automated.
 - Fresh SnowLuma installs receive `config/runtime.json` with WebUI port `5099` and a global OneBot WS client entry targeting `ws://127.0.0.1:6199/ws`, role `Universal`, and 5-second reconnects. Existing user configuration is preserved.
 
 ### Remaining limitations
