@@ -476,6 +476,50 @@ public class ProviderSessionPlugin extends Plugin {
 
 
     @PluginMethod
+    public void installSnowLumaRuntime(PluginCall call) {
+        startSnowLumaAction(call, SnowLumaRuntimeService.ACTION_INSTALL);
+    }
+
+    @PluginMethod
+    public void startSnowLumaRuntime(PluginCall call) {
+        startSnowLumaAction(call, SnowLumaRuntimeService.ACTION_START);
+    }
+
+    @PluginMethod
+    public void stopSnowLumaRuntime(PluginCall call) {
+        android.content.Intent intent = new android.content.Intent(getContext(), SnowLumaRuntimeService.class);
+        intent.setAction(SnowLumaRuntimeService.ACTION_STOP);
+        getActivity().startService(intent);
+        JSObject result = new JSObject();
+        result.put("stopping", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void snowLumaRuntimeStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("running", SnowLumaRuntimeService.isRunning());
+        result.put("installing", SnowLumaRuntimeService.isInstalling());
+        result.put("webUiUrl", "http://127.0.0.1:5099");
+        call.resolve(result);
+    }
+
+    private void startSnowLumaAction(PluginCall call, String action) {
+        android.content.Intent intent = new android.content.Intent(getContext(), SnowLumaRuntimeService.class);
+        intent.setAction(action);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) getActivity().startForegroundService(intent);
+            else getActivity().startService(intent);
+            JSObject result = new JSObject();
+            result.put("started", true);
+            result.put("message", SnowLumaRuntimeService.ACTION_INSTALL.equals(action)
+                ? "已开始下载并校验 SnowLuma ARM64 完整版。"
+                : "已请求启动 SnowLuma 个人 QQ 协议端。");
+            call.resolve(result);
+        } catch (Exception error) { call.reject("无法启动 SnowLuma 服务", error); }
+    }
+
+    @PluginMethod
     public void installUbuntuRuntime(PluginCall call) {
         new Thread(() -> {
             try {
