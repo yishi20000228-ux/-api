@@ -126,7 +126,7 @@ public class ProviderSessionPlugin extends Plugin {
         ProviderSessionWebView session = activeSession;
         if (session == null || !session.isProviderPageReady()
                 || (!"chatgpt".equals(session.getProviderId()) && !"deepseek".equals(session.getProviderId()))) {
-            throw new IllegalStateException("请先完成 ChatGPT 或 DeepSeek 官方网页登录。");
+            throw new IllegalStateException("请先完成 ChatGPT、DeepSeek 或 Claude 官方网页登录。");
         }
         String key = ApiKeyStore.getOrCreate(getContext());
         android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
