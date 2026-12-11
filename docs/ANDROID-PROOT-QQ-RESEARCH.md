@@ -70,12 +70,19 @@ The Android implementation should follow this sequence:
 - The runtime checks for an Android PRoot executable, PRoot loader, Ubuntu rootfs and an installed AstrBot tree before attempting launch. It does not claim installation when those assets are missing.
 - The launcher sets `PROOT_NO_SECCOMP=1` for Android 14+ compatibility and configures `PROOT_LOADER`, `LD_LIBRARY_PATH` and `PROOT_TMP_DIR`.
 
-### Still required before this becomes one-click install
+### Newly added Android deployment path
 
-- The Android ARM64 PRoot executable, loader, `libtalloc` and `libandroid-shmem` are not yet packaged. Termux's current recipe pins PRoot `5.1.107.105` and declares `libandroid-shmem` and `libtalloc` as runtime dependencies. The Android package must be built from the Termux fork; the generic upstream Linux release is not suitable.
-- The Ubuntu rootfs archive and SHA-256-pinned download/bootstrap pipeline are not yet added.
-- AstrBot installation into the Ubuntu guest is not yet automated.
-- SnowLuma ARM64 installation, verification and process supervision are not yet implemented.
+- APK packaging now runs `scripts/build_android_proot_runtime.py`: it resolves ARM64 .deb metadata from the Termux official package index, requires exact versions, verifies each package SHA-256, extracts the Android PRoot executable + loader + shared libraries, and writes a per-file SHA-256 manifest. The binaries are generated into build assets and are not committed to this repository.
+- PRoot pins: `proot 5.1.107.105`, `libtalloc 2.5.0`, `libandroid-shmem 0.7`. These match the Termux package recipes and dependency declarations.
+- Android can download and install the official Ubuntu Noble ARM64 PRoot-Distro rootfs (64,133,552 bytes), verify SHA-256 `91acaa786b8e2fbba56a9fd0f8a1188cee482b5c7baeed707b29ddaa9a294daa`, safely extract into a staging directory and atomically switch it into the app-private rootfs path.
+- AstrBot installation uses its documented `uv` tool installation path with Python 3.12, then runs `astrbot init --yes`; the app-owned foreground service starts `astrbot run --port 6185` and keeps logs locally.
+- SnowLuma v2.4.2 full ARM64 Linux release is downloaded on-device (52,545,976 bytes), verified against SHA-256 `c4bcff22828fb465d6fbd8caa375e82432fd3af684b297c43f2c428a2de2200c`, extracted inside the Ubuntu guest, and managed by a separate foreground service. The full package is selected because the Lite package requires an external Node.js 24+ runtime.
+- Fresh SnowLuma installs receive a global OneBot WS client entry targeting `ws://127.0.0.1:6199/ws`, with role `Universal` and 5-second reconnects. Existing user configuration is never overwritten.
+
+### Remaining limitations
+
+- The SnowLuma WebUI and process can be installed and managed, but automatic attachment to a QQ native client is not implemented. No native process injection, `wrapper.node` hook deployment, QQ credential extraction, or security-control bypass is performed. Follow SnowLuma's own documented local setup for its QQ process integration.
+- End-to-end QR login, QQ message delivery, and AstrBot reverse-WebSocket handshake still require real-device acceptance; no APK has been built in this work session.
 
 Already implemented in PR #26:
 - Loopback-only embedded WebViews for an already-running protocol WebUI and AstrBot console.
