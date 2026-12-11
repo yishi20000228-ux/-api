@@ -380,7 +380,10 @@ function extractToolCalls(answer, tools, toolChoice = "auto") {
         validateToolSchema(args, definition.function.parameters);
         return { id: String(call.id || ("call_" + crypto.randomBytes(8).toString("hex") + "_" + index)), type: "function", function: { name, arguments: JSON.stringify(args) } };
       });
-    } catch (error) { if (/undeclared tool|Tool arguments/.test(error.message)) throw error; }
+    } catch (error) {
+      if (error instanceof SyntaxError) continue;
+      throw error;
+    }
   }
   if (toolChoice === "required" || (typeof toolChoice === "object" && toolChoice.type === "function")) throw new Error("The model did not return the required tool call");
   return null;
@@ -675,6 +678,7 @@ async function handleChat(req, res) {
   }
   if (body.tool_choice === "none") tools.splice(0, tools.length);
   const toolChoice = body.tool_choice ?? "auto";
+  if (toolChoice === "required" && tools.length === 0) return apiError(res, 400, "invalid_request_error", "tool_choice required needs at least one function tool");
   if (typeof toolChoice === "object" && !tools.some(tool => tool?.function?.name === toolChoice.function.name)) return apiError(res, 400, "invalid_request_error", "tool_choice references an undeclared function");
   try { validateToolDefinitions(tools); }
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
