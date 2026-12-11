@@ -82,6 +82,22 @@ try {
   const unauthenticatedReset = await fetch(origin + "/api/session/reset", { method: "POST" });
   if (unauthenticatedReset.status !== 401) throw new Error("Unauthenticated conversation reset was not rejected");
 
+  const capabilitiesResponse = await fetch(origin + "/v1/capabilities", {
+    headers: { Authorization: "Bearer " + config.api_key }
+  });
+  const capabilities = await capabilitiesResponse.json();
+  if (!capabilitiesResponse.ok || capabilities.tools?.mode !== "prompt_emulated" || capabilities.tools?.native !== false ||
+      capabilities.audio_input?.supported !== false || capabilities.audio_output?.supported !== false) {
+    throw new Error("Capability discovery does not accurately report emulated tools and unsupported audio");
+  }
+
+  const audioResponse = await fetch(origin + "/v1/audio/speech", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "chatgpt-web", input: "test" })
+  });
+  if (audioResponse.status !== 501) throw new Error("Unsupported audio endpoint did not return HTTP 501");
+
   const unsupported = await fetch(origin + "/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
