@@ -492,6 +492,20 @@ public class ProviderSessionPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void installAstrBotRuntime(PluginCall call) {
+        android.content.Intent intent = new android.content.Intent(getContext(), AstrBotRuntimeService.class);
+        intent.setAction(AstrBotRuntimeService.ACTION_INSTALL);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) getActivity().startForegroundService(intent);
+            else getActivity().startService(intent);
+            JSObject result = new JSObject();
+            result.put("installing", true);
+            result.put("message", "已开始安装 AstrBot，安装日志保存在本机。");
+            call.resolve(result);
+        } catch (Exception error) { call.reject("无法启动 AstrBot 安装流程", error); }
+    }
+
+    @PluginMethod
     public void startAstrBotRuntime(PluginCall call) {
         android.content.Intent intent = new android.content.Intent(getContext(), AstrBotRuntimeService.class);
         intent.setAction(AstrBotRuntimeService.ACTION_START);
@@ -526,9 +540,10 @@ public class ProviderSessionPlugin extends Plugin {
         try (java.io.InputStream ignored = getContext().getAssets().open("proot-arm64/manifest.json")) { packaged = true; }
         catch (Exception ignored) {}
         result.put("running", AstrBotRuntimeService.isRunning());
+        result.put("installing", AstrBotRuntimeService.isInstalling());
         result.put("prootAvailable", packaged || (proot.isFile() && proot.canExecute() && loader.isFile()));
         result.put("ubuntuAvailable", new java.io.File(rootfs, "bin/bash").isFile());
-        result.put("astrbotAvailable", new java.io.File(rootfs, "root/AstrBot/main.py").isFile());
+        result.put("astrbotAvailable", new java.io.File(rootfs, "root/.local/bin/astrbot").isFile() && new java.io.File(rootfs, "root/AstrBot/.astrbot").isFile());
         result.put("dashboardUrl", "http://127.0.0.1:6185");
         result.put("logPath", new java.io.File(getContext().getFilesDir(), "astrbot-runtime.log").getAbsolutePath());
         call.resolve(result);
