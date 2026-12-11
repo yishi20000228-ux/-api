@@ -473,6 +473,45 @@ public class ProviderSessionPlugin extends Plugin {
         return "";
     }
 
+
+    @PluginMethod
+    public void startAstrBotRuntime(PluginCall call) {
+        android.content.Intent intent = new android.content.Intent(getContext(), AstrBotRuntimeService.class);
+        intent.setAction(AstrBotRuntimeService.ACTION_START);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) getActivity().startForegroundService(intent);
+            else getActivity().startService(intent);
+            JSObject result = new JSObject();
+            result.put("starting", true);
+            result.put("message", "已请求启动 AstrBot；请稍后刷新状态。");
+            call.resolve(result);
+        } catch (Exception error) { call.reject("无法启动 AstrBot 本机运行环境", error); }
+    }
+
+    @PluginMethod
+    public void stopAstrBotRuntime(PluginCall call) {
+        android.content.Intent intent = new android.content.Intent(getContext(), AstrBotRuntimeService.class);
+        intent.setAction(AstrBotRuntimeService.ACTION_STOP);
+        getActivity().startService(intent);
+        JSObject result = new JSObject();
+        result.put("stopping", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void astrBotRuntimeStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        java.io.File rootfs = new java.io.File(getContext().getFilesDir(), "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
+        java.io.File proot = new java.io.File(getContext().getApplicationInfo().nativeLibraryDir, "libproot.so");
+        result.put("running", AstrBotRuntimeService.isRunning());
+        result.put("prootAvailable", proot.isFile() && proot.canExecute());
+        result.put("ubuntuAvailable", new java.io.File(rootfs, "bin/bash").isFile());
+        result.put("astrbotAvailable", new java.io.File(rootfs, "root/AstrBot/main.py").isFile());
+        result.put("dashboardUrl", "http://127.0.0.1:6185");
+        result.put("logPath", new java.io.File(getContext().getFilesDir(), "astrbot-runtime.log").getAbsolutePath());
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void clear(PluginCall call) {
         getActivity().runOnUiThread(() -> {
