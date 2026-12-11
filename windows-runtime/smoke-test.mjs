@@ -34,6 +34,10 @@ if (!serverSource.includes('selectedProvider === "deepseek" ? "implemented" : "u
 if (!serverSource.includes('!["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi"].includes(selectedProvider)')) {
   throw new Error("Windows chat API must route all implemented and experimental image adapters");
 }
+if (!serverSource.includes("if (body.stream === true && tools.length === 0) {") ||
+    !serverSource.includes("controller.signal, images);")) {
+  throw new Error("Windows chat API must stream image-only completions through the selected provider adapter");
+}
 if (!serverSource.includes("async function attachClaudeImages") ||
     !serverSource.includes("Claude accepted the file input but no new attachment preview appeared; refusing to send text-only") ||
     !serverSource.includes("async function sendClaudePrompt(prompt, onChunk, signal, images = [])")) {
