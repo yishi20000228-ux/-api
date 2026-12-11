@@ -519,8 +519,30 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
   const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
   try {
     if (plugin.astrBotRuntimeStatus && plugin.startAstrBotRuntime && plugin.qqConsoleStatus) {
-      const runtime = await plugin.astrBotRuntimeStatus();
-      if (!runtime.astrbotAvailable) throw new Error("请先安装 AstrBot，再使用一键扫码流程。");
+      let runtime = await plugin.astrBotRuntimeStatus();
+      if (!runtime.ubuntuAvailable) {
+        if (!plugin.installUbuntuRuntime) throw new Error("当前版本缺少 Ubuntu 自动安装能力，请更新 API Hub。");
+        message.textContent = "首次使用：正在安装 Ubuntu ARM64 运行环境…";
+        await plugin.installUbuntuRuntime();
+        runtime = await plugin.astrBotRuntimeStatus();
+        if (!runtime.ubuntuAvailable) throw new Error("Ubuntu 安装后未检测到 rootfs，请查看运行日志。");
+      }
+      if (!runtime.astrbotAvailable) {
+        if (!plugin.installAstrBotRuntime) throw new Error("当前版本缺少 AstrBot 自动安装能力，请更新 API Hub。");
+        message.textContent = "正在自动安装 AstrBot 及其运行依赖…";
+        await plugin.installAstrBotRuntime();
+        let installed = false;
+        for (let n = 0; n < 1800; n++) {
+          await wait(1000);
+          runtime = await plugin.astrBotRuntimeStatus();
+          if (!runtime.installing && runtime.astrbotAvailable) { installed = true; break; }
+          if (!runtime.installing && !runtime.astrbotAvailable) {
+            const log = await plugin.readAstrBotRuntimeLog?.().catch(() => null);
+            throw new Error(log?.text?.split("\\n").slice(-12).join("\\n") || "AstrBot 自动安装失败。");
+          }
+        }
+        if (!installed) throw new Error("AstrBot 安装超时，请查看本机日志。");
+      }
       message.textContent = "正在启动 QQ 酒馆服务并准备扫码窗口…";
       await plugin.startAstrBotRuntime();
       let ready = false;
@@ -635,7 +657,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
           if (sync.consentRequired) {
             consentPending = true;
             $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
-            $("#qq-snowluma-consent").hidden = false;
+            $("#qq-snowluma-consent").textContent = "查看并确认 SnowLuma 协议";\n            $("#qq-snowluma-consent").hidden = false;
             message.textContent = sync.message + " 请阅读协议后在下方确认；未确认前不会启用协议端。";
             break;
           }
