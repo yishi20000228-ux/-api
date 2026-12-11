@@ -424,7 +424,6 @@ public final class ProviderSessionWebView extends WebView {
             + "const messageSelector=" + JSONObject.quote(messageSelector) + ";"
             + "const sendSelector=" + JSONObject.quote(sendSelector) + ";"
             + "const stopSelector=" + JSONObject.quote(stopSelector) + ";"
-            + "const newChatSelector=" + JSONObject.quote(newChatSelector) + ";"
             + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
             + "let observer=null,timer=null,stableTimer=null,lastText='',finished=false;"
             + "const visible=el=>!!el&&el.getClientRects().length>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';"
