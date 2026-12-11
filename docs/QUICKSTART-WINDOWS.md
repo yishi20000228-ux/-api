@@ -1,13 +1,13 @@
 # Windows quick start
 
-API Hub is an independent AI API stack with a compact Chinese UI. It does **not** connect to your existing Token-Free Gateway, Edge browser session, OCS adapter, or local ports 3456/8070/8081.
+API Hub is an API conversion gateway. It exposes configured AI upstreams through a unified OpenAI-compatible API. Optional web-session conversion uses Token-Free Gateway and your own visible Chrome/Chromium login session.
 
 ## 1. Requirements
 
 - Windows 10/11
 - Docker Desktop, running
 - Python 3.11+ on PATH
-- At least one provider API key with an OpenAI-compatible API, or enable the optional local Ollama model
+- At least one official/compatible API provider, an authorized Token-Free Gateway web-session adapter, or the optional local Ollama model
 
 ## 2. Configure providers
 
@@ -22,7 +22,16 @@ You can configure up to eight providers with `PROVIDER_2_*` through `PROVIDER_8_
 
 The local service keys do not need manual setup. On first start, `start.ps1` generates strong random `API_HUB_KEY`, `LITELLM_MASTER_KEY`, and `MEMORY_API_KEY` values if the placeholders remain, saves them to `%APPDATA%\APIHub\.env`, and prints only the API Hub client key to paste into the UI. The memory-service key stays inside the Docker network.
 
-A free web-chat login is not an API key. This app uses provider APIs or a local model; it does not borrow browser login sessions or promise unlimited free access.
+### Convert AI websites into APIs (optional)
+
+1. Run `.\\scripts\\setup-web-gateway.ps1` once. It installs the official Token-Free Gateway package.
+2. Run `token-free-gateway webauth` and sign into the AI websites you own in the visible browser. No cookies need to be copied into API Hub.
+3. Start the adapter with `token-free-gateway start`.
+4. Open `http://127.0.0.1:3456/v1/models` and copy the exact model IDs you want to expose.
+5. In `%APPDATA%\\APIHub\\.env`, set `TFG_API_KEY` to a strong local secret, and set `TFG_MODELS` to a comma-separated list of those exact IDs. Keep `TFG_BASE_URL=http://host.docker.internal:3456/v1`.
+6. Run `.\\scripts\\start.ps1` again. API Hub creates `web-<model-id>` aliases. External clients call the usual API Hub endpoint on port 4010; they do not call the browser UI.
+
+The adapter requires Chrome/Chromium and a logged-in session. Keep ports 3456 and 9222 bound to loopback. Web-service automation may be affected by provider changes, account restrictions and service terms; no quota or access-control bypass is provided. Android can call the Windows API Hub over trusted LAN, but standalone Android-side browser-session conversion is not yet implemented.
 
 Authenticated Prometheus metrics are available at `http://127.0.0.1:4010/metrics` using the API Hub bearer key. A small fixed-concurrency streaming benchmark is included; run `python .\\scripts\\benchmark_gateway.py --model <configured-alias> --requests 10 --concurrency 2`. For open-loop arrival-rate tests, install k6 and run `k6 run .\\loadtest\\gateway-open-loop.js` after setting `API_KEY`, `MODEL`, `RATE=2`, and `DURATION=30s`. Real model calls may be billable.
 
