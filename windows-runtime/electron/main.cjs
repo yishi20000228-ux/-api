@@ -88,7 +88,7 @@ function createWindow() {
 }
 function qqConsoleHealth() {
   return new Promise((resolve) => {
-    const req = http.get("http://127.0.0.1:5099/", { timeout: 1000 }, (res) => {
+    const req = http.get("http://127.0.0.1:6185/", { timeout: 1000 }, (res) => {
       res.resume();
       resolve({ available: res.statusCode >= 200 && res.statusCode < 500, status: res.statusCode });
     });
@@ -98,7 +98,7 @@ function qqConsoleHealth() {
 }
 async function openQQView(bounds) {
   const health = await qqConsoleHealth();
-  if (!health.available) return { opened: false, error: "未检测到本机 QQ 控制台（127.0.0.1:5099）。请先单独安装并启动接入端。" };
+  if (!health.available) return { opened: false, error: "未检测到本机 AstrBot 控制台（127.0.0.1:6185）。请先单独安装并启动接入端。" };
   if (!mainWindow || mainWindow.isDestroyed()) return { opened: false, error: "API Hub 主窗口尚未就绪。" };
   const safeBounds = {
     x: Math.max(0, Math.round(bounds?.x || 0)),
@@ -112,7 +112,7 @@ async function openQQView(bounds) {
     const isQQConsoleUrl = (value) => {
       try {
         const parsed = new URL(value);
-        return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && parsed.port === "5099";
+        return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && parsed.port === "6185";
       } catch { return false; }
     };
     qqView.webContents.setWindowOpenHandler(({ url }) => {
@@ -124,8 +124,8 @@ async function openQQView(bounds) {
       event.preventDefault();
       if (url.startsWith("https://")) shell.openExternal(url);
     });
-    qqView.webContents.on("render-process-gone", () => { log("QQ console renderer exited"); });
-    await qqView.webContents.loadURL("http://127.0.0.1:5099/");
+    qqView.webContents.on("render-process-gone", () => { log("AstrBot console renderer exited"); });
+    await qqView.webContents.loadURL("http://127.0.0.1:6185/");
   }
   qqView.setBounds(safeBounds);
   qqView.setVisible(true);
