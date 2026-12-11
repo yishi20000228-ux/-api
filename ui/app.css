@@ -224,3 +224,11 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   .health-row b { color:var(--text); } dialog { background:var(--surface); color:var(--text); }
   .switch span { background:#57535f; } .switch input:checked + span { background:var(--accent); }
 }
+
+.message-content blockquote { margin: .75em 0; padding: .35em .9em; border-left: 3px solid var(--accent); color: var(--muted); background: var(--surface-soft); border-radius: 0 8px 8px 0; }
+.message-content hr { height: 1px; margin: 1em 0; border: 0; background: var(--line); }
+.table-wrap { max-width: 100%; margin: .8em 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.message-content table { width: 100%; border-collapse: collapse; font-size: .92em; }
+.message-content th, .message-content td { min-width: 90px; padding: 9px 11px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.message-content th { background: var(--surface-soft); font-weight: 650; }
+.message-content tr:last-child td { border-bottom: 0; }
