@@ -105,7 +105,7 @@ public final class LinuxDesktopRuntimeService extends Service {
     }
 
     private void install() {
-        if (installing) { stopForeground(true); stopSelf(); return; }
+        if (installing) { append("安装任务已经在运行，忽略重复请求"); return; }
         installing = true;
         new Thread(() -> {
             try {
@@ -177,7 +177,7 @@ public final class LinuxDesktopRuntimeService extends Service {
     }
 
     private void startDesktop() {
-        if (desktopRunning && desktopProcess != null && desktopProcess.isAlive()) { stopSelf(); return; }
+        if (desktopRunning && desktopProcess != null && desktopProcess.isAlive()) { append("Linux 桌面已经运行"); return; }
         try {
             String cmd = "set -e; export DISPLAY=:20; mkdir -p /root/.fluxbox; "
                 + "Xvfb :20 -screen 0 1280x800x24 -nolisten tcp -extension MIT-SHM >/root/xvfb.log 2>&1 & xv=$!; "
@@ -191,11 +191,11 @@ public final class LinuxDesktopRuntimeService extends Service {
             desktopRunning = true;
             watch(desktopProcess, true);
             append("Linux 桌面启动中，noVNC 端口 6081");
-        } catch (Exception e) { desktopRunning = false; append("桌面启动失败：" + e.getMessage()); stopForeground(true); stopSelf(); }
+        } catch (Exception e) { desktopRunning = false; append("桌面启动失败：" + e.getMessage()); if (!qqRunning) { stopForeground(true); stopSelf(); } }
     }
 
     private void startQQ() {
-        if (qqRunning && qqProcess != null && qqProcess.isAlive()) { stopSelf(); return; }
+        if (qqRunning && qqProcess != null && qqProcess.isAlive()) { append("Linux QQ 已经运行"); return; }
         try {
             String cmd = "set -e; test -x /opt/QQ/qq; mkdir -p /root/qq-home/.config /root/qq-home/.local/share /root/qq-home/.cache /root/qq-runtime; chmod 700 /root/qq-runtime; "
                 + "export DISPLAY=:20 HOME=/root/qq-home XDG_CONFIG_HOME=/root/qq-home/.config XDG_DATA_HOME=/root/qq-home/.local/share XDG_CACHE_HOME=/root/qq-home/.cache XDG_RUNTIME_DIR=/root/qq-runtime; "
@@ -205,7 +205,7 @@ public final class LinuxDesktopRuntimeService extends Service {
             qqRunning = true;
             watch(qqProcess, false);
             append("原版 Linux QQ 已启动，等待扫码登录");
-        } catch (Exception e) { qqRunning = false; append("QQ 启动失败：" + e.getMessage()); stopForeground(true); stopSelf(); }
+        } catch (Exception e) { qqRunning = false; append("QQ 启动失败：" + e.getMessage()); if (!desktopRunning) { stopForeground(true); stopSelf(); } }
     }
 
     private void watch(Process child, boolean desktop) {
