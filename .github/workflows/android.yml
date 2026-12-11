@@ -64,6 +64,8 @@ jobs:
           grep -F 'The model did not return the required tool call' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F '"/v1/capabilities"' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'handleAudioTranscription' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'private Response streamChat(String requestId, String prompt, JSONArray images)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'sendPrompt(requestId, prompt, images, new ProviderSessionWebView.StreamCallback())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F "Multipart field '" android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'prompt_mediated_transcription' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F '.put("max_bytes", audio ? 20 * 1024 * 1024 : 0)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
