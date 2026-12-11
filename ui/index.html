@@ -33,14 +33,14 @@
         <div class="card-head"><div><h2>已发布模型</h2><p>模型 ID 由上游实际返回，不会猜测或伪造。</p></div><span class="subtle" id="models-updated">尚未读取</span></div>
         <div id="model-list" class="model-list"><div class="empty">先配置网关地址和 API Hub client key。</div></div>
       </article>
-      <article class="card api-tester">
+      <details class="api-advanced"><summary>接口调试与路由说明</summary><article class="card api-tester">
         <div class="card-head"><div><h2>接口调试</h2><p>发送一次原始 API 请求，检查响应 JSON 或 SSE；不保存聊天记录。</p></div><span class="subtle">POST /v1/chat/completions</span></div>
         <div class="tester-toolbar"><label>模型<select id="test-model"><option value="">先读取模型列表</option></select></label><label class="inline-check"><input id="test-stream" type="checkbox"> 流式请求（SSE）</label></div>
         <label for="request-json">请求 JSON</label><textarea id="request-json" spellcheck="false" rows="9"></textarea>
         <div class="tester-actions"><button class="button primary" id="send-test">发送测试请求</button><button class="button secondary" id="reset-request">恢复示例</button><button class="button secondary" id="copy-request">复制请求 JSON</button></div>
         <div class="response-head"><b>响应结果</b><span id="response-meta">尚未发送</span></div><pre id="response-output" class="response-output">响应内容会显示在这里。</pre>
       </article>
-      <article class="card"><h2>标准 API 路由</h2><div class="route-list"><div><code>GET /v1/models</code><span>获取模型列表</span></div><div><code>POST /v1/chat/completions</code><span>非流式 JSON / SSE 流式生成</span></div></div><p class="hint">网页会话转换模型与官方 API 能力不同。未实现的参数、图片输入等会明确返回错误，不会静默忽略。具体差异见项目文档。</p></article>
+      <article class="card"><h2>标准 API 路由</h2><div class="route-list"><div><code>GET /v1/models</code><span>获取模型列表</span></div><div><code>POST /v1/chat/completions</code><span>非流式 JSON / SSE 流式生成</span></div></div><p class="hint">网页会话转换模型与官方 API 能力不同。未实现的参数、图片输入等会明确返回错误，不会静默忽略。具体差异见项目文档。</p></article></details>
     </section>
     <section id="page-settings" class="page">
       <div class="settings-intro"><h2>网关连接</h2><p>先完成网页登录，其余连接参数由 API Hub 自动管理。</p></div>
