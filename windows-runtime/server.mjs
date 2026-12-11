@@ -976,7 +976,7 @@ async function readMultipartForm(req) {
 
 async function handleAudioTranscription(req, res) {
   if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
-  if (selectedProvider !== "gemini") return apiError(res, 501, "unsupported_parameter", "Audio transcription upload is currently implemented only for the Gemini visible web adapter");
+  if (!["gemini", "doubao"].includes(selectedProvider)) return apiError(res, 501, "unsupported_parameter", "Audio transcription is currently available only for the experimental Gemini and Doubao visible web adapters");
   let upload;
   try { upload = await readMultipartForm(req); }
   catch (error) { return apiError(res, error.statusCode || 400, "invalid_request_error", error.message || "Invalid audio upload"); }
@@ -1011,14 +1011,14 @@ async function handleAudioTranscription(req, res) {
       fields.prompt ? "Additional transcription guidance: " + fields.prompt : ""
     ].filter(Boolean).join("\n");
     const chunks = [];
-    await sendConfiguredWebPrompt("gemini", instructions, text => chunks.push(text), controller.signal, [filePath]);
+    await sendConfiguredWebPrompt(selectedProvider, instructions, text => chunks.push(text), controller.signal, [filePath]);
     const transcript = chunks.join("").trim();
     if (responseFormat === "text") {
       res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Content-Length": Buffer.byteLength(transcript) });
       res.end(transcript);
     } else sendJson(res, 200, { text: transcript });
   } catch (error) {
-    if (!res.writableEnded) apiError(res, 500, "server_error", error.message || "Gemini audio transcription failed");
+    if (!res.writableEnded) apiError(res, 500, "server_error", error.message || (selectedProvider + " audio transcription failed"));
   } finally {
     await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
     busy = false;
@@ -1236,7 +1236,7 @@ async function handle(req, res) {
       tools: { supported: true, mode: "prompt_emulated", native: false, execution: "api_client" },
       conversation_context: { owner: "provider_website", isolation: "one_active_conversation_per_runtime", reused_between_requests: true, reset: { available: true, mode: "visible_ui_delete_and_verify", endpoint: "/api/session/reset", fail_closed: true } },
       image_input: { supported: ["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi", "qwen"].includes(selectedProvider), status: ["chatgpt", "claude", "gemini", "doubao", "kimi", "qwen"].includes(selectedProvider) ? "experimental" : selectedProvider === "deepseek" ? "implemented" : "unsupported", formats: ["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi", "qwen"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi", "qwen"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
-      audio_input: { supported: selectedProvider === "gemini", status: selectedProvider === "gemini" ? "experimental" : "unsupported", mode: selectedProvider === "gemini" ? "prompt_mediated_transcription" : "none", native: false, operations: selectedProvider === "gemini" ? ["transcriptions"] : [], formats: selectedProvider === "gemini" ? ["wav", "mp3", "ogg", "flac", "m4a", "aac", "webm"] : [], max_bytes: selectedProvider === "gemini" ? 20971520 : 0, live_e2e_verified: false },
+      audio_input: { supported: ["gemini", "doubao"].includes(selectedProvider), status: ["gemini", "doubao"].includes(selectedProvider) ? "experimental" : "unsupported", mode: ["gemini", "doubao"].includes(selectedProvider) ? "prompt_mediated_transcription" : "none", native: false, operations: ["gemini", "doubao"].includes(selectedProvider) ? ["transcriptions"] : [], formats: ["gemini", "doubao"].includes(selectedProvider) ? ["wav", "mp3", "ogg", "flac", "m4a", "aac", "webm"] : [], max_bytes: ["gemini", "doubao"].includes(selectedProvider) ? 20971520 : 0, live_e2e_verified: false },
       audio_output: { supported: false },
       streaming: { supported: true, transport: "server_sent_events" }
     });
