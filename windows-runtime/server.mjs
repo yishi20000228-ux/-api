@@ -14,7 +14,7 @@ const PROFILE_DIR = path.join(DATA_DIR, "ChromeProfile");
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const HOST = "127.0.0.1";
 const PORT = 3456;
-const CDP_PORT = 9222;
+const CDP_PORT = 39222;
 const MODEL_ID = "chatgpt-web";
 const MAX_BODY = 1024 * 1024;
 const MAX_OUTPUT = 16 * 1024 * 1024;
@@ -157,7 +157,7 @@ async function sendPrompt(prompt, onChunk, signal) {
       throw new Error("Request cancelled");
     }
 
-    const text = await assistant.innerText().catch(() => "");
+    const text = await assistant.innerText({ timeout: 1000 }).catch(() => "");
     if (text && text.length >= lastText.length) {
       if (!text.startsWith(lastText)) throw new Error("Provider revised already streamed text; refusing to emit corrupted deltas");
       const delta = text.slice(lastText.length);
@@ -261,7 +261,7 @@ async function handleChat(req, res) {
       "X-Accel-Buffering": "no"
     });
     sse(res, chunk(id, { role: "assistant" }));
-    req.on("close", () => { if (!res.writableEnded) controller.abort(); });
+    res.on("close", () => { if (!res.writableEnded) controller.abort(); });
     try {
       await sendPrompt(prompt, text => sse(res, chunk(id, { content: text })), controller.signal);
       sse(res, chunk(id, {}, "stop"));
