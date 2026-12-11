@@ -99,7 +99,7 @@ public final class SnowLumaRuntimeService extends Service {
             + "apt-get update; apt-get install -y ca-certificates libstdc++6 libatomic1; "
             + "mkdir -p /root/SnowLuma/config; "
             + "if [ ! -f /root/SnowLuma/config/runtime.json ]; then printf '%s' 'eyJ3ZWJ1aVBvcnQiOjUwOTl9' | base64 -d > /root/SnowLuma/config/runtime.json; fi; "
-            + "cd /root/SnowLuma; if [ -x ./node ]; then ./node -e \\"const fs=require('fs');const p='config/runtime.json';let c={};try{c=JSON.parse(fs.readFileSync(p,'utf8'))}catch(e){};c.webuiPort=5099;fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\\\n')\\"; fi; "
+            + "cd /root/SnowLuma; if [ -x ./node ]; then ./node -e \"const fs=require('fs');const p='config/runtime.json';let c={};try{c=JSON.parse(fs.readFileSync(p,'utf8'))}catch(e){};c.webuiPort=5099;fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\n')\"; fi; "
             + "if [ ! -f /root/SnowLuma/config/onebot.json ]; then "
             + "printf '%s' 'eyJuZXR3b3JrcyI6eyJ3c0NsaWVudHMiOlt7Im5hbWUiOiJhcGktaHViLWFzdHJib3QiLCJ1cmwiOiJ3czovLzEyNy4wLjAuMTo2MTk5L3dzIiwicm9sZSI6IlVuaXZlcnNhbCIsInJlY29ubmVjdEludGVydmFsTXMiOjUwMDAsIm1lc3NhZ2VGb3JtYXQiOiJhcnJheSIsInJlcG9ydFNlbGZNZXNzYWdlIjpmYWxzZX1dfX0=' | base64 -d > /root/SnowLuma/config/onebot.json; fi";
         if (cancelRequested) throw new IOException("SnowLuma 安装已取消");
