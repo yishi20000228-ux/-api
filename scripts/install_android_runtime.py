@@ -107,5 +107,22 @@ if astrbot_service not in manifest_text:
 """
     manifest_text = manifest_text.replace("</application>", service + "    </application>", 1)
 
+
+# The personal QQ protocol runtime is supervised independently from AstrBot.
+snowluma_service = "com.apihub.client.SnowLumaRuntimeService"
+if snowluma_service not in manifest_text:
+    service = """
+        <service
+            android:name="com.apihub.client.SnowLumaRuntimeService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started local personal QQ protocol runtime" />
+        </service>
+"""
+    manifest_text = manifest_text.replace("</application>", service + "    </application>", 1)
+
 manifest.write_text(manifest_text, encoding="utf-8")
 print(f"Installed {len(sources)} Android runtime Java source files, NanoHTTPD dependency and foreground API service.")
