@@ -32,6 +32,7 @@ public final class ProviderWebViewController {
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
     private WebView webView;
     private FrameLayout overlay;
+    private LinearLayout loginBar;
     private volatile StreamHandle active;
     private volatile String pageUrl = "";
 
@@ -59,7 +60,14 @@ public final class ProviderWebViewController {
         if (activity == null) throw new IllegalStateException("API Hub activity is not attached");
         MAIN.post(() -> {
             ensureWebView(activity);
+            overlay.setBackgroundColor(Color.WHITE);
             overlay.setVisibility(View.VISIBLE);
+            overlay.setClickable(true);
+            loginBar.setVisibility(View.VISIBLE);
+            webView.setAlpha(1f);
+            webView.setClickable(true);
+            webView.setFocusable(true);
+            webView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
             if (webView.getUrl() == null || !webView.getUrl().contains("chatgpt.com")) {
                 webView.loadUrl(START_URL);
             }
@@ -67,9 +75,20 @@ public final class ProviderWebViewController {
     }
 
     public void closeLogin() {
-        MAIN.post(() -> {
-            if (overlay != null) overlay.setVisibility(View.GONE);
-        });
+        MAIN.post(this::hideLoginOverlay);
+    }
+
+    private void hideLoginOverlay() {
+        if (overlay == null || webView == null) return;
+        if (loginBar != null) loginBar.setVisibility(View.GONE);
+        overlay.setBackgroundColor(Color.TRANSPARENT);
+        overlay.setClickable(false);
+        webView.setAlpha(0.01f);
+        webView.setClickable(false);
+        webView.setFocusable(false);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START);
+        webView.setLayoutParams(params);
+        overlay.setVisibility(View.VISIBLE);
     }
 
     public void clearSession() {
@@ -129,7 +148,7 @@ public final class ProviderWebViewController {
             "const el=input();if(!el){window.ApiHubNative.onDone('LOGIN_REQUIRED');return;}" +
             "const before=document.querySelectorAll('[data-message-author-role=assistant]').length;" +
             "el.focus();if(el.tagName==='TEXTAREA'||el.tagName==='INPUT'){const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')?.set; if(setter&&el.tagName==='TEXTAREA')setter.call(el," + org.json.JSONObject.quote(prompt) + ");else el.value=" + org.json.JSONObject.quote(prompt) + ";}" +
-            "else{el.textContent=" + org.json.JSONObject.quote(prompt) + ";}" +
+            "else{document.execCommand('selectAll',false,null);document.execCommand('insertText',false," + org.json.JSONObject.quote(prompt) + ");}" +
             "el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:null}));" +
             "await new Promise(r=>setTimeout(r,250));" +
             "const send=document.querySelector('button[data-testid=send-button]')||document.querySelector('button[aria-label*=Send]')||el.closest('form')?.querySelector('button[type=submit]');" +
@@ -164,7 +183,7 @@ public final class ProviderWebViewController {
         title.setPadding(16, 16, 16, 16);
         Button done = new Button(activity);
         done.setText("完成登录");
-        done.setOnClickListener(v -> overlay.setVisibility(View.GONE));
+        done.setOnClickListener(v -> hideLoginOverlay());
         LinearLayout bar = new LinearLayout(activity);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
