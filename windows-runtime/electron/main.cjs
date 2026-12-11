@@ -89,19 +89,43 @@ function showWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) createWindow();
   else { mainWindow.show(); mainWindow.focus(); }
 }
+async function stopServer() {
+  const child = serverProcess;
+  if (!child) return;
+  await new Promise((resolve) => {
+    const timeout = setTimeout(() => { try { child.kill(); } catch {} resolve(); }, 5000);
+    child.once("exit", () => { clearTimeout(timeout); resolve(); });
+    try { child.kill(); } catch { clearTimeout(timeout); resolve(); }
+  });
+  if (serverProcess === child) serverProcess = null;
+  for (let i = 0; i < 10; i++) {
+    if (!(await health())) break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
 function createTray() {
   const iconPath = path.join(process.resourcesPath, "api-hub", "ui", "icon.svg");
   let icon = nativeImage.createEmpty();
   try { icon = nativeImage.createFromPath(iconPath); } catch {}
   tray = new Tray(icon);
   tray.setToolTip("API Hub");
+  const appMenu = Menu.buildFromTemplate([
+    { label: "API Hub", submenu: [
+      { label: "打开控制台", click: showWindow },
+      { type: "separator" },
+      { role: "quit", label: "退出 API Hub" }
+    ]},
+    { label: "窗口", submenu: [
+      { role: "minimize" },
+      { role: "close" }
+    ]}
+  ]);
+  Menu.setApplicationMenu(appMenu);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "打开 API Hub", click: showWindow },
     { label: "重启本机 API 服务", click: async () => {
-      try {
-        if (serverProcess) { serverProcess.kill(); serverProcess = null; }
-        await startServer(); showWindow();
-      } catch (e) { log(e.message); }
+      try { await stopServer(); await startServer(); showWindow(); }
+      catch (e) { log(e.message); app.showErrorBox("重启失败", e.message); }
     }},
     { type: "separator" },
     { label: "退出 API Hub", click: () => { quitting = true; app.quit(); } }
@@ -126,4 +150,5 @@ app.on("before-quit", () => {
     try { serverProcess.kill(); } catch {}
   }
 });
+app.on("activate", showWindow);
 app.on("window-all-closed", () => { /* Keep tray resident until explicit quit. */ });
