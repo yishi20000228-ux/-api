@@ -122,6 +122,53 @@ public class ProviderSessionPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void startServer(PluginCall call) {
+        ProviderSessionWebView session = activeSession;
+        if (session == null || !session.isProviderPageReady()
+                || !"chatgpt".equals(session.getProviderId())) {
+            call.reject("请先完成 ChatGPT 官方网页登录。当前首个可用适配器为 ChatGPT。");
+            return;
+        }
+        try {
+            String key = ApiKeyStore.getOrCreate(getContext());
+            android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
+            intent.setAction(ApiGatewayService.ACTION_START);
+            intent.putExtra(ApiGatewayService.EXTRA_API_KEY, key);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                getActivity().startForegroundService(intent);
+            } else {
+                getActivity().startService(intent);
+            }
+            JSObject result = new JSObject();
+            result.put("api_key", key);
+            result.put("base_url", "http://127.0.0.1:" + ApiGatewayService.PORT + "/v1");
+            result.put("model", "chatgpt-web");
+            result.put("status", "starting");
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("无法启动本机 API 服务", error);
+        }
+    }
+
+    @PluginMethod
+    public void stopServer(PluginCall call) {
+        android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
+        intent.setAction(ApiGatewayService.ACTION_STOP);
+        getActivity().startService(intent);
+        JSObject result = new JSObject();
+        result.put("stopped", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void serverStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("running", ApiGatewayService.isRunning());
+        result.put("base_url", "http://127.0.0.1:" + ApiGatewayService.PORT + "/v1");
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void clear(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             ProviderSessionWebView session = activeSession;
