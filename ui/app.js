@@ -170,8 +170,24 @@ function renderGatewayModels(models) {
   root.querySelectorAll("[data-copy-model]").forEach((button) => button.addEventListener("click", () => copyText(button.dataset.copyModel, button)));
 }
 async function copyText(value, button) {
-  try { await navigator.clipboard.writeText(value); const previous = button.textContent; button.textContent = "已复制"; setTimeout(() => { button.textContent = previous; }, 1400); }
-  catch { alert("复制失败，请手动选择并复制。"); }
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+    else throw new Error("Clipboard API unavailable");
+  } catch {
+    const field = document.createElement("textarea");
+    field.value = value;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.appendChild(field);
+    field.select();
+    const copied = document.execCommand("copy");
+    field.remove();
+    if (!copied) { window.prompt("自动复制失败，请手动复制：", value); return; }
+  }
+  const previous = button.textContent;
+  button.textContent = "已复制";
+  setTimeout(() => { button.textContent = previous; }, 1400);
 }
 async function loadGatewayDashboard() {
   gatewayKeyVerified = false;
