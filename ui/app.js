@@ -661,11 +661,15 @@ $("#qq-check-status")?.addEventListener("click", async () => {
   }
   try {
     const port = Number($("#qq-protocol-port")?.value || 5099);
-    const [astrbot, protocol] = await Promise.all([plugin.qqConsoleStatus(), plugin.personalQQStatus({ port })]);
+    const [astrbot, protocol, snowLuma] = await Promise.all([
+      plugin.qqConsoleStatus(),
+      plugin.personalQQStatus({ port }),
+      plugin.snowLumaRuntimeStatus ? plugin.snowLumaRuntimeStatus() : Promise.resolve({ running: false })
+    ]);
     $("#qq-protocol-port").value = String(protocol.port || port);
     $("#qq-status").textContent = astrbot.onebotConnected ? "OneBot 已连接" : (astrbot.available && protocol.available ? "控制台可访问" : "部分服务未启动");
     const bridgeState = astrbot.onebotConnected ? "AstrBot 日志已确认 OneBot v11 适配器连接" : (astrbot.onebotListener ? "6199 端口正在监听，但尚未发现协议端连接日志" : "6199 端口未监听");
-    message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；" + bridgeState + "；个人 QQ 协议端：" + (protocol.available ? "WebUI 可访问" : "未启动") + "。只有出现适配器连接日志才标记为已连接；仍需用实际私聊验证消息往返。" + (astrbot.connectionLog ? " 最近日志：" + astrbot.connectionLog : "");
+    message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；" + bridgeState + "；SnowLuma：" + (snowLuma.running ? "进程运行中" : "未运行") + "；协议端 WebUI：" + (protocol.available ? "可访问" : "不可访问") + "。连接日志不等于消息已送达，仍需实际私聊验证消息往返。" + (astrbot.connectionLog ? " 最近连接日志：" + astrbot.connectionLog : "");
   } catch (error) {
     $("#qq-status").textContent = "未检测";
     message.textContent = error.message || "检查个人 QQ 连接状态失败";
