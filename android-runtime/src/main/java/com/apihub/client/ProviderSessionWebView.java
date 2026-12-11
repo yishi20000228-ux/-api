@@ -358,7 +358,7 @@ public final class ProviderSessionWebView extends WebView {
             + "for(let n=0;n<12&&!fileInput;n++){await new Promise(r=>setTimeout(r,250));fileInput=document.querySelector('input[type=file]');}}"
             + "if(!fileInput){finish('DeepSeek image upload control is unavailable in the current page');return;}"
             + "const transfer=new DataTransfer();for(let n=0;n<imageSpecs.length;n++){const spec=imageSpecs[n];const binary=atob(spec.data);const bytes=new Uint8Array(binary.length);for(let k=0;k<binary.length;k++)bytes[k]=binary.charCodeAt(k);"
-            + "const ext=spec.mime==='image/jpeg'?'jpg':spec.mime.split('/')[1];transfer.items.add(new File([bytes],'api-image-'+n+'.'+ext,{type:spec.mime}));}"
+            + "const ext=spec.mime==='image/jpeg'?'jpg':(spec.mime==='audio/mpeg'?'mp3':spec.mime==='audio/mp4'?'m4a':spec.mime.split('/')[1]);const name=spec.name||('api-attachment-'+n+'.'+ext);transfer.items.add(new File([bytes],name,{type:spec.mime}));}"
             + "fileInput.files=transfer.files;fileInput.dispatchEvent(new Event('input',{bubbles:true}));fileInput.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,700));}"
             + "const input=[...document.querySelectorAll('#chat-input,textarea,[contenteditable=true]')].find(el=>el.getClientRects().length>0);"
             + "if(!input){finish('DeepSeek chat input is unavailable. Sign in or complete verification.');return;}"
