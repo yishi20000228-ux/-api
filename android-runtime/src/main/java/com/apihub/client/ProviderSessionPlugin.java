@@ -532,7 +532,16 @@ public class ProviderSessionPlugin extends Plugin {
         result.put("installing", SnowLumaRuntimeService.isInstalling());
         java.io.File rootfs = new java.io.File(getContext().getFilesDir(), "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
         result.put("installed", new java.io.File(rootfs, "root/SnowLuma/launcher.sh").isFile());
-        result.put("webUiUrl", "http://127.0.0.1:5099");
+        int webUiPort = 5099;
+        java.io.File runtimeConfig = new java.io.File(rootfs, "root/SnowLuma/config/runtime.json");
+        if (runtimeConfig.isFile()) {
+            try {
+                org.json.JSONObject config = new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(runtimeConfig.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+                webUiPort = config.optInt("webuiPort", 5099);
+            } catch (Exception ignored) {}
+        }
+        result.put("webUiPort", webUiPort);
+        result.put("webUiUrl", "http://127.0.0.1:" + webUiPort);
         result.put("logPath", new java.io.File(getContext().getFilesDir(), "snowluma-runtime.log").getAbsolutePath());
         call.resolve(result);
     }
