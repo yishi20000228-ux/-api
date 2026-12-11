@@ -47,7 +47,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             } else if ("chatgpt".equals(providerSession.getProviderId())) {
                 providerSession.sendChatGPTPrompt(requestId, prompt, images, callback);
             } else if ("gemini".equals(providerSession.getProviderId()) || "doubao".equals(providerSession.getProviderId())
-                    || "kimi".equals(providerSession.getProviderId()) || "claude".equals(providerSession.getProviderId())) {
+                    || "kimi".equals(providerSession.getProviderId()) || "claude".equals(providerSession.getProviderId()) || "qwen".equals(providerSession.getProviderId())) {
                 providerSession.sendDomesticProviderPrompt(requestId, prompt, images, callback);
             } else {
                 callback.onComplete("Image upload is not implemented for this provider");
@@ -110,8 +110,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
         if ("GET".equals(method) && "/v1/capabilities".equals(path)) {
             JSONObject capabilities = new JSONObject();
             String provider = providerSession == null ? "" : providerSession.getProviderId();
-            boolean image = "deepseek".equals(provider) || "chatgpt".equals(provider) || "claude".equals(provider) || "gemini".equals(provider) || "doubao".equals(provider) || "kimi".equals(provider);
-            boolean experimentalImage = "chatgpt".equals(provider) || "claude".equals(provider) || "gemini".equals(provider) || "doubao".equals(provider) || "kimi".equals(provider);
+            boolean image = "deepseek".equals(provider) || "chatgpt".equals(provider) || "claude".equals(provider) || "gemini".equals(provider) || "doubao".equals(provider) || "kimi".equals(provider) || "qwen".equals(provider);
+            boolean experimentalImage = "chatgpt".equals(provider) || "claude".equals(provider) || "gemini".equals(provider) || "doubao".equals(provider) || "kimi".equals(provider) || "qwen".equals(provider);
             try {
                 capabilities.put("object", "api_capabilities");
                 capabilities.put("provider", provider);
