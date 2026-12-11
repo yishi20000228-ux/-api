@@ -125,7 +125,9 @@ try {
   const capabilities = await capabilitiesResponse.json();
   if (!capabilitiesResponse.ok || capabilities.tools?.mode !== "prompt_emulated" || capabilities.tools?.native !== false ||
       capabilities.image_input?.supported !== true || capabilities.image_input?.status !== "experimental" ||
-      capabilities.audio_input?.supported !== false || capabilities.audio_output?.supported !== false) {
+      capabilities.audio_input?.supported !== false || capabilities.audio_input?.mode !== "none" ||
+      capabilities.audio_input?.native !== false || capabilities.audio_input?.max_bytes !== 0 ||
+      capabilities.audio_output?.supported !== false) {
     throw new Error("Capability discovery does not accurately report tool, image and audio support");
   }
 
