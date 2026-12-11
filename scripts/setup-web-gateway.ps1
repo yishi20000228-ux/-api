@@ -16,7 +16,7 @@ if (-not (Get-Command token-free-gateway -ErrorAction SilentlyContinue)) {
 }
 Write-Host ""
 Write-Host "Next: run 'token-free-gateway webauth' and sign in to the providers you own."
-Write-Host "Set TFG_ENABLED=true in %APPDATA%\\APIHub\\.env, then run .\\scripts\\start.ps1; API Hub starts the adapter and generates its internal key."
+Write-Host "Set TFG_ENABLED=true in $env:APPDATA\APIHub\.env, then run .\scripts\start.ps1; API Hub starts the adapter and generates its internal key."
 Write-Host "TFG may listen on all host interfaces: keep Windows Firewall enabled and do not add a public inbound rule for port 3456."
 Write-Host "Chrome CDP port 9222 must remain loopback-only and must never be exposed."
 Write-Host "API Hub integration settings are documented in docs/WEB-TO-API-GATEWAY.md."
