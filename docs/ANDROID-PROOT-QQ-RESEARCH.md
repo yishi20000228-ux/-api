@@ -77,7 +77,7 @@ The Android implementation should follow this sequence:
 - Android can download and install the official Ubuntu Noble ARM64 PRoot-Distro rootfs (64,133,552 bytes), verify SHA-256 `91acaa786b8e2fbba56a9fd0f8a1188cee482b5c7baeed707b29ddaa9a294daa`, safely extract into a staging directory and atomically switch it into the app-private rootfs path.
 - AstrBot installation uses its documented `uv` tool installation path with Python 3.12, then runs `astrbot init --yes`; the app-owned foreground service starts `astrbot run --port 6185` and keeps logs locally.
 - SnowLuma v2.4.2 full ARM64 Linux release is downloaded on-device (52,545,976 bytes), verified against SHA-256 `c4bcff22828fb465d6fbd8caa375e82432fd3af684b297c43f2c428a2de2200c`, extracted inside the Ubuntu guest, and managed by a separate foreground service. The full package is selected because the Lite package requires an external Node.js 24+ runtime.
-- Fresh SnowLuma installs receive a global OneBot WS client entry targeting `ws://127.0.0.1:6199/ws`, with role `Universal` and 5-second reconnects. Existing user configuration is never overwritten.
+- Fresh SnowLuma installs receive `config/runtime.json` with WebUI port `5099` and a global OneBot WS client entry targeting `ws://127.0.0.1:6199/ws`, role `Universal`, and 5-second reconnects. Existing user configuration is preserved.
 
 ### Remaining limitations
 
