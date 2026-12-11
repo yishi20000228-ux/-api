@@ -14,6 +14,12 @@ if (serverSource.includes("create-new-chat-button") || serverSource.includes("ar
 if (!serverSource.includes("pinned conversation history")) {
   throw new Error("Windows adapter must avoid replaying the full API transcript into the pinned chat");
 }
+if (!serverSource.includes("extractToolCalls") || !serverSource.includes("tool_calls")) {
+  throw new Error("Windows adapter must expose the OpenAI-compatible function tool bridge");
+}
+if (!serverSource.includes("collectImageInputs") || !serverSource.includes("attachDeepSeekImages") || !serverSource.includes("setInputFiles")) {
+  throw new Error("Windows adapter must implement DeepSeek Vision image upload");
+}
 const tempLocalAppData = await fs.mkdtemp(path.join(os.tmpdir(), "api-hub-smoke-"));
 const origin = "http://127.0.0.1:3456";
 const legacyKey = "sk-local-" + "L".repeat(43);
