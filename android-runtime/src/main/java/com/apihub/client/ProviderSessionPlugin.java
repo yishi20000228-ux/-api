@@ -474,6 +474,23 @@ public class ProviderSessionPlugin extends Plugin {
     }
 
 
+
+    @PluginMethod
+    public void installUbuntuRuntime(PluginCall call) {
+        new Thread(() -> {
+            try {
+                java.io.File rootfs = UbuntuRootfsInstaller.install(getContext());
+                JSObject result = new JSObject();
+                result.put("installed", true);
+                result.put("path", rootfs.getAbsolutePath());
+                result.put("message", "Ubuntu ARM64 rootfs 已通过 SHA-256 校验并安装。");
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject(error.getMessage() == null ? "Ubuntu 环境安装失败" : error.getMessage(), error);
+            }
+        }, "api-hub-ubuntu-installer").start();
+    }
+
     @PluginMethod
     public void startAstrBotRuntime(PluginCall call) {
         android.content.Intent intent = new android.content.Intent(getContext(), AstrBotRuntimeService.class);
