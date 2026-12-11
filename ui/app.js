@@ -631,8 +631,9 @@ $("#qq-check-status")?.addEventListener("click", async () => {
     const port = Number($("#qq-protocol-port")?.value || 5099);
     const [astrbot, protocol] = await Promise.all([plugin.qqConsoleStatus(), plugin.personalQQStatus({ port })]);
     $("#qq-protocol-port").value = String(protocol.port || port);
-    $("#qq-status").textContent = astrbot.available && protocol.available ? "两个本机控制台可访问" : "部分服务未启动";
-    message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；OneBot 6199：" + (astrbot.onebotListener ? "监听中" : "未监听") + "；个人 QQ 协议端：" + (protocol.available ? "运行中" : "未启动") + "。监听状态不代表 QQ 已登录或适配器已连接。";
+    $("#qq-status").textContent = astrbot.onebotConnected ? "OneBot 已连接" : (astrbot.available && protocol.available ? "控制台可访问" : "部分服务未启动");
+    const bridgeState = astrbot.onebotConnected ? "AstrBot 日志已确认 OneBot v11 适配器连接" : (astrbot.onebotListener ? "6199 端口正在监听，但尚未发现协议端连接日志" : "6199 端口未监听");
+    message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；" + bridgeState + "；个人 QQ 协议端：" + (protocol.available ? "WebUI 可访问" : "未启动") + "。只有出现适配器连接日志才标记为已连接；仍需用实际私聊验证消息往返。" + (astrbot.connectionLog ? " 最近日志：" + astrbot.connectionLog : "");
   } catch (error) {
     $("#qq-status").textContent = "未检测";
     message.textContent = error.message || "检查个人 QQ 连接状态失败";
