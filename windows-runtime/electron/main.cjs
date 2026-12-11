@@ -1,5 +1,5 @@
 "use strict";
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -12,7 +12,7 @@ let tray = null;
 let serverProcess = null;
 let quitting = false;
 let starting = null;
-let qqWindow = null;
+let qqView = null;
 
 const resource = (...parts) => path.join(process.resourcesPath, ...parts);
 const logFile = path.join(app.getPath("userData"), "desktop.log");
@@ -96,31 +96,56 @@ function qqConsoleHealth() {
     req.on("timeout", () => { req.destroy(); resolve({ available: false, status: 0 }); });
   });
 }
-async function openQQWindow() {
+async function openQQView(bounds) {
   const health = await qqConsoleHealth();
   if (!health.available) return { opened: false, error: "未检测到本机 QQ 控制台（127.0.0.1:5099）。请先单独安装并启动接入端。" };
-  if (qqWindow && !qqWindow.isDestroyed()) { qqWindow.show(); qqWindow.focus(); return { opened: true, reused: true }; }
-  qqWindow = new BrowserWindow({ width: 1180, height: 820, minWidth: 760, minHeight: 560, show: false, title: "API Hub · QQ", backgroundColor: "#f7f6f3", webPreferences: { partition: "persist:apihub-qq", contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
-  qqWindow.once("ready-to-show", () => qqWindow.show());
-  qqWindow.on("closed", () => { qqWindow = null; });
-  const isQQConsoleUrl = (value) => {
-    try {
-      const parsed = new URL(value);
-      return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && parsed.port === "5099";
-    } catch { return false; }
+  if (!mainWindow || mainWindow.isDestroyed()) return { opened: false, error: "API Hub 主窗口尚未就绪。" };
+  const safeBounds = {
+    x: Math.max(0, Math.round(bounds?.x || 0)),
+    y: Math.max(0, Math.round(bounds?.y || 0)),
+    width: Math.max(320, Math.round(bounds?.width || 640)),
+    height: Math.max(240, Math.round(bounds?.height || 480))
   };
-  qqWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https://")) shell.openExternal(url);
-    return { action: "deny" };
-  });
-  qqWindow.webContents.on("will-navigate", (event, url) => {
-    if (isQQConsoleUrl(url)) return;
-    event.preventDefault();
-    if (url.startsWith("https://")) shell.openExternal(url);
-  });
-  qqWindow.loadURL("http://127.0.0.1:5099/");
+  if (!qqView) {
+    qqView = new WebContentsView({ webPreferences: { partition: "persist:apihub-qq", contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
+    mainWindow.contentView.addChildView(qqView);
+    const isQQConsoleUrl = (value) => {
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && parsed.port === "5099";
+      } catch { return false; }
+    };
+    qqView.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith("https://")) shell.openExternal(url);
+      return { action: "deny" };
+    });
+    qqView.webContents.on("will-navigate", (event, url) => {
+      if (isQQConsoleUrl(url)) return;
+      event.preventDefault();
+      if (url.startsWith("https://")) shell.openExternal(url);
+    });
+    qqView.webContents.on("render-process-gone", () => { log("QQ console renderer exited"); });
+    await qqView.webContents.loadURL("http://127.0.0.1:5099/");
+  }
+  qqView.setBounds(safeBounds);
+  qqView.setVisible(true);
   return { opened: true };
 }
+function hideQQView() {
+  if (qqView) qqView.setVisible(false);
+  return true;
+}
+function resizeQQView(bounds) {
+  if (!qqView || !bounds) return false;
+  qqView.setBounds({
+    x: Math.max(0, Math.round(bounds.x || 0)),
+    y: Math.max(0, Math.round(bounds.y || 0)),
+    width: Math.max(320, Math.round(bounds.width || 320)),
+    height: Math.max(240, Math.round(bounds.height || 240))
+  });
+  return true;
+}
+
 function showWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) createWindow();
   else { mainWindow.show(); mainWindow.focus(); }
@@ -180,7 +205,9 @@ else {
 }
 ipcMain.handle("api-hub:status", async () => ({ running: !!(await health()) }));
 ipcMain.handle("api-hub:show", () => { showWindow(); return true; });
-ipcMain.handle("api-hub:open-qq", () => openQQWindow());
+ipcMain.handle("api-hub:open-qq", (_event, bounds) => openQQView(bounds));
+ipcMain.handle("api-hub:hide-qq", () => hideQQView());
+ipcMain.handle("api-hub:resize-qq", (_event, bounds) => resizeQQView(bounds));
 ipcMain.handle("api-hub:qq-status", () => qqConsoleHealth());
 app.on("before-quit", () => {
   quitting = true;
