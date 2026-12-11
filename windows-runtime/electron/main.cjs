@@ -106,7 +106,7 @@ async function stopServer() {
 function createTray() {
   const iconPath = path.join(process.resourcesPath, "api-hub", "ui", "icon.svg");
   let icon = nativeImage.createEmpty();
-  try { icon = nativeImage.createFromPath(iconPath); } catch {}
+  try { icon = nativeImage.createFromPath(process.execPath); if (icon.isEmpty()) icon = nativeImage.createFromPath(iconPath); } catch {}
   tray = new Tray(icon);
   tray.setToolTip("API Hub");
   const appMenu = Menu.buildFromTemplate([
