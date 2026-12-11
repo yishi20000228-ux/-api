@@ -217,7 +217,7 @@ final class LocalApiServer {
             ProviderWebViewController.StreamHandle handle, String model) throws Exception {
         String id = "chatcmpl-" + UUID.randomUUID().toString().replace("-", "");
         long created = System.currentTimeMillis() / 1000;
-        out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nTransfer-Encoding: chunked\r\nConnection: close\r\nCache-Control: no-cache\r\nX-Accel-Buffering: no\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nTransfer-Encoding: chunked\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Authorization, Content-Type, X-Request-ID\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\nConnection: close\r\nCache-Control: no-cache\r\nX-Accel-Buffering: no\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
         writeSse(out, sseChunk(id, model, created, new JSONObject().put("role", "assistant"), null));
         long deadline = System.currentTimeMillis() + 130000;
         String failure = "";
@@ -306,7 +306,7 @@ final class LocalApiServer {
             : status == 503 ? "Service Unavailable" : "Bad Gateway";
         out.write(("HTTP/1.1 " + status + " " + label
             + "\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: " + bytes.length
-            + "\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n")
+            + "\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Authorization, Content-Type, X-Request-ID\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n")
             .getBytes(StandardCharsets.US_ASCII));
         out.write(bytes);
         out.flush();
