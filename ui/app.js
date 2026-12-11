@@ -181,7 +181,7 @@ async function copyText(value, button) {
     field.style.opacity = "0";
     document.body.appendChild(field);
     field.select();
-    const copied = document.execCommand("copy");
+    const copied = typeof document.execCommand === "function" && document.execCommand("copy");
     field.remove();
     if (!copied) { window.prompt("自动复制失败，请手动复制：", value); return; }
   }
