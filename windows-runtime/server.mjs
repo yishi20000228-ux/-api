@@ -126,14 +126,14 @@ async function sendChatGPTPrompt(prompt, onChunk, signal) {
   const current = await ensureBrowser(false);
   if (signal?.aborted) throw new Error("Request cancelled");
 
-  const newChat = current.locator('button[data-testid="create-new-chat-button"],a[data-testid="create-new-chat-button"],button[aria-label*="New chat"],a[aria-label*="New chat"]').first();
+  const newChat = current.locator('button[data-testid="create-new-chat-button"]:visible,a[data-testid="create-new-chat-button"]:visible,button[aria-label*="New chat"]:visible,a[aria-label*="New chat"]:visible').first();
   if (await newChat.count().catch(() => 0)) await newChat.click().catch(() => {});
   await current.waitForTimeout(600);
 
   const input = current.locator("#prompt-textarea,[contenteditable=true][data-placeholder],textarea[placeholder]").first();
   await input.waitFor({ state: "visible", timeout: 30000 });
   await input.fill(prompt);
-  const send = current.locator('button[data-testid="send-button"],button[aria-label*="Send"],form button[type="submit"]').first();
+  const send = current.locator('button[data-testid="send-button"]:visible,button[aria-label*="Send"]:visible,form button[type="submit"]:visible').first();
   await send.waitFor({ state: "visible", timeout: 10000 });
   await send.click();
 
@@ -144,7 +144,7 @@ async function sendChatGPTPrompt(prompt, onChunk, signal) {
 
   while (Date.now() - started < 180000) {
     if (signal?.aborted) {
-      const stop = current.locator('button[data-testid="stop-button"],button[aria-label*="Stop"]').first();
+      const stop = current.locator('button[data-testid="stop-button"]:visible,button[aria-label*="Stop"]:visible').first();
       await stop.click().catch(() => {});
       throw new Error("Request cancelled");
     }
