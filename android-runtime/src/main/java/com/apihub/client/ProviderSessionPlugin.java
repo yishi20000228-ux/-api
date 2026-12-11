@@ -707,6 +707,7 @@ public class ProviderSessionPlugin extends Plugin {
         result.put("qqRunning", LinuxDesktopRuntimeService.isQQRunning());
         result.put("ubuntuAvailable", new java.io.File(root, "bin/bash").isFile());
         result.put("qqInstalled", new java.io.File(root, "opt/QQ/qq").isFile());
+        result.put("compatProfileAvailable", new java.io.File(root, "manager/extensions/desktop/compat-profile.json").isFile());
         result.put("desktopReady", new java.io.File(root, "usr/bin/Xvfb").isFile()
             && new java.io.File(root, "usr/bin/x11vnc").isFile()
             && new java.io.File(root, "usr/bin/websockify").isFile()
