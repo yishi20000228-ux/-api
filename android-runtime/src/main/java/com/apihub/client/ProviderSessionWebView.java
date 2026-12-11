@@ -271,18 +271,19 @@ public final class ProviderSessionWebView extends WebView {
             + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
             + "let observer=null,timer=null,stableTimer=null,lastText='',started=false,finished=false;"
             + "const visible=el=>!!el&&el.getClientRects().length>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';"
+            + "let cancelled=false;window.__apiHubDomAborters[id]=()=>{cancelled=true;};"
             + "const fresh=document.querySelector('button[data-testid=create-new-chat-button],a[data-testid=create-new-chat-button],button[aria-label*=\"New chat\"],a[aria-label*=\"New chat\"]');"
-            + "await new Promise(resolve=>setTimeout(resolve,300));"
+            + "await new Promise(resolve=>setTimeout(resolve,300));if(cancelled)return;"
             + "const before=[...document.querySelectorAll('[data-message-author-role=assistant]')];"
             + "const previous=before.length?before[before.length-1]:null;"
             + "const attachmentSpecs=" + images.toString() + ";"
             + "if(attachmentSpecs.length){const evidence='button[aria-label*=\\\"uploaded image\\\" i],img[src^=\\\"blob:\\\" i],img[src*=\\\"backend-api/estuary\\\" i]';"
             + "const baseline=document.querySelectorAll(evidence).length;const fileInput=document.querySelector('input[type=file]');"
             + "if(!fileInput){ApiHubNative.onStreamDone(id,'ChatGPT image upload input is unavailable');return;}"
-            + "const transfer=new DataTransfer();for(let n=0;n<imageSpecs.length;n++){const spec=imageSpecs[n];const binary=atob(spec.data);const bytes=new Uint8Array(binary.length);for(let k=0;k<binary.length;k++)bytes[k]=binary.charCodeAt(k);"
+            + "const transfer=new DataTransfer();for(let n=0;n<attachmentSpecs.length;n++){const spec=attachmentSpecs[n];const binary=atob(spec.data);const bytes=new Uint8Array(binary.length);for(let k=0;k<binary.length;k++)bytes[k]=binary.charCodeAt(k);"
             + "const ext=spec.mime==='image/jpeg'?'jpg':(spec.mime==='audio/mpeg'?'mp3':spec.mime==='audio/mp4'?'m4a':spec.mime.split('/')[1]);const name=spec.name||('api-attachment-'+n+'.'+ext);transfer.items.add(new File([bytes],name,{type:spec.mime}));}"
             + "fileInput.files=transfer.files;fileInput.dispatchEvent(new Event('input',{bubbles:true}));fileInput.dispatchEvent(new Event('change',{bubbles:true}));"
-            + "let attached=false;for(let n=0;n<48;n++){if(document.querySelectorAll(evidence).length>baseline){attached=true;break;}await new Promise(r=>setTimeout(r,250));}"
+            + "let attached=false;for(let n=0;n<48;n++){if(cancelled)return;if(document.querySelectorAll(evidence).length>baseline){attached=true;break;}await new Promise(r=>setTimeout(r,250));}"
             + "if(!attached){ApiHubNative.onStreamDone(id,'ChatGPT accepted the file input but no new image preview appeared; refusing to send text-only');return;}}"
             + "const finish=(error)=>{if(finished)return;finished=true;if(error){const stop=stopButton();if(stop)stop.click();}"
             + "if(observer)observer.disconnect();clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
@@ -307,11 +308,11 @@ public final class ProviderSessionWebView extends WebView {
             + "input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + JSONObject.quote(prompt) + "}));}"
             + "else{input.textContent='';document.execCommand('insertText',false," + JSONObject.quote(prompt) + ");"
             + "input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + JSONObject.quote(prompt) + "}));}"
-            + "const send=[...document.querySelectorAll('button[data-testid=send-button],button[aria-label*=Send],form button[type=submit]')].find(visible);"
+            + "if(cancelled)return;const send=[...document.querySelectorAll('button[data-testid=send-button],button[aria-label*=Send],form button[type=submit]')].find(visible);"
             + "if(!send){finish('ChatGPT send button was not found');return;}"
             + "send.click();started=true;"
             + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
-            + "window.__apiHubDomAborters[id]=()=>{const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
+            + "window.__apiHubDomAborters[id]=()=>{cancelled=true;const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
             + "observer=new MutationObserver(check);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});"
             + "timer=setTimeout(()=>finish('ChatGPT response timed out after 180 seconds'),180000);"
             + "check();"
@@ -427,6 +428,113 @@ public final class ProviderSessionWebView extends WebView {
         sendDomesticProviderPrompt(requestId, prompt, new org.json.JSONArray(), callback);
     }
 
+    public void sendDeepSeekPrompt(String requestId, String prompt, StreamCallback callback) {
+        sendDeepSeekPrompt(requestId, prompt, new org.json.JSONArray(), callback);
+    }
+
+    public void sendDeepSeekPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback) {
+        if (!"deepseek".equals(providerId) || !isProviderPageReady()) {
+            callback.onComplete("DeepSeek provider page is not ready");
+            return;
+        }
+        streams.put(requestId, callback);
+        callback.onResponse(200);
+        String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
+            + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
+            + "let observer=null,timer=null,stableTimer=null,lastText='',finished=false;"
+            + "const visible=el=>!!el&&el.getClientRects().length>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';"
+            + "const finish=(error)=>{if(finished)return;finished=true;if(error){const stop=stopButton();if(stop)stop.click();}"
+            + "if(observer)observer.disconnect();clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
+            + "ApiHubNative.onStreamDone(id,error||'');};"
+            + "const messages=()=>[...document.querySelectorAll('.ds-markdown,[class*=markdown]')]"
+            + ".filter(el=>!el.parentElement.closest('.ds-markdown,[class*=markdown]'))"
+            + ".filter(el=>!el.closest('[class*=think],details'));"
+            + "const stopButton=()=>[...document.querySelectorAll('button[aria-label*=Stop i],[role=button][aria-label*=Stop i],button[title*=Stop i],[data-testid*=stop i]')].find(visible);"
+            + "let cancelled=false;window.__apiHubDomAborters[id]=()=>{cancelled=true;const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
+            + "const sendButton=()=>[...document.querySelectorAll('button[aria-label*=Send i],[role=button][aria-label*=Send i],[role=button][data-state=enabled][aria-label*=send i],button[title*=Send i],div.ds-button.ds-button--primary[role=button]')].find(visible);"
+            + "const readText=()=>{const nodes=messages();return nodes.length?String(nodes[nodes.length-1].innerText||'').trim():'';};"
+            + "const check=()=>{if(finished)return;const text=readText();if(text&&text.length>=lastText.length){"
+            + "if(!text.startsWith(lastText)){finish('DeepSeek revised previously streamed text');return;}"
+            + "const delta=text.slice(lastText.length);if(delta){lastText=text;if(lastText.length>16777216){finish('Provider response exceeds 16 MiB');return;}"
+            + "ApiHubNative.onStreamChunk(id,delta);}"
+            + "if(!stopButton()){clearTimeout(stableTimer);stableTimer=setTimeout(()=>finish(''),1800);}else clearTimeout(stableTimer);}};"
+            + "try{const fresh=[...document.querySelectorAll('[aria-label*=\"New chat\" i],[title*=\"New chat\" i],div._5a8ac7a')].find(visible);"
+            + "await new Promise(resolve=>setTimeout(resolve,300));if(cancelled)return;"
+            + "const before=messages();const previous=before.length?before[before.length-1]:null;"
+            + "const attachmentSpecs=" + images.toString() + ";"
+            + "if(attachmentSpecs.length){let fileInput=document.querySelector('input[type=file]');"
+            + "if(!fileInput){const attach=[...document.querySelectorAll('button,[role=button]')].find(el=>el.getClientRects().length>0&&/attach|upload|image|file|添加|上传|图片/i.test((el.getAttribute('aria-label')||'')+' '+(el.getAttribute('title')||'')+' '+(el.innerText||'')));if(attach)attach.click();"
+            + "for(let n=0;n<12&&!fileInput;n++){if(cancelled)return;await new Promise(r=>setTimeout(r,250));fileInput=document.querySelector('input[type=file]');}}"
+            + "if(!fileInput){finish('DeepSeek image upload control is unavailable in the current page');return;}"
+            + "const transfer=new DataTransfer();for(let n=0;n<attachmentSpecs.length;n++){if(cancelled)return;const spec=attachmentSpecs[n];const binary=atob(spec.data);const bytes=new Uint8Array(binary.length);for(let k=0;k<binary.length;k++)bytes[k]=binary.charCodeAt(k);"
+            + "const ext=spec.mime==='image/jpeg'?'jpg':(spec.mime==='audio/mpeg'?'mp3':spec.mime==='audio/mp4'?'m4a':spec.mime.split('/')[1]);const name=spec.name||('api-attachment-'+n+'.'+ext);transfer.items.add(new File([bytes],name,{type:spec.mime}));}"
+            + "fileInput.files=transfer.files;fileInput.dispatchEvent(new Event('input',{bubbles:true}));fileInput.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,700));if(cancelled)return;}"
+            + "const input=[...document.querySelectorAll('#chat-input,textarea,[contenteditable=true]')].find(el=>el.getClientRects().length>0);"
+            + "if(!input){finish('DeepSeek chat input is unavailable. Sign in or complete verification.');return;}"
+            + "input.focus();const value=" + JSONObject.quote(prompt) + ";"
+            + "if(input instanceof HTMLTextAreaElement){const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
+            + "setter.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}"
+            + "else{input.focus();input.textContent='';document.execCommand('insertText',false,value);"
+            + "input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));}"
+            + "if(cancelled)return;const send=sendButton();if(send)send.click();else input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));"
+            + "const readNew=()=>{const nodes=messages();if(!nodes.length||nodes[nodes.length-1]===previous)return '';return String(nodes[nodes.length-1].innerText||'').trim();};"
+            + "const update=()=>{const text=readNew();if(text&&text.length>=lastText.length){if(!text.startsWith(lastText)){finish('DeepSeek revised previously streamed text');return;}"
+            + "const delta=text.slice(lastText.length);if(delta){lastText=text;if(lastText.length>16777216){finish('Provider response exceeds 16 MiB');return;}ApiHubNative.onStreamChunk(id,delta);}"
+            + "if(!stopButton()){clearTimeout(stableTimer);stableTimer=setTimeout(()=>finish(''),1800);}else clearTimeout(stableTimer);}};"
+            + "observer=new MutationObserver(update);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});"
+            + "timer=setTimeout(()=>finish('DeepSeek response timed out after 180 seconds'),180000);update();"
+            + "}catch(e){finish(String(e&&e.message||e));}})();";
+        main.post(() -> evaluateJavascript(script, null));
+    }
+
+    /** Send through Claude's normal website UI, preserving the app-owned browser session. */
+    public void sendClaudePrompt(String requestId, String prompt, StreamCallback callback) {
+        if (!"claude".equals(providerId) || !isProviderPageReady()) {
+            callback.onComplete("Claude provider page is not ready");
+            return;
+        }
+        streams.put(requestId, callback);
+        callback.onResponse(200);
+        String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
+            + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
+            + "let observer=null,timer=null,stableTimer=null,lastText='',finished=false;"
+            + "const visible=el=>!!el&&el.getClientRects().length>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';"
+            + "const messages=()=>[...document.querySelectorAll('div.font-claude-response,[data-is-streaming]')]"
+            + ".filter(el=>!el.parentElement.closest('div.font-claude-response,[data-is-streaming]'));"
+            + "const stopButton=()=>[...document.querySelectorAll('button[data-testid=stop-button],button[aria-label*=Stop i]')].find(visible);"
+            + "const finish=error=>{if(finished)return;finished=true;if(error){const stop=stopButton();if(stop)stop.click();}"
+            + "if(observer)observer.disconnect();clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
+            + "ApiHubNative.onStreamDone(id,error||'');};"
+            + "try{const fresh=[...document.querySelectorAll('a[href=/new],button[aria-label*=New i]')].find(visible);"
+            + "await new Promise(resolve=>setTimeout(resolve,300));"
+            + "const before=messages();const previous=before.length?before[before.length-1]:null;"
+            + "const input=[...document.querySelectorAll('div[data-testid=chat-input] [contenteditable=true],[contenteditable=true],textarea')].find(el=>el.getClientRects().length>0);"
+            + "if(!input){finish('Claude message input is unavailable. Sign in or complete verification.');return;}"
+            + "input.focus();const value=" + JSONObject.quote(prompt) + ";"
+            + "if(input instanceof HTMLTextAreaElement){const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
+            + "setter.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}"
+            + "else{input.textContent='';document.execCommand('insertText',false,value);"
+            + "input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));}"
+            + "const send=[...document.querySelectorAll('button[aria-label*=Send i],button[data-testid=send-button]')].find(visible);"
+            + "if(send)send.click();else input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));"
+            + "const readNew=()=>{const nodes=messages();if(!nodes.length||nodes[nodes.length-1]===previous)return '';return String(nodes[nodes.length-1].innerText||'').trim();};"
+            + "const update=()=>{if(finished)return;const text=readNew();if(text&&text.length>=lastText.length){"
+            + "if(!text.startsWith(lastText)){finish('Claude revised previously streamed text');return;}"
+            + "const delta=text.slice(lastText.length);if(delta){lastText=text;if(lastText.length>16777216){finish('Provider response exceeds 16 MiB');return;}"
+            + "ApiHubNative.onStreamChunk(id,delta);}"
+            + "if(!stopButton()){clearTimeout(stableTimer);stableTimer=setTimeout(()=>finish(''),1800);}else clearTimeout(stableTimer);}};"
+            + "observer=new MutationObserver(update);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});"
+            + "window.__apiHubDomAborters[id]=()=>{const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
+            + "timer=setTimeout(()=>finish('Claude response timed out after 180 seconds'),180000);update();"
+            + "}catch(e){finish(String(e&&e.message||e));}})();";
+        main.post(() -> evaluateJavascript(script, null));
+    }
+
+    /** Provider-specific visible-UI adapters for Gemini, Qwen, Kimi and Doubao. */
+    public void sendDomesticProviderPrompt(String requestId, String prompt, StreamCallback callback) {
+        sendDomesticProviderPrompt(requestId, prompt, new org.json.JSONArray(), callback);
+    }
+
     public void sendDomesticProviderPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback) {
         final String inputSelector;
         final String messageSelector;
@@ -479,7 +587,8 @@ public final class ProviderSessionWebView extends WebView {
             + "const finish=error=>{if(finished)return;finished=true;if(error){const stop=stopButton();if(stop)stop.click();}"
             + "if(observer)observer.disconnect();clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
             + "ApiHubNative.onStreamDone(id,error||'');};"
-            + "try{await new Promise(resolve=>setTimeout(resolve,300));"
+            + "let cancelled=false;window.__apiHubDomAborters[id]=()=>{cancelled=true;const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
+            + "try{await new Promise(resolve=>setTimeout(resolve,300));if(cancelled)return;"
             + "const before=nodes();const previous=before.length?before[before.length-1]:null;"
             + "const imageSpecs=" + images.toString() + ";"
             + "if(imageSpecs.length){"
@@ -493,17 +602,17 @@ public final class ProviderSessionWebView extends WebView {
             + "const transfer=new DataTransfer();for(let n=0;n<imageSpecs.length;n++){const spec=imageSpecs[n];const binary=atob(spec.data);const bytes=new Uint8Array(binary.length);for(let k=0;k<binary.length;k++)bytes[k]=binary.charCodeAt(k);"
             + "const extMap={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','audio/wav':'wav','audio/x-wav':'wav','audio/mpeg':'mp3','audio/mp3':'mp3','audio/ogg':'ogg','audio/flac':'flac','audio/mp4':'m4a','audio/aac':'aac','audio/webm':'webm'};const ext=extMap[spec.mime];if(!ext)throw new Error('Unsupported provider attachment MIME: '+spec.mime);const filename=String(spec.name||((spec.mime.startsWith('audio/')?'api-audio-':'api-image-')+n+'.'+ext)).replace(/[^A-Za-z0-9._-]/g,'_');transfer.items.add(new File([bytes],filename,{type:spec.mime}));}"
             + "fileInput.files=transfer.files;fileInput.dispatchEvent(new Event('input',{bubbles:true}));fileInput.dispatchEvent(new Event('change',{bubbles:true}));"
-            + "let attached=false;for(let n=0;n<48;n++){if(document.querySelectorAll(evidence).length>baseline){attached=true;break;}await new Promise(r=>setTimeout(r,250));}"
+            + "let attached=false;for(let n=0;n<48;n++){if(cancelled)return;if(document.querySelectorAll(evidence).length>baseline){attached=true;break;}await new Promise(r=>setTimeout(r,250));}"
             + "if(!attached){finish('Provider accepted the file input but no new attachment preview appeared; refusing to send text-only');return;}}"
             + "const input=[...document.querySelectorAll(inputSelector)].find(visible);"
             + "if(!input){finish('Provider composer is unavailable. Sign in or complete verification.');return;}"
-            + "input.focus();const value=" + JSONObject.quote(prompt) + ";"
+            + "if(cancelled)return;input.focus();const value=" + JSONObject.quote(prompt) + ";"
             + "if(input instanceof HTMLTextAreaElement){const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
             + "setter.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}"
             + "else{input.textContent='';document.execCommand('insertText',false,value);"
             + "input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));}"
             + "await new Promise(resolve=>setTimeout(resolve,350));"
-            + "const send=[...document.querySelectorAll(sendSelector)].find(visible);"
+            + "if(cancelled)return;const send=[...document.querySelectorAll(sendSelector)].find(visible);"
             + "if(send)send.click();else input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));"
             + "const readNew=()=>{const current=nodes();if(!current.length||current[current.length-1]===previous)return '';return String(current[current.length-1].innerText||current[current.length-1].textContent||'').trim();};"
             + "const update=()=>{if(finished)return;const text=readNew();if(text&&text.length>=lastText.length){"
@@ -511,7 +620,6 @@ public final class ProviderSessionWebView extends WebView {
             + "const delta=text.slice(lastText.length);if(delta){lastText=text;if(lastText.length>16777216){finish('Provider response exceeds 16 MiB');return;}ApiHubNative.onStreamChunk(id,delta);}"
             + "if(!stopButton()){clearTimeout(stableTimer);stableTimer=setTimeout(()=>finish(''),1800);}else clearTimeout(stableTimer);}};"
             + "observer=new MutationObserver(update);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});"
-            + "window.__apiHubDomAborters[id]=()=>{const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
             + "timer=setTimeout(()=>finish('Provider response timed out after 180 seconds'),180000);update();"
             + "}catch(e){finish(String(e&&e.message||e));}})();";
         main.post(() -> evaluateJavascript(script, null));
