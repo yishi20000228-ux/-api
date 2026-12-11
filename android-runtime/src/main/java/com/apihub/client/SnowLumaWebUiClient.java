@@ -45,8 +45,8 @@ public final class SnowLumaWebUiClient {
 
     public static synchronized JSONObject syncAccounts(Context context, int port, String wsUrl) throws Exception {
         if (port < 1024 || port > 65535) throw new IllegalArgumentException("SnowLuma WebUI 端口无效");
-        if (wsUrl == null || !(wsUrl.startsWith("ws://127.0.0.1:") || wsUrl.startsWith("wss://127.0.0.1:"))) {
-            throw new IllegalArgumentException("OneBot 地址必须指向本机回环接口");
+        if (!"ws://127.0.0.1:6199/ws".equals(wsUrl)) {
+            throw new IllegalArgumentException("OneBot 地址必须是 API Hub 管理的本机端点 ws://127.0.0.1:6199/ws");
         }
 
         String password = findFreshBootstrapPassword(context);
