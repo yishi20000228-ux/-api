@@ -6,9 +6,9 @@ concurrency:
 
 on:
   push:
-    branches: [main]
+    branches: [main, ui/wenku8-inspired-clean, feat/unified-web-to-api-gateway]
   pull_request:
-    branches: [main]
+    branches: [main, ui/wenku8-inspired-clean]
 
 jobs:
   tests:
