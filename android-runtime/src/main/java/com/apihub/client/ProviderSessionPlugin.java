@@ -125,8 +125,8 @@ public class ProviderSessionPlugin extends Plugin {
     private JSObject startLocalServer() throws Exception {
         ProviderSessionWebView session = activeSession;
         if (session == null || !session.isProviderPageReady()
-                || (!"chatgpt".equals(session.getProviderId()) && !"deepseek".equals(session.getProviderId()) && !"claude".equals(session.getProviderId()))) {
-            throw new IllegalStateException("请先完成 ChatGPT、DeepSeek 或 Claude 官方网页登录。");
+                || (!"chatgpt".equals(session.getProviderId()) && !"deepseek".equals(session.getProviderId()) && !"claude".equals(session.getProviderId()) && !"doubao".equals(session.getProviderId()) && !"kimi".equals(session.getProviderId()) && !"qwen".equals(session.getProviderId()))) {
+            throw new IllegalStateException("请先完成 ChatGPT、DeepSeek、Claude、豆包、Kimi 或 Qwen 官方网页登录。");
         }
         String key = ApiKeyStore.getOrCreate(getContext());
         android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
