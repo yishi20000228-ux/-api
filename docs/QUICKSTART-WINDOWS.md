@@ -5,7 +5,7 @@ This portable Windows build runs its own local API service. It does not require 
 ## First use
 
 1. Extract the Windows ZIP package.
-2. Double-click start.cmd.
+2. Double-click install.cmd for a per-user installation without administrator rights. For a portable run, double-click start.cmd instead.
 3. API Hub opens its dashboard at http://127.0.0.1:3456 and launches a dedicated Chrome or Edge profile.
 4. In the provider selector, choose ChatGPT or DeepSeek, then click **打开官方登录页**.
 5. Complete the provider's normal official sign-in in the visible browser.
@@ -32,7 +32,7 @@ Use the API Hub-generated key as the Bearer token in your OpenAI-compatible clie
 
 ## Stop and support boundary
 
-- Use the dashboard's stop control or double-click stop.cmd.
+- Use the dashboard's stop control or double-click stop.cmd. Run uninstall.cmd to remove the app while preserving the local provider profile and API key.
 - Chrome or Edge must already be installed.
 - ChatGPT and DeepSeek are the only website adapters wired in this build. Claude, Doubao, Gemini, Kimi and Qwen are not yet API-ready.
 - Tool calling, image input and unsupported generation parameters are rejected.
