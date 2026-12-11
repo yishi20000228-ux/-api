@@ -515,12 +515,13 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
     return;
   }
   button.disabled = true;
+  button.textContent = "正在准备…";
   const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
   try {
     if (plugin.astrBotRuntimeStatus && plugin.startAstrBotRuntime && plugin.qqConsoleStatus) {
       const runtime = await plugin.astrBotRuntimeStatus();
       if (!runtime.astrbotAvailable) throw new Error("请先安装 AstrBot，再使用一键扫码流程。");
-      message.textContent = "正在重启 AstrBot，并自动配置本机 OneBot v11 服务端…";
+      message.textContent = "正在启动 QQ 酒馆服务并准备扫码窗口…";
       await plugin.startAstrBotRuntime();
       let ready = false;
       for (let i = 0; i < 90; i++) {
@@ -611,7 +612,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
       if (!protocolReady) throw new Error("SnowLuma 未能在 45 秒内启动。请查看协议端日志。");
       await plugin.startLinuxQQ();
       $("#qq-status").textContent = "等待 QQ 扫码";
-      message.textContent = "QQ 扫码桌面已打开，SnowLuma 已启动。请用手机 QQ 扫码；API Hub 会自动发现在线账号并配置 OneBot。";
+      message.textContent = "QQ 酒馆扫码窗口已打开。请用手机 QQ 扫码；账号发现与 OneBot 配置会在登录后自动进行。";
       if (plugin.syncSnowLumaOneBot) {
         let linked = false;
         let consentPending = false;
@@ -635,7 +636,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
             consentPending = true;
             $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
             $("#qq-snowluma-consent").hidden = false;
-            message.textContent = sync.message + " 请先阅读上方协议内容，再明确确认。";
+            message.textContent = sync.message + " 请阅读协议后在下方确认；未确认前不会启用协议端。";
             break;
           }
           if (sync.waitingForQrLogin) {
@@ -671,7 +672,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
     await refreshSnowLumaRuntimeStatus();
   } catch (error) {
     message.textContent = error.message || "启动 QQ 扫码桌面失败";
-  } finally { button.disabled = false; }
+  } finally { button.disabled = false; button.textContent = "QQ 酒馆"; }
 });
 $("#qq-linux-desktop-install")?.addEventListener("click", async () => {
   const plugin = providerPlugin();
