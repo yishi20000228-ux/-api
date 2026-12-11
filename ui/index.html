@@ -67,7 +67,7 @@
         </article>
         <article class="card"><h2>上游服务配置</h2><p>API Hub 负责统一路由；模型服务商在网关主机配置，客户端无需逐个填写供应商密钥。</p><ol class="steps"><li>官方 API：在 Windows 的 API Hub 配置文件中添加 Provider 地址、模型 ID 和密钥。</li><li>网页会话转 API：运行一次网页登录授权，启用 Token-Free Gateway。</li><li>重启 API Hub，控制台会自动读取实际发布的模型。</li></ol><a class="doc-link" href="https://github.com/yishi20000228-ux/-api/blob/feat/unified-web-to-api-gateway/docs/QUICKSTART-WINDOWS.md" target="_blank" rel="noopener">打开 Windows 配置说明 ↗</a></article>
         <article class="card"><h2>连接诊断</h2><div id="diagnostics" class="diagnostics"><div class="diag-row"><span>网关地址</span><b>未检测</b></div><div class="diag-row"><span>API 鉴权</span><b>未检测</b></div><div class="diag-row"><span>模型列表</span><b>未检测</b></div></div><button class="button secondary" id="run-diagnostics">重新检测</button></article>
-        <article class="card"><h2>安全边界</h2><ul class="safety-list"><li>API Hub client key 只用于访问你自己的网关。</li><li>内部 TFG_API_KEY 和 LiteLLM master key 不要填在这里。</li><li>不要将 4010、3456 或 Chrome CDP 9222 暴露到公网。</li><li>网页登录会话保留在授权设备本机，不上传给 API Hub 云服务。</li><li>手机和电脑默认独立保存设置，不自动同步密钥。</li></ul></article>
+        <article class="card"><h2>安全边界</h2><ul class="safety-list"><li>API Hub client key 只用于访问你自己的网关。</li><li>内部 TFG_API_KEY 和 LiteLLM master key 不要填在这里。</li><li>本机 API 仅监听 127.0.0.1；浏览器控制通道不开放网络调试端口。</li><li>网页登录会话保留在授权设备本机，不上传给 API Hub 云服务。</li><li>手机和电脑默认独立保存设置，不自动同步密钥。</li></ul></article>
       </div>
     </section>
   </main>
