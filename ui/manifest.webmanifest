@@ -1,7 +1,7 @@
 {
   "name": "API Hub",
   "short_name": "API Hub",
-  "description": "独立 AI API 与长期记忆工作台",
+  "description": "统一 AI API 网关控制台",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f7f6f3",

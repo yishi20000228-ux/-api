@@ -1,89 +1,65 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f7f6f3">
-  <meta name="description" content="简洁、私密的 AI 对话与长期记忆工作空间">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/app.css">
-  <title>API Hub · AI Workspace</title>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f7f6f3"><meta name="description" content="API Hub 统一 AI API 网关控制台">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/app.css">
+  <title>API Hub · API Gateway</title>
 </head>
 <body>
-  <div class="shell">
-    <aside class="sidebar">
-      <div class="brand"><img class="brand-mark" src="/icon.svg" alt="" aria-hidden="true"><span>API Hub<small>AI WORKSPACE</small></span></div>
-      <nav aria-label="主导航">
-        <button class="nav active" data-page="chat" aria-current="page"><span aria-hidden="true">◉</span> 对话</button>
-        <button class="nav" data-page="memories"><span aria-hidden="true">◇</span> 长期记忆</button>
-        <button class="nav" data-page="settings"><span aria-hidden="true">⚙</span> 连接设置</button>
-      </nav>
-      <div class="side-foot"><span class="status-dot"></span><span id="connection-label">尚未连接</span></div>
-    </aside>
-    <main class="main">
-      <header class="topbar">
-        <div><div class="eyebrow">PERSONAL AI WORKSPACE</div><h1 id="page-title">对话</h1></div>
-        <button id="mobile-settings" class="icon-btn" aria-label="连接设置">⚙</button>
-      </header>
-      <section id="page-chat" class="page active">
-        <div class="chat-toolbar">
-          <label for="model-select">模型</label>
-          <select id="model-select" aria-label="选择模型"><option value="">先配置 API 连接</option></select>
-          <span id="chat-mode" class="mode-pill">记忆增强</span>
-          <label class="switch"><input id="memory-toggle" type="checkbox" checked><span></span>记忆召回</label>
-          <label class="switch"><input id="stream-toggle" type="checkbox" checked><span></span>流式输出</label>
-          <label class="switch"><input id="memory-capture-toggle" type="checkbox"><span></span>保存我的发言</label>
-          <button id="clear-chat" class="quiet">清空对话</button>
-        </div>
-        <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions text" aria-label="对话内容"><div class="welcome"><div class="welcome-icon">✳</div><h2>准备好开始了</h2><p>连接一个模型服务商，就可以在这里聊天。</p></div></div>
-        <form id="chat-form" class="composer"><textarea id="prompt" rows="1" aria-label="输入消息" placeholder="输入消息…（Enter 发送，Shift + Enter 换行）" required></textarea><button id="cancel-btn" class="cancel-btn" type="button" hidden>停止</button><button id="send-btn" type="submit" aria-label="发送">↑</button></form>
-        <div class="composer-note">请求直接发送到当前配置的模型服务商 · 对话记录保存在本机</div>
-      </section>
-      <section id="page-memories" class="page">
-        <div class="section-intro"><div><h2>长期记忆</h2><p>查看、添加或删除保存在本机的记忆。</p></div><div class="section-actions"><button id="export-backup" class="quiet">导出备份</button><button id="import-backup" class="quiet">导入备份</button><button id="import-web-capture" class="quiet">导入网页回答</button><input id="backup-file" type="file" accept="application/json,.json" hidden><input id="web-capture-file" type="file" accept="application/json,.json" hidden><button id="add-memory" class="primary">＋ 添加记忆</button></div></div><p id="backup-status" class="form-status" role="status" aria-live="polite"></p>
-        <form id="memory-search-form" class="memory-search"><input id="memory-query" placeholder="搜索记忆内容或标签…"><button class="quiet" type="submit">搜索</button><button id="clear-memory-search" class="quiet" type="button">清除</button></form>
-        <div id="memory-list" class="memory-list"><div class="empty-state">连接后加载记忆。</div></div>
-      </section>
-      <section id="page-settings" class="page">
-        <div class="settings-grid">
-          <article class="panel">
-            <h2>连接设置</h2><p class="muted">手机可独立直连 OpenAI 兼容服务；电脑可继续使用本地 API Hub 网关。</p>
-            <label>运行模式<select id="connection-mode"><option value="standalone">独立设备模式（直连模型服务）</option><option value="gateway">API Hub 网关模式（连接自有服务器）</option></select></label>
-            <label>模型服务地址<input id="provider-url" type="url" autocomplete="url" placeholder="https://api.openai.com/v1"></label>
-            <label>模型名称<input id="provider-model" type="text" autocomplete="off" placeholder="例如 gpt-4o-mini"></label>
-            <label>模型 API 密钥<input id="api-key" type="password" autocomplete="off" placeholder="sk-…"></label>
-            <p class="muted">Android 使用系统 Keystore 加密保存密钥；网页端仅保存在当前会话。模型请求直接发送给你填写的服务商；服务商需支持浏览器跨域访问。</p>
-            <label>API Hub 网关地址（仅网关模式）<input id="server-url" type="url" autocomplete="url" placeholder="例如 http://192.168.1.10:8080"></label>
-            <label class="switch"><input id="remember-key" type="checkbox" disabled><span></span>Android 自动使用系统安全存储</label>
-            <div class="actions"><button id="save-settings" class="primary">保存并测试连接</button><button id="forget-settings" class="quiet">清除本机密钥</button></div>
-            <p id="settings-status" class="form-status" role="status"></p>
-          </article>
-          <article class="panel">
-            <h2>隐私说明</h2>
-            <ul class="privacy-list">
-              <li>Android 密钥使用系统 Keystore 加密；网页端密钥仅保存在当前会话。聊天记录和本机记忆保存在当前设备。</li>
-              <li>独立设备模式下，相关本机记忆会随请求发送给当前模型服务商；关闭记忆召回可避免注入。</li>
-              <li>关闭对话页的“记忆召回”开关，可使用不注入记忆的 API。</li>
-              <li>“保存我的发言”默认关闭；打开后只保存成功请求中的用户发言，不保存模型回复。为确保保存成功，本次请求会自动使用非流式模式。</li>
-              <li>不要把密码、Cookie、恢复码或 API 密钥保存为记忆。</li>
-              <li>当前版本不提供端到端加密；请保护运行设备和数据库文件。</li>
-              <li>独立设备模式不依赖电脑或同一 Wi-Fi；跨设备同步默认关闭。</li>
-            </ul>
-          </article>
-          <article class="panel health-panel"><h2>服务状态</h2><div id="health-list"><div class="health-row"><span>模型服务</span><b>未检测</b></div><div class="health-row"><span>记忆服务</span><b>未检测</b></div></div><button id="refresh-health" class="quiet">重新检测</button></article>
-        </div>
-      </section>
-    </main>
-  </div>
-  <dialog id="memory-dialog">
-    <form method="dialog" id="memory-form">
-      <div class="dialog-head"><h2 id="memory-dialog-title">添加一条记忆</h2><button class="icon-btn" value="cancel" aria-label="关闭">×</button></div>
-      <label>记忆内容<textarea id="memory-content" rows="5" required maxlength="20000" placeholder="例如：我喜欢简洁的界面和中文回复。"></textarea></label>
-      <label>标签（用逗号分隔）<input id="memory-tags" placeholder="偏好,沟通"></label>
-      <div class="dialog-actions"><button class="quiet" value="cancel">取消</button><button id="save-memory" class="primary" value="default">保存记忆</button></div>
-    </form>
-  </dialog>
-  <script src="/app.js" defer></script>
-</body>
-</html>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="#" aria-label="API Hub 首页"><img src="/icon.svg" alt=""><span><b>API Hub</b><small>API GATEWAY</small></span></a>
+    <nav><button class="nav active" data-page="console">概览与接口</button><button class="nav" data-page="settings">网关连接</button></nav>
+    <div class="sidebar-foot"><i class="dot" id="side-dot"></i><span id="side-status">等待连接</span></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><p class="eyebrow">LOCAL AI API GATEWAY</p><h1 id="page-title">API 控制台</h1></div><button id="refresh-all" class="button secondary">刷新状态</button></header>
+    <section id="page-console" class="page active">
+      <div class="welcome-row"><div><h2>统一 API 入口</h2><p>配置一次，供 DSH、OCS、OpenAI SDK 和其他兼容客户端调用。这里不提供聊天功能。</p></div><span class="status-chip" id="gateway-status">检查中</span></div>
+      <div class="stats">
+        <article class="card stat"><span>网关状态</span><strong id="health-value">检测中</strong><small id="health-detail">正在连接本机服务</small></article>
+        <article class="card stat"><span>已发布模型</span><strong id="model-count">—</strong><small>来自真实 /v1/models</small></article>
+        <article class="card stat"><span>API 协议</span><strong>OpenAI Compatible</strong><small>Chat Completions · SSE</small></article>
+      </div>
+      <article class="card endpoint-card">
+        <div class="card-head"><div><h2>客户端接入信息</h2><p>复制到第三方软件即可使用。</p></div></div>
+        <label>Base URL</label><div class="copy-line"><code id="base-url">http://127.0.0.1:4010/v1</code><button class="button secondary" id="copy-base">复制</button></div>
+        <label>API Key</label><div class="copy-line"><code id="key-preview">尚未验证</code><button class="button secondary" id="copy-key" disabled>复制密钥</button></div>
+        <p class="hint">API Hub client key 与上游模型密钥、TFG_API_KEY、LiteLLM master key 不同。不要公开网关端口或密钥。</p>
+        <div class="quick-actions"><button class="button primary" id="copy-curl">复制 cURL 示例</button><button class="button secondary" id="reload-models">读取模型</button><button class="button secondary" id="open-settings">连接设置</button></div>
+      </article>
+      <article class="card">
+        <div class="card-head"><div><h2>已发布模型</h2><p>模型 ID 由上游实际返回，不会猜测或伪造。</p></div><span class="subtle" id="models-updated">尚未读取</span></div>
+        <div id="model-list" class="model-list"><div class="empty">先配置网关地址和 API Hub client key。</div></div>
+      </article>
+      <article class="card api-tester">
+        <div class="card-head"><div><h2>接口调试</h2><p>发送一次原始 API 请求，检查响应 JSON 或 SSE；不保存聊天记录。</p></div><span class="subtle">POST /v1/chat/completions</span></div>
+        <div class="tester-toolbar"><label>模型<select id="test-model"><option value="">先读取模型列表</option></select></label><label class="inline-check"><input id="test-stream" type="checkbox"> 流式请求（SSE）</label></div>
+        <label for="request-json">请求 JSON</label><textarea id="request-json" spellcheck="false" rows="9"></textarea>
+        <div class="tester-actions"><button class="button primary" id="send-test">发送测试请求</button><button class="button secondary" id="reset-request">恢复示例</button><button class="button secondary" id="copy-request">复制请求 JSON</button></div>
+        <div class="response-head"><b>响应结果</b><span id="response-meta">尚未发送</span></div><pre id="response-output" class="response-output">响应内容会显示在这里。</pre>
+      </article>
+      <article class="card"><h2>标准 API 路由</h2><div class="route-list"><div><code>GET /v1/models</code><span>获取模型列表</span></div><div><code>POST /v1/chat/completions</code><span>非流式 JSON / SSE 流式生成</span></div></div><p class="hint">网页会话转换模型与官方 API 能力不同。未实现的参数、图片输入等会明确返回错误，不会静默忽略。具体差异见项目文档。</p></article>
+    </section>
+    <section id="page-settings" class="page">
+      <div class="settings-intro"><h2>网关连接设置</h2><p>把 API Hub 控制台连接到正在运行的网关。上游模型在 Windows 网关端统一配置。</p></div>
+      <div class="settings-grid">
+        <article class="card">
+          <h2>连接 API Hub</h2>
+          <label>网关管理地址<input id="server-url" type="url" autocomplete="url" placeholder="http://127.0.0.1:8080"></label>
+          <p class="hint">Windows 本机通常使用 http://127.0.0.1:8080；手机连接电脑时填写电脑局域网 IP，例如 http://192.168.1.20:8080。</p>
+          <label>API Hub client key<input id="api-key" type="password" autocomplete="off" placeholder="粘贴 start.ps1 输出的 API Hub client key"></label>
+          <p class="hint" id="key-storage-hint">密钥仅保存在当前设备；Android 使用系统 Keystore。</p>
+          <div class="settings-actions"><button class="button primary" id="save-settings">保存并验证</button><button class="button secondary" id="forget-key">清除本机密钥</button></div>
+          <p id="settings-status" class="form-status" role="status"></p>
+        </article>
+        <article class="card"><h2>上游服务配置</h2><p>API Hub 负责统一路由；模型服务商在网关主机配置，客户端无需逐个填写供应商密钥。</p><ol class="steps"><li>官方 API：在 Windows 的 API Hub 配置文件中添加 Provider 地址、模型 ID 和密钥。</li><li>网页会话转 API：运行一次网页登录授权，启用 Token-Free Gateway。</li><li>重启 API Hub，控制台会自动读取实际发布的模型。</li></ol><a class="doc-link" href="https://github.com/yishi20000228-ux/-api/blob/feat/unified-web-to-api-gateway/docs/QUICKSTART-WINDOWS.md" target="_blank" rel="noopener">打开 Windows 配置说明 ↗</a></article>
+        <article class="card"><h2>连接诊断</h2><div id="diagnostics" class="diagnostics"><div class="diag-row"><span>网关地址</span><b>未检测</b></div><div class="diag-row"><span>API 鉴权</span><b>未检测</b></div><div class="diag-row"><span>模型列表</span><b>未检测</b></div></div><button class="button secondary" id="run-diagnostics">重新检测</button></article>
+        <article class="card"><h2>安全边界</h2><ul class="safety-list"><li>API Hub client key 只用于访问你自己的网关。</li><li>内部 TFG_API_KEY 和 LiteLLM master key 不要填在这里。</li><li>不要将 4010、3456 或 Chrome CDP 9222 暴露到公网。</li><li>网页登录会话保留在授权设备本机，不上传给 API Hub 云服务。</li><li>手机和电脑默认独立保存设置，不自动同步密钥。</li></ul></article>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/app.js" defer></script>
+</body></html>

@@ -1,4 +1,4 @@
-from gateway.app import build_memory_system_message, extract_last_user_text
+from gateway.app import build_memory_system_message, extract_last_user_text, memory_recall_requested, web_session_compatibility_error
 
 
 def test_extract_last_user_message_supports_text_parts():
@@ -403,3 +403,49 @@ def test_metrics_endpoint_is_authenticated_and_uses_low_cardinality_labels(monke
     assert 'route="metrics"' in response.text
     assert gateway.metric_route("/memory/v1/memories/private-record-id") == "memory_proxy"
     assert "private-record-id" not in response.text
+
+
+
+def test_memory_recall_is_opt_in_for_api_compatibility():
+    assert memory_recall_requested(None) is False
+    assert memory_recall_requested("") is False
+    assert memory_recall_requested("false") is False
+    assert memory_recall_requested("true") is True
+    assert memory_recall_requested(" TRUE ") is True
+
+
+
+def test_web_session_rejects_parameters_that_the_adapter_would_ignore():
+    base = {"model": "web-deepseek-chat", "messages": [{"role": "user", "content": "hello"}]}
+    assert web_session_compatibility_error(base) is None
+    assert web_session_compatibility_error({**base, "temperature": 0.2}) is not None
+    assert web_session_compatibility_error({**base, "max_tokens": 200}) is not None
+    assert web_session_compatibility_error({**base, "response_format": {"type": "json_object"}}) is not None
+    assert web_session_compatibility_error({**base, "n": 2}) is not None
+
+
+def test_web_session_rejects_image_payload_instead_of_silently_dropping_it():
+    payload = {
+        "model": "web-claude",
+        "messages": [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Describe this"},
+                {"type": "image_url", "image_url": {"url": "https://example.invalid/image.png"}},
+            ],
+        }],
+    }
+    error = web_session_compatibility_error(payload)
+    assert error is not None
+    assert "cannot process image_url" in error
+
+
+def test_official_api_model_keeps_normal_parameters():
+    payload = {
+        "model": "deepseek-chat",
+        "messages": [{"role": "user", "content": "hello"}],
+        "temperature": 0.2,
+        "max_tokens": 100,
+        "response_format": {"type": "json_object"},
+    }
+    assert web_session_compatibility_error(payload) is None

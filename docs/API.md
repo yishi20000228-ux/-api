@@ -4,7 +4,7 @@ The standalone stack exposes three public application ports by default on loopba
 
 | Service | Default URL | Purpose |
 |---|---|---|
-| Web UI / PWA | http://127.0.0.1:8080 | Chinese chat UI, memory controls and settings |
+| Web UI / PWA | http://127.0.0.1:8080 | API-only console, model discovery, Base URL / API Key copy, raw JSON/SSE request testing and gateway connection settings |
 | Direct model API | http://127.0.0.1:4000/v1 | Localhost-only LiteLLM endpoint for administration/debugging |
 | Memory-aware API | http://127.0.0.1:4010/v1 | Authenticated gateway with optional recall and opt-in capture |
 | Raw memory API | http://127.0.0.1:8010 | Internal memory service; UI should use the gateway proxy |
@@ -46,12 +46,12 @@ The gateway accepts the client bearer key and forwards supported OpenAI-compatib
 - Adds a request ID when the client does not supply a valid `X-Request-ID`, forwards it upstream, and returns it in the response.
 - Limits request bodies to 10 MiB by default (`MAX_REQUEST_BYTES`).
 - Passes SSE through without buffering, closes upstream resources on disconnect, and emits an in-band SSE error if no chunk arrives within `STREAM_IDLE_TIMEOUT_SECONDS`.
-- Retrieves relevant memories and injects them as explicitly untrusted context by default.
-- Can disable recall for one request with `X-Memory-Recall: false`.
+- Preserves normal model API semantics by keeping memory recall **off by default**. A client must explicitly send `X-Memory-Recall: true` to inject local memories as untrusted context.
+- `X-Memory-Recall: false` (or omitting the header) guarantees no memory injection for that request.
 - Saves only the latest user text when `X-Memory-Capture: true` is set and the request succeeds with a non-streaming response. The memory write runs after the model response is sent, so optional capture latency is not added to the response path. Capture is opt-in in the UI and filters common secret-like patterns; this is a safety filter, not a complete DLP system.
 - Uses separate model and memory HTTP connection pools. Model calls are limited to `UPSTREAM_MAX_CONCURRENCY` in-flight requests per gateway worker (default 48); if the slot is not available within `UPSTREAM_QUEUE_TIMEOUT_SECONDS` (default 0.25s), the gateway returns an OpenAI-style `429` with `Retry-After: 1`. A streaming request holds its slot until the stream ends, times out, or is closed.
 
-The UI's **记忆召回** switch controls recall independently from **保存我的发言**. If capture is enabled while stream mode is selected, the UI switches that request to non-streaming so it can confirm success before saving the user turn.
+The UI does not inject memory or capture request content. Memory recall and capture are API-only opt-ins controlled by explicit request headers from the calling client.
 
 ## Memory proxy endpoints
 
@@ -98,3 +98,32 @@ The k6 profile sends a fixed arrival rate instead of waiting for previous reques
 The gateway CORS allowlist is configured by `CORS_ORIGINS`. Add exact origins only when browser clients call port 4010 directly. Nginx serves the PWA same-origin and allows only `http://localhost` for the Capacitor Android WebView; it does not reflect arbitrary Origin headers.
 
 Ports bind to 127.0.0.1 by default. For Android or other clients on a trusted private Wi-Fi, set `UI_BIND_ADDRESS=0.0.0.0` for the UI and/or `API_BIND_ADDRESS=0.0.0.0` for the gateway on port 4010. Port 4000 remains localhost-only. Restrict access with the Windows private-network firewall and use only a trusted LAN. HTTP sends the key unencrypted; never expose these ports to the public internet.
+
+
+## Web-session adapters (websites to API)
+
+API Hub can route model aliases through a local Token-Free Gateway instance. This is a protocol-conversion backend, not a chat UI. Configure the local adapter after authorizing the desired accounts:
+
+- `TFG_BASE_URL=http://host.docker.internal:3456/v1`
+- `TFG_API_KEY=<local gateway key>`
+- `TFG_MODELS=<comma-separated exact IDs from TFG /v1/models>`
+
+The config generator creates `web-<model-id>` aliases and routes them through LiteLLM. Clients continue to use the normal API Hub endpoint `http://127.0.0.1:4010/v1` with `API_HUB_KEY`. Never expose Chrome CDP (9222); keep TFG on loopback. Setup and platform limitations: [WEB-TO-API-GATEWAY.md](WEB-TO-API-GATEWAY.md).
+
+## Web-session conversion versus official model APIs
+
+The outer API contract is OpenAI-compatible, but the upstream execution method is different. An official provider API is a first-party machine interface; a web-session adapter drives the provider's signed-in website and translates the result. The adapter is therefore a compatibility layer, not a way to turn a website into the provider's full official API.
+
+| Capability | Official provider API | Browser-session conversion |
+|---|---|---|
+| Chat Completions | Native, provider-documented | Normalized by the adapter; website changes can break it |
+| Streaming | Native token/event stream where supported | Reconstructed from browser response; timing and chunk boundaries vary |
+| Tool/function calling | Native structured tool protocol where supported | Converted into prompt instructions and parsed from generated text; less deterministic |
+| Images / vision | Available on supported models | Not guaranteed; current adapter extracts text parts and does not forward image payloads |
+| Token usage / billing | Provider-reported usage and official billing | Estimated from text; not authoritative billing data |
+| Embeddings, audio, video, fine-tuning, batch, Responses API | Depends on provider's documented endpoints | Not provided by the current web-session Chat Completions implementation |
+| Reliability / limits | Published API behavior, API credentials, documented quotas | Depends on browser session, website UI, account entitlements and website-side limits |
+
+**What API Hub normalizes:** API key authentication at the gateway, model aliases, `GET /v1/models`, `POST /v1/chat/completions`, JSON responses and SSE transport. The model's actual capabilities still depend on its upstream adapter.
+
+For broadest compatibility today, use `POST /v1/chat/completions`. API Hub now rejects unsupported web-session parameters (including temperature, token limits, top_p, stop sequences, penalties, JSON response format, logprobs and image inputs) with HTTP 400 instead of silently pretending to honor them. `web-*` responses carry `X-API-Hub-Upstream-Mode: web-session` and `X-API-Hub-Compatibility-Warnings: estimated-usage,emulated-tools`. Prefer an official provider API route when you need unsupported features. Protocol compatibility does not make upstream implementations identical.

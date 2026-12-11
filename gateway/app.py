@@ -136,7 +136,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="AI API Hub Memory-Aware Gateway",
     version="0.2.0",
-    description="OpenAI-compatible proxy with optional, local memory retrieval.",
+    description="OpenAI-compatible API gateway with opt-in local memory retrieval.",
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -235,6 +235,65 @@ def extract_last_user_text(messages: Any) -> str:
             ]
             return " ".join(parts).strip()[:500]
     return ""
+
+
+WEB_UNSUPPORTED_PARAMETERS = (
+    "temperature",
+    "max_tokens",
+    "max_completion_tokens",
+    "top_p",
+    "stop",
+    "presence_penalty",
+    "frequency_penalty",
+    "logit_bias",
+    "logprobs",
+    "top_logprobs",
+    "seed",
+    "response_format",
+    "stream_options",
+    "parallel_tool_calls",
+    "functions",
+    "function_call",
+    "modalities",
+    "audio",
+    "prediction",
+)
+
+
+def web_session_compatibility_error(payload: dict[str, Any]) -> str | None:
+    """Fail clearly instead of silently dropping unsupported official API fields."""
+    model = payload.get("model")
+    if not isinstance(model, str) or not model.startswith("web-"):
+        return None
+
+    for parameter in WEB_UNSUPPORTED_PARAMETERS:
+        if parameter in payload and payload[parameter] is not None:
+            return (
+                f"The web-session model '{model}' does not support the '{parameter}' "
+                "parameter. Use an official provider API model for this capability."
+            )
+    if payload.get("n", 1) != 1:
+        return f"The web-session model '{model}' supports n=1 only."
+    messages = payload.get("messages", [])
+    if isinstance(messages, list):
+        for message in messages:
+            if not isinstance(message, dict):
+                continue
+            content = message.get("content")
+            if isinstance(content, list) and any(
+                isinstance(part, dict) and part.get("type") == "image_url"
+                for part in content
+            ):
+                return (
+                    f"The web-session model '{model}' cannot process image_url payloads "
+                    "through the current adapter. Use a vision-capable official API model."
+                )
+    return None
+
+
+def memory_recall_requested(header_value: str | None) -> bool:
+    """Memory is opt-in so API calls preserve normal model API semantics."""
+    return (header_value or "").strip().lower() == "true"
 
 
 def build_memory_system_message(records: Any) -> dict[str, str] | None:
@@ -571,8 +630,12 @@ async def chat_completions(request: Request, _: Auth) -> Response:
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="Request body must be a JSON object.")
 
+    compatibility_error = web_session_compatibility_error(payload)
+    if compatibility_error:
+        raise HTTPException(status_code=400, detail=compatibility_error)
+
     query = extract_last_user_text(payload.get("messages"))
-    recall_enabled = request.headers.get("x-memory-recall", "true").lower() != "false"
+    recall_enabled = memory_recall_requested(request.headers.get("x-memory-recall"))
     records = await retrieve_memory(query) if recall_enabled else []
     memory_message = build_memory_system_message(records)
     if memory_message:
@@ -589,6 +652,9 @@ async def chat_completions(request: Request, _: Auth) -> Response:
         body,
         stream=is_stream,
     )
+    if isinstance(payload.get("model"), str) and payload["model"].startswith("web-"):
+        response.headers["X-API-Hub-Upstream-Mode"] = "web-session"
+        response.headers["X-API-Hub-Compatibility-Warnings"] = "estimated-usage,emulated-tools"
     if (
         not is_stream
         and response.status_code < 400
