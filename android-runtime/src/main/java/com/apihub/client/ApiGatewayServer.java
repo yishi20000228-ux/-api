@@ -132,11 +132,17 @@ public final class ApiGatewayServer extends NanoHTTPD {
                     .put("operations", audio ? new JSONArray().put("transcriptions") : new JSONArray())
                     .put("formats", audio ? new JSONArray().put("wav").put("mp3").put("ogg").put("flac").put("mp4").put("aac").put("webm") : new JSONArray())
                     .put("max_bytes", audio ? 20 * 1024 * 1024 : 0).put("live_e2e_verified", false));
-                capabilities.put("audio_output", new JSONObject().put("supported", false));
+                capabilities.put("audio_output", new JSONObject().put("supported", "doubao".equals(provider))
+                    .put("status", "doubao".equals(provider) ? "experimental" : "unsupported")
+                    .put("mode", "doubao".equals(provider) ? "visible_ui_read_aloud_capture" : "none")
+                    .put("formats", "doubao".equals(provider) ? new JSONArray().put("wav") : new JSONArray())
+                    .put("live_e2e_verified", false));
                 capabilities.put("streaming", new JSONObject().put("supported", true).put("transport", "server_sent_events"));
             } catch (Exception ignored) {}
             return json(Response.Status.OK, capabilities);
         }
+
+        if ("POST".equals(method) && "/v1/audio/speech".equals(path)) return handleDoubaoSpeech(session);
 
         if ("POST".equals(method) && "/v1/audio/transcriptions".equals(path)) {
             if (!"gemini".equals(providerSession == null ? "" : providerSession.getProviderId()) && !"doubao".equals(providerSession == null ? "" : providerSession.getProviderId())) {
@@ -175,6 +181,110 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
 
         return jsonError(Response.Status.NOT_FOUND, "not_found", "Route not found");
+    }
+
+    private Response handleDoubaoSpeech(IHTTPSession session) {
+        if (!"doubao".equals(providerSession == null ? "" : providerSession.getProviderId())) {
+            return jsonError(Response.Status.NOT_IMPLEMENTED, "unsupported_parameter",
+                "Speech generation is currently implemented only for the experimental Doubao website adapter");
+        }
+        final JSONObject request;
+        try {
+            String contentLength = session.getHeaders().get("content-length");
+            if (contentLength != null && Long.parseLong(contentLength) > 1024 * 1024) {
+                return jsonError(Response.Status.PAYLOAD_TOO_LARGE, "invalid_request_error", "Speech request is too large");
+            }
+            Map<String, String> body = new java.util.HashMap<>();
+            session.parseBody(body);
+            String raw = body.get("postData");
+            if (raw == null || raw.getBytes(StandardCharsets.UTF_8).length > 1024 * 1024) {
+                return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Missing or oversized JSON request body");
+            }
+            request = new JSONObject(raw);
+        } catch (Exception error) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Invalid speech request JSON");
+        }
+        java.util.Iterator<String> keys = request.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (!"model".equals(key) && !"input".equals(key) && !"voice".equals(key) && !"response_format".equals(key)) {
+                return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter", "Parameter '" + key + "' is not supported");
+            }
+        }
+        if (!modelId().equals(request.optString("model"))) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Required model: " + modelId());
+        }
+        String input = request.optString("input", "");
+        if (input.trim().isEmpty() || input.length() > 12000) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "input must be a non-empty string of at most 12000 characters");
+        }
+        if (request.has("voice") && !"default".equals(request.optString("voice"))) {
+            return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter", "Only the provider's default voice is available through the visible UI");
+        }
+        if (request.has("response_format") && !"wav".equalsIgnoreCase(request.optString("response_format"))) {
+            return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter", "Only response_format=wav is supported");
+        }
+        final String requestId = "tts-" + UUID.randomUUID().toString().replace("-", "");
+        boolean acquired = false;
+        try {
+            if (!chatSemaphore.tryAcquire(190, TimeUnit.SECONDS)) {
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "rate_limit_error", "Timed out waiting for the provider session queue");
+            }
+            acquired = true;
+            String prompt = "请将下面文本逐字原样复述，不要增删、解释、翻译、总结或添加引号。只输出原文：\n\n" + input;
+            CountDownLatch textDone = new CountDownLatch(1);
+            StringBuilder answer = new StringBuilder();
+            AtomicReference<String> textError = new AtomicReference<>("");
+            providerSession.sendDomesticProviderPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
+                @Override public void onResponse(int status) {
+                    if (status < 200 || status >= 300) textError.set("Doubao text preparation failed: HTTP " + status);
+                }
+                @Override public void onChunk(String chunk) { synchronized (answer) { answer.append(chunk); } }
+                @Override public void onComplete(String error) { if (error != null && !error.isEmpty()) textError.set(error); textDone.countDown(); }
+            });
+            if (!textDone.await(190, TimeUnit.SECONDS)) {
+                providerSession.cancel(requestId);
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Doubao exact-text preparation timed out");
+            }
+            if (!textError.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", textError.get());
+            synchronized (answer) {
+                if (!input.trim().equals(answer.toString().trim())) {
+                    return jsonError(Response.Status.UNPROCESSABLE_ENTITY, "server_error",
+                        "Doubao did not reproduce the requested text exactly; refusing to generate altered speech");
+                }
+            }
+            final String captureId = requestId + "-audio";
+            CountDownLatch audioDone = new CountDownLatch(1);
+            AtomicReference<String> base64 = new AtomicReference<>("");
+            AtomicReference<String> audioError = new AtomicReference<>("");
+            providerSession.captureDoubaoSpeech(captureId, (audio, error) -> {
+                if (error != null && !error.isEmpty()) audioError.set(error);
+                else base64.set(audio == null ? "" : audio);
+                audioDone.countDown();
+            });
+            if (!audioDone.await(125, TimeUnit.SECONDS)) {
+                providerSession.cancel(captureId);
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Doubao read-aloud capture timed out");
+            }
+            if (!audioError.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", audioError.get());
+            byte[] audio = android.util.Base64.decode(base64.get(), android.util.Base64.DEFAULT);
+            if (audio.length < 44 || audio.length > 30 * 1024 * 1024) {
+                return jsonError(Response.Status.INTERNAL_ERROR, "server_error", "Doubao returned an empty or oversized audio capture");
+            }
+            Response response = newFixedLengthResponse(Response.Status.OK, "audio/wav",
+                new java.io.ByteArrayInputStream(audio), audio.length);
+            response.addHeader("Cache-Control", "no-store");
+            addCors(response);
+            return response;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Doubao speech generation was interrupted");
+        } catch (Exception error) {
+            return jsonError(Response.Status.INTERNAL_ERROR, "server_error",
+                error.getMessage() == null ? "Doubao speech generation failed" : error.getMessage());
+        } finally {
+            if (acquired) chatSemaphore.release();
+        }
     }
 
     private Response handleAudioTranscription(IHTTPSession session) {
