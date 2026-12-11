@@ -1,0 +1,37 @@
+# Web provider capability matrix
+
+This document describes what the current consumer-website adapters actually do. A provider appearing in the login selector does not imply that every multimodal feature is available.
+
+## Provider text adapters
+
+| Provider | Android | Windows | Adapter status |
+|---|---:|---:|---|
+| ChatGPT | Yes | Yes | Dedicated visible-UI adapter |
+| DeepSeek | Yes | Yes | Dedicated visible-UI adapter |
+| Claude | Yes | Yes | Dedicated visible-UI adapter |
+| Doubao | Yes | Yes | Provider-specific visible-UI selectors; experimental |
+| Gemini | Yes | Yes | Provider-specific visible-UI selectors; experimental |
+| Kimi | Yes | Yes | Provider-specific visible-UI selectors; experimental |
+| Qwen | Yes | Yes | Provider-specific visible-UI selectors; experimental |
+
+All website adapters depend on a logged-in browser/WebView and the provider's current page structure. UI changes, account eligibility, regional availability, model selection, verification challenges and service limits can cause an adapter to fail. The adapter must fail visibly rather than silently switching providers.
+
+## Tool calling
+
+The current `tools` / `tool_calls` compatibility path is a **prompt-mediated function-call bridge**. The gateway asks the website model to return a constrained JSON representation, validates the declared function name, and returns OpenAI-style `tool_calls` to the API client. The client executes the function and sends its result in a subsequent `tool` message.
+
+This is not native provider-side tool calling, does not execute arbitrary client tools inside the gateway, and cannot guarantee that a website model will always follow the requested JSON format. It must not be advertised as native function calling.
+
+## Image input
+
+The current verified upload implementation is DeepSeek-only, using base64 data URLs and the normal visible website upload control. Limits are four images, 10 MiB per image and 20 MiB combined. Other providers must return an explicit unsupported-capability error until their upload flow is implemented and tested. A provider supporting images in its consumer product is not sufficient evidence that this adapter works.
+
+## Audio and voice
+
+Audio transcription, audio file upload, microphone capture, speech generation and generated-audio streaming are **not implemented** in the current web adapters. Do not treat browser text-to-speech as model-generated speech, or treat a microphone permission prompt as a completed audio API. The `/v1/audio/*` endpoints must remain unavailable until each provider has a tested, user-visible audio workflow and the gateway has correct binary/audio response handling.
+
+## Validation status
+
+CI can validate compilation, selector registry presence, API shape and local smoke tests. It cannot prove that a live provider account accepts a prompt, image, audio recording or voice response. Each provider requires a real authorized-account end-to-end test on Android and Windows before being marked stable.
+
+No API keys are required for these consumer-web adapters. The gateway does not bypass login, MFA, CAPTCHA, provider limits or access controls.
