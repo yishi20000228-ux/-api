@@ -538,7 +538,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
           if (!runtime.installing && runtime.astrbotAvailable) { installed = true; break; }
           if (!runtime.installing && !runtime.astrbotAvailable) {
             const log = await plugin.readAstrBotRuntimeLog?.().catch(() => null);
-            throw new Error(log?.text?.split("\\n").slice(-12).join("\\n") || "AstrBot 自动安装失败。");
+            throw new Error(log?.text?.split("\n").slice(-12).join("\n") || "AstrBot 自动安装失败。");
           }
         }
         if (!installed) throw new Error("AstrBot 安装超时，请查看本机日志。");
