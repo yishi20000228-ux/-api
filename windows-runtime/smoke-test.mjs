@@ -31,6 +31,12 @@ if (!serverSource.includes("handleAudioTranscription") || !serverSource.includes
 if (!serverSource.includes('selectedProvider === "deepseek" ? "implemented" : "unsupported"')) {
   throw new Error("Windows capability discovery must not label unsupported providers as implemented");
 }
+if (!serverSource.includes("async function attachKimiImages") ||
+    !serverSource.includes("Kimi accepted the file chooser but no new successful image thumbnail appeared") ||
+    !serverSource.includes('else if (provider === "kimi") await attachKimiImages(current, attachments, signal)') ||
+    !serverSource.includes('"deepseek", "chatgpt", "gemini", "doubao", "kimi"')) {
+  throw new Error("Windows Kimi image adapter must be explicit, experimental and evidence-checked");
+}
 if (!serverSource.includes("async function waitWithCancellation") ||
     !serverSource.includes("await waitWithCancellation(current, settle, signal)") ||
     !serverSource.includes("await waitWithCancellation(current, 500, signal)")) {
