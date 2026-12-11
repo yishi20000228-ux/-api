@@ -10,7 +10,11 @@ const secureStore = () => window.Capacitor?.Plugins?.SecureStorage;
 const apiKey = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || "";
 const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
 const apiOrigin = () => serverBase() || (isNative() ? "" : window.location.origin);
-const apiEndpoint = (path) => apiOrigin() + path;
+const apiEndpoint = (path) => {
+  const localAndroidRuntime = isNative() && /^https?:\\/\\/127\\.0\\.0\\.1:4010$/i.test(serverBase());
+  const route = localAndroidRuntime ? path.replace(/^\\/api(?=\\/v1\\/)/, "") : path;
+  return apiOrigin() + route;
+};
 const publicBase = () => {
   const configured = serverBase();
   if (!configured && isNative()) return "";
@@ -154,7 +158,8 @@ async function loadModels() {
     $("#model-list").querySelectorAll("[data-copy-model]").forEach((button) => button.addEventListener("click", () => copyText(button.dataset.copyModel, button)));
     const previous = $("#test-model").value;
     setRequestModel(previous);
-    status(models.length ? "已连接 · " + models.length + " 个模型" : "已连接 · 暂无模型", true);
+    const localRuntime = isNative() && /^https?:\\/\\/127\\.0\\.0\\.1:4010$/i.test(serverBase());
+    status(models.length ? "已连接 · " + models.length + " 个模型" : (localRuntime ? "本机服务运行中 · 等待服务商适配" : "已连接 · 暂无模型"), true);
     return models;
   } catch (error) {
     verified = false; $("#copy-key").disabled = true; $("#key-preview").textContent = "验证失败";
@@ -169,9 +174,10 @@ async function refreshDashboard() {
   try {
     const response = await fetch(apiEndpoint("/health"));
     const health = await response.json();
-    const good = response.ok && health.status === "ok" && health.litellm === "reachable";
-    $("#health-value").textContent = good ? "运行正常" : "部分异常";
-    $("#health-detail").textContent = "API 服务：" + (health.litellm || "未知") + " · 记忆：" + (health.memory || "未知");
+    const localRuntime = health.service === "android-local-api-runtime";
+    const good = response.ok && health.status === "ok" && (health.litellm === "reachable" || localRuntime);
+    $("#health-value").textContent = localRuntime ? "本机服务运行中" : (good ? "运行正常" : "部分异常");
+    $("#health-detail").textContent = localRuntime ? "127.0.0.1:4010 · 等待网页服务商适配器" : ("API 服务：" + (health.litellm || "未知") + " · 记忆：" + (health.memory || "未知"));
     if (!apiKey()) status("等待 API Key");
     else if (!good) status("服务异常");
   } catch (error) {
@@ -196,7 +202,8 @@ async function runDiagnostics() {
     const data = await response.json();
     reachable = response.ok;
     rows.push(["网关地址", reachable ? "可访问" : "HTTP " + response.status, reachable]);
-    rows.push(["模型服务", data.litellm || "未知", data.litellm === "reachable"]);
+    const localRuntime = data.service === "android-local-api-runtime";
+    rows.push(["模型服务", localRuntime ? "本机服务运行中，尚无服务商适配器" : (data.litellm || "未知"), data.litellm === "reachable" || localRuntime]);
   } catch (error) { rows.push(["网关地址", error.message || "不可访问", false]); }
   if (apiKey()) {
     try { const data = await getJson("/api/v1/models"); rows.push(["API 鉴权", "通过", true]); rows.push(["模型列表", String((data.data || []).length) + " 个模型", true]); }
@@ -288,6 +295,13 @@ $("#send-test").addEventListener("click", async () => {
 });
 $("#server-url").value = serverBase();
 loadSecureKey().then(async () => {
+  if (isNative() && window.Capacitor?.Plugins?.ApiRuntime) {
+    const local = await window.Capacitor.Plugins.ApiRuntime.getStatus();
+    if (local?.running && local?.apiKey) {
+      localStorage.setItem(SERVER_NAME, local.baseUrl || "http://127.0.0.1:4010");
+      await saveKey(local.apiKey);
+    }
+  }
   $("#server-url").value = serverBase();
   if (apiKey()) $("#api-key").value = apiKey();
   await refreshDashboard();
