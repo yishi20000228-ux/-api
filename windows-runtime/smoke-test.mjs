@@ -26,6 +26,12 @@ if (!serverSource.includes("collectImageInputs") || !serverSource.includes("atta
 if (!serverSource.includes("handleAudioTranscription") || !serverSource.includes("readMultipartForm")) {
   throw new Error("Windows adapter must expose Gemini multipart audio transcription");
 }
+const transcriptionRoute = serverSource.indexOf('route === "/v1/audio/transcriptions"');
+const audioFallbackRoute = serverSource.indexOf('route.startsWith("/v1/audio/")', transcriptionRoute);
+const prematureAudioFallback = serverSource.indexOf('route.startsWith("/v1/audio/")');
+if (transcriptionRoute < 0 || audioFallbackRoute < 0 || prematureAudioFallback !== audioFallbackRoute) {
+  throw new Error("Gemini transcription route must be checked before the generic unsupported-audio fallback");
+}
 for (const provider of ["chatgpt", "deepseek", "claude", "doubao", "gemini", "kimi", "qwen"]) {
   if (!serverSource.includes(provider + ": { url:")) throw new Error("Missing Windows web provider adapter: " + provider);
 }
