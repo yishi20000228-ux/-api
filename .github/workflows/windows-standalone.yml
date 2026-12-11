@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [feat/dual-standalone-api-runtime]
   push:
-    branches: [feat/windows-standalone-browser-runtime]
+    branches: [feat/windows-standalone-browser-runtime, feat/windows-all-web-providers]
 
 jobs:
   package-windows:
