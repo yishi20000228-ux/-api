@@ -275,6 +275,7 @@ ipcMain.handle("api-hub:open-personal-qq", (_event, bounds) => openPersonalQQVie
 ipcMain.handle("api-hub:hide-personal-qq", () => hidePersonalQQView());
 ipcMain.handle("api-hub:resize-personal-qq", (_event, bounds) => resizePersonalQQView(bounds));
 ipcMain.handle("api-hub:personal-qq-status", () => personalQQHealth());
+ipcMain.handle("api-hub:personal-qq-install", () => personalQQManager.installSnowLuma());
 ipcMain.handle("api-hub:personal-qq-configure", async (_event, port) => {
   const result = await dialog.showOpenDialog(mainWindow, { title: "选择个人 QQ 协议端目录", properties: ["openDirectory"] });
   if (result.canceled || !result.filePaths[0]) return { canceled: true };
