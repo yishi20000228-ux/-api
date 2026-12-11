@@ -691,6 +691,39 @@ async function attachGeminiFiles(current, files, signal) {
   }
 }
 
+async function attachKimiImages(current, files, signal) {
+  const evidence = '.image-thumbnail.success';
+  const baseline = await current.locator(evidence).count().catch(() => 0);
+  if (signal?.aborted) throw new Error("Request cancelled");
+  const trigger = current.locator('.icon-button.toolkit-trigger-btn,button[aria-label*="Attach" i],button[aria-label*="Upload" i],[data-testid*="attach" i]').first();
+  if (!await trigger.isVisible().catch(() => false)) throw new Error("Kimi file upload menu button is unavailable");
+  await trigger.click({ force: true });
+  const candidates = current.locator('label.toolkit-item,[role="menuitem"],button');
+  let item = null;
+  for (let waited = 0; waited < 8000 && !item; waited += 250) {
+    if (signal?.aborted) throw new Error("Request cancelled");
+    for (const candidate of await candidates.all()) {
+      const label = await candidate.innerText().catch(() => "");
+      if (await candidate.isVisible().catch(() => false) && /add files\s*&\s*photos|upload or add files|upload files/i.test(label.trim())) {
+        item = candidate;
+        break;
+      }
+    }
+    if (!item) await waitWithCancellation(current, 250, signal);
+  }
+  if (!item) throw new Error("Kimi upload menu opened but no supported file item was found");
+  if (signal?.aborted) throw new Error("Request cancelled");
+  const [chooser] = await Promise.all([
+    current.waitForEvent("filechooser", { timeout: 10000 }),
+    item.click({ force: true })
+  ]);
+  if (signal?.aborted) throw new Error("Request cancelled");
+  await chooser.setFiles(files);
+  if (!await waitForAttachmentGrowth(current, evidence, baseline, 20000, signal)) {
+    throw new Error("Kimi accepted the file chooser but no new successful image thumbnail appeared; refusing to send text-only");
+  }
+}
+
 async function sendConfiguredWebPrompt(provider, prompt, onChunk, signal, attachments = []) {
   const cfg = PROVIDERS[provider];
   if (!cfg) throw new Error("Unsupported provider adapter: " + provider);
@@ -700,6 +733,7 @@ async function sendConfiguredWebPrompt(provider, prompt, onChunk, signal, attach
   if (attachments.length) {
     if (provider === "gemini") await attachGeminiFiles(current, attachments, signal);
     else if (provider === "doubao") await attachDoubaoImages(current, attachments, signal);
+    else if (provider === "kimi") await attachKimiImages(current, attachments, signal);
     else throw new Error("This provider has no verified file upload adapter");
   }
   const messages = () => current.locator(cfg.messages);
@@ -737,13 +771,13 @@ async function sendConfiguredWebPrompt(provider, prompt, onChunk, signal, attach
 }
 
 async function sendPrompt(prompt, onChunk, signal, images = []) {
-  if (images.length && !["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider)) {
-    throw new Error("Image input is currently implemented only for DeepSeek, ChatGPT, Gemini and Doubao web adapters");
+  if (images.length && !["deepseek", "chatgpt", "gemini", "doubao", "kimi"].includes(selectedProvider)) {
+    throw new Error("Image input is currently available only for DeepSeek, ChatGPT, Gemini, Doubao and experimental Kimi web adapters");
   }
   if (selectedProvider === "deepseek") return sendDeepSeekPrompt(prompt, onChunk, signal, images);
   if (selectedProvider === "claude") return sendClaudePrompt(prompt, onChunk, signal);
   if (selectedProvider === "chatgpt") return sendChatGPTPrompt(prompt, onChunk, signal, images);
-  if ((selectedProvider === "gemini" || selectedProvider === "doubao") && images.length) {
+  if (["gemini", "doubao", "kimi"].includes(selectedProvider) && images.length) {
     return withTempImageFiles(images, files => sendConfiguredWebPrompt(selectedProvider, prompt, onChunk, signal, files));
   }
   return sendConfiguredWebPrompt(selectedProvider, prompt, onChunk, signal);
@@ -1115,7 +1149,7 @@ async function handle(req, res) {
       provider: selectedProvider,
       text: { supported: true, transport: "visible_web_ui" },
       tools: { supported: true, mode: "prompt_emulated", native: false, execution: "api_client" },
-      image_input: { supported: ["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider), status: ["chatgpt", "gemini", "doubao"].includes(selectedProvider) ? "experimental" : selectedProvider === "deepseek" ? "implemented" : "unsupported", formats: ["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
+      image_input: { supported: ["deepseek", "chatgpt", "gemini", "doubao", "kimi"].includes(selectedProvider), status: ["chatgpt", "gemini", "doubao", "kimi"].includes(selectedProvider) ? "experimental" : selectedProvider === "deepseek" ? "implemented" : "unsupported", formats: ["deepseek", "chatgpt", "gemini", "doubao", "kimi"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "gemini", "doubao", "kimi"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
       audio_input: { supported: selectedProvider === "gemini", status: selectedProvider === "gemini" ? "experimental" : "unsupported", mode: selectedProvider === "gemini" ? "prompt_mediated_transcription" : "none", native: false, operations: selectedProvider === "gemini" ? ["transcriptions"] : [], formats: selectedProvider === "gemini" ? ["wav", "mp3", "ogg", "flac", "m4a", "aac", "webm"] : [], max_bytes: selectedProvider === "gemini" ? 20971520 : 0, live_e2e_verified: false },
       audio_output: { supported: false },
       streaming: { supported: true, transport: "server_sent_events" }
