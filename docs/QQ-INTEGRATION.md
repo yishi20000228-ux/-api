@@ -17,4 +17,4 @@ The current Windows UI is a launcher/host for a separately installed local QQ co
 - Prefer the official QQ bot platform when account safety is the priority. Third-party user-account protocol adapters may violate platform terms and can cause account restrictions.
 
 ## Current implementation boundary
-This change adds the Windows UI entry, isolated window, and local availability check. It does not install or start the third-party connector, complete QR login, or prove message delivery. Android integration and the two-page settings simplification remain separate implementation work; do not describe them as complete until native integration is implemented and verified.
+This change adds the Windows UI entry, isolated window, and local availability check. It does not install or start the third-party connector, complete QR login, or prove message delivery. Android native QQ window integration remains separate implementation work. The overview API tester and advanced gateway diagnostics/configuration are now collapsed by default; their functionality is preserved.
