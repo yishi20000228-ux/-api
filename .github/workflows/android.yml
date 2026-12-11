@@ -102,7 +102,7 @@ jobs:
           test "$(grep -c 'public void sendDeepSeekPrompt(String requestId, String prompt, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java)" -eq 1
           test "$(grep -c 'public void sendClaudePrompt(String requestId, String prompt, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java)" -eq 1
           test "$(grep -c 'public void sendDomesticProviderPrompt(String requestId, String prompt, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java)" -eq 1
-          grep -F 'Gemini transcription was interrupted and cancelled' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'providerSession.getProviderId() + " transcription was interrupted and cancelled"' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'if (acquired) chatSemaphore.release()' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'public void resetConversation(ResetCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F "else if(provider==='gemini')oldId=path.match" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
