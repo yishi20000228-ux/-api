@@ -12,7 +12,7 @@ API Hub is installed per Windows user. No administrator permission, Docker, exte
 
 After installation, launch **API Hub** from the desktop or Start menu. No command prompt or manual script is required.
 
-The dashboard is served locally at `http://127.0.0.1:3456`. The app uses a bundled Node runtime and its own provider browser profile. If Edge is unavailable, the dashboard falls back to the default browser.
+The dashboard is served locally at `http://127.0.0.1:3456`. The Robot Center can install AstrBot through the official AstrBot PowerShell installer into an API Hub-owned per-user directory, initialize it, and start/stop the local WebUI at `127.0.0.1:6185`. The installer source can be switched between the official source and the mainland China mirror. AstrBot's own model setup and QQ official-bot QR authorization remain in the embedded AstrBot WebUI. The app uses a bundled Node runtime and its own provider browser profile. If Edge is unavailable, the dashboard falls back to the default browser.
 
 ## Local data and privacy
 
