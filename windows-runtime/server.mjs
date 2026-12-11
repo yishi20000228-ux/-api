@@ -133,7 +133,8 @@ async function ensureBrowser(openLoginPage = false, provider = selectedProvider)
 
   const pages = context.pages();
   if (!page || page.isClosed()) page = pages[0] || await context.newPage();
-  if (openLoginPage || !page.url().startsWith(providerUrl(provider))) {
+  const expectedOrigin = new URL(providerUrl(provider)).origin;
+  if (openLoginPage || !page.url().startsWith(expectedOrigin + "/")) {
     await page.goto(providerUrl(provider), { waitUntil: "domcontentloaded" });
   }
   return page;
