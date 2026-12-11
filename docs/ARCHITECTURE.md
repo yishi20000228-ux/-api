@@ -2,7 +2,7 @@
 
 ## Runtime topology
 
-- **LiteLLM Proxy** is the direct OpenAI-compatible provider router on port 4000. The startup script generates up to eight provider routes from local `.env` settings; an optional Ollama container provides local inference.
+- **LiteLLM Proxy** is the direct OpenAI-compatible provider router on port 4000. It can route both official developer APIs and local web-session adapters.\n- **Web-session adapter (optional)**: Token-Free Gateway runs on the Windows host, controls a user-authorized Chrome/Chromium profile through CDP, and exposes the website session as an OpenAI-compatible upstream. API Hub maps its verified model IDs to stable aliases; browser credentials remain in the local user profile. The startup script generates up to eight provider routes from local `.env` settings; an optional Ollama container provides local inference.
 - **Memory-aware gateway** is a small FastAPI proxy on port 4010. It authenticates with the API Hub key, optionally retrieves local memories, injects them as untrusted context, supports opt-in capture of user turns, forwards request IDs, bounds request size, and relays SSE without buffering.
 - **Memory service** is a separate FastAPI + SQLite service on port 8010. It owns CRUD, export/import, FTS5/CJK fallback, and optional per-sentence Kurolace embedding/reranking. Its secret is only available to containers on the internal Docker network; the browser reaches it through the gateway.
 - **Nginx UI** is served on port 8080. It provides Chinese responsive chat, model selection, streaming, separate memory recall/capture switches, memory CRUD/search/export, health checks, and PWA assets.
@@ -24,7 +24,7 @@ Provider translation, model routing and provider-level retry policy belong to Li
 
 Nginx serves the PWA same-origin and permits only the fixed `http://localhost` origin used by the Capacitor Android WebView. It does not reflect arbitrary Origin headers. Other browser origins must be explicitly listed in `CORS_ORIGINS` when calling port 4010 directly.
 
-The project does not scrape browser cookies, borrow third-party web sessions, bypass provider quotas, or turn a web-chat login into an API credential. Provider access must be configured with an API key the user is authorized to use, or with the optional local Ollama model.
+Web-session conversion is an explicit opt-in adapter: the user signs into their own accounts in the visible browser authorization flow. API Hub does not extract cookies from unrelated profiles, export session secrets, bypass CAPTCHA/access controls, or evade provider quotas. Session-based adapters are experimental and subject to provider terms and UI/protocol changes. See docs/WEB-TO-API-GATEWAY.md.
 
 ## Reliability and safety decisions
 
