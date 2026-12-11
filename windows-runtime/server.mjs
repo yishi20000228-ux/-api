@@ -1000,11 +1000,14 @@ async function generateDoubaoSpeech(input, signal) {
     window.__apiHubSpeechCaptureActive = true;
     return await new Promise((resolve, reject) => {
       const originalConnect = AudioNode.prototype.connect;
-      let recorder = null, timer = null, context = null, chunks = [], settled = false;
+      const originalStart = window.AudioBufferSourceNode?.prototype.start;
+      let recorder = null, timer = null, endTimer = null, context = null, chunks = [], settled = false, activeSources = 0;
       const cleanup = () => {
         if (timer) clearTimeout(timer);
+        if (endTimer) clearTimeout(endTimer);
         try { if (recorder && recorder.state !== "inactive") recorder.stop(); } catch {}
         try { AudioNode.prototype.connect = originalConnect; } catch {}
+        try { if (originalStart) AudioBufferSourceNode.prototype.start = originalStart; } catch {}
         window.__apiHubSpeechCaptureActive = false;
         delete window.__apiHubSpeechCancel;
       };
@@ -1014,6 +1017,16 @@ async function generateDoubaoSpeech(input, signal) {
         try { recorder.stop(); } catch { fail("Could not stop Doubao audio capture"); }
       };
       window.__apiHubSpeechCancel = () => fail("Request cancelled");
+      const scheduleFinish = () => {
+        if (activeSources > 0 || !recorder || recorder.state === "inactive") return;
+        if (endTimer) clearTimeout(endTimer);
+        endTimer = setTimeout(finish, 1400);
+      };
+      if (originalStart) AudioBufferSourceNode.prototype.start = function(...args) {
+        activeSources++;
+        this.addEventListener("ended", () => { activeSources = Math.max(0, activeSources - 1); scheduleFinish(); }, { once: true });
+        return originalStart.apply(this, args);
+      };
       const toBase64 = bytes => {
         let binary = "";
         for (let offset = 0; offset < bytes.length; offset += 0x8000) {
@@ -1065,7 +1078,7 @@ async function generateDoubaoSpeech(input, signal) {
         return result;
       };
       timer = setTimeout(() => {
-        if (recorder && recorder.state !== "inactive") finish();
+        if (recorder && recorder.state !== "inactive") fail("Doubao read-aloud did not signal playback completion within 120 seconds");
         else fail("Doubao read-aloud produced no capturable audio");
       }, 120000);
       try { speak.click(); } catch (error) { fail(error.message || "Could not activate Doubao read-aloud"); }
