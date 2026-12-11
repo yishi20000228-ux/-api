@@ -71,6 +71,12 @@ public final class ProviderSessionWebView extends WebView {
         hosts.add("login.microsoftonline.com");
         hosts.add("login.live.com");
         hosts.add("appleid.apple.com");
+        hosts.add("challenges.cloudflare.com");
+        hosts.add("hcaptcha.com");
+        hosts.add("www.hcaptcha.com");
+        hosts.add("recaptcha.net");
+        hosts.add("www.recaptcha.net");
+        hosts.add("www.google.com");
         hosts.add("passport.kimi.com");
         ALLOWED_NAVIGATION_HOSTS = Collections.unmodifiableSet(hosts);
     }
