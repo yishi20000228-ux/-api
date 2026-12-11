@@ -805,8 +805,14 @@ public class ProviderSessionPlugin extends Plugin {
                     linuxDesktopDialog.setOnDismissListener(ignored -> { desktop.stopLoading(); desktop.destroy(); linuxDesktopDialog = null; });
                     close.setOnClickListener(view -> linuxDesktopDialog.dismiss());
                     linuxDesktopDialog.show();
-                    linuxDesktopDialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                        (int)(getActivity().getResources().getDisplayMetrics().heightPixels * 0.90f));
+                    int screenWidth = getActivity().getResources().getDisplayMetrics().widthPixels;
+                    int screenHeight = getActivity().getResources().getDisplayMetrics().heightPixels;
+                    int dialogWidth = Math.min((int)(screenWidth * 0.94f),
+                        (int)(420 * getActivity().getResources().getDisplayMetrics().density));
+                    int dialogHeight = Math.min((int)(screenHeight * 0.76f),
+                        (int)(620 * getActivity().getResources().getDisplayMetrics().density));
+                    linuxDesktopDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                    linuxDesktopDialog.getWindow().setLayout(dialogWidth, dialogHeight);
                     desktop.loadUrl("http://127.0.0.1:6081/vnc.html?autoconnect=true&resize=remote");
                     call.resolve(new JSObject());
                 } catch (Exception error) { call.reject("无法打开 Linux QQ 桌面", error); }
