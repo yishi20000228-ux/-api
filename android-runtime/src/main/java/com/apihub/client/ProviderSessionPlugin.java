@@ -65,7 +65,9 @@ public class ProviderSessionPlugin extends Plugin {
                 dialog.setContentView(layout);
                 dialog.setCancelable(true);
                 dialog.setOnDismissListener(ignored -> {
-                    if (activeSession != session && session.getParent() == null) {
+                    if (activeSession != session) {
+                        ViewGroup parent = (ViewGroup) session.getParent();
+                        if (parent != null) parent.removeView(session);
                         session.destroy();
                     }
                 });
