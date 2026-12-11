@@ -230,7 +230,8 @@ async function resetProviderConversation() {
       ? "div[data-testid=chat-input] [contenteditable=true]:visible,[contenteditable=true]:visible,textarea:visible"
       : "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible";
   await current.locator(composer).first().waitFor({ state: "visible", timeout: 30000 });
-  if (idPatterns[provider].test(current.url())) throw new Error("新会话校验失败：服务商仍打开一个带会话 ID 的页面");
+  const remainingMessages = await current.locator(existingMessages).count().catch(() => 0);
+  if (remainingMessages > 0) throw new Error("新会话校验失败：新页面仍包含聊天消息，拒绝复用以避免旧上下文污染");
   if (oldId && current.url().includes(oldId)) throw new Error("新会话校验失败：页面仍指向旧会话");
   return { reset: true, ok: true, provider, deleted: !!oldId, url: current.url() };
 }
