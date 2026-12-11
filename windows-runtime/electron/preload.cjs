@@ -9,6 +9,10 @@ contextBridge.exposeInMainWorld("apiHubDesktop", Object.freeze({
   hidePersonalQQ: () => ipcRenderer.invoke("api-hub:hide-personal-qq"),
   resizePersonalQQ: (bounds) => ipcRenderer.invoke("api-hub:resize-personal-qq", bounds),
   personalQQStatus: () => ipcRenderer.invoke("api-hub:personal-qq-status"),
+  configurePersonalQQ: (port) => ipcRenderer.invoke("api-hub:personal-qq-configure", port),
+  startPersonalQQ: () => ipcRenderer.invoke("api-hub:personal-qq-start"),
+  stopPersonalQQ: () => ipcRenderer.invoke("api-hub:personal-qq-stop"),
+  personalQQLogs: () => ipcRenderer.invoke("api-hub:personal-qq-logs"),
   hideQQ: () => ipcRenderer.invoke("api-hub:hide-qq"),
   resizeQQ: (bounds) => ipcRenderer.invoke("api-hub:resize-qq"),
   qqStatus: () => ipcRenderer.invoke("api-hub:qq-status")
