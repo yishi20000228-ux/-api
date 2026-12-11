@@ -326,6 +326,10 @@ $("#provider-check").addEventListener("click", async () => {
         ? data.provider + " 页面已加载。账号授权将在首次模型请求时验证。"
         : data.provider + " 页面尚未准备好，请在浏览器中完成官方登录。";
       $("#provider-status").className = "form-status" + (data.page_ready ? " good-text" : "");
+      if (data.page_ready) {
+        await refreshDashboard();
+        await runDiagnostics();
+      }
     } catch (error) {
       $("#provider-status").textContent = error.message || "检查登录状态失败";
       $("#provider-status").className = "form-status error-text";
