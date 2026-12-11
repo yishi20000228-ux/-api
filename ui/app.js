@@ -519,7 +519,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
   try {
     message.textContent = "正在检查 Ubuntu、AstrBot 和个人 QQ 协议端…";
     const [astrbot, protocol] = await Promise.all([plugin.astrBotRuntimeStatus(), plugin.snowLumaRuntimeStatus()]);
-    if (!astrbot.ubuntuAvailable || !astrbot.astrbotAvailable || !protocol.installed) {
+    if (!astrbot.prootAvailable || !astrbot.ubuntuAvailable || !astrbot.astrbotAvailable || !protocol.installed) {
       throw new Error("运行环境尚未准备完整。请先安装 Ubuntu、AstrBot 和个人 QQ 协议端；不会自动覆盖或重装现有数据。");
     }
     if (!astrbot.running) {
