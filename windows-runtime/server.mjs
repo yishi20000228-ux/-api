@@ -1028,7 +1028,7 @@ async function handleChat(req, res) {
   try {
     prompt = buildPrompt(body.messages, tools, toolChoice);
     images = collectImageInputs(body.messages);
-    if (images.length && !["deepseek", "chatgpt", "gemini"].includes(selectedProvider)) throw new Error("Image input is currently implemented only for DeepSeek, ChatGPT and Gemini web adapters");
+    if (images.length && !["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi"].includes(selectedProvider)) throw new Error("Image input is currently supported by DeepSeek and experimental ChatGPT, Claude, Gemini, Doubao and Kimi web adapters");
   } catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
 
   const releaseSlot = await acquireRequestSlot();
