@@ -15,7 +15,7 @@
 - 可选记忆中间件：外部 API 请求默认不注入记忆；调用方显式传入 `X-Memory-Recall: true` 才会检索并注入。记忆捕获也必须由调用方单独 opt-in。
 - API 网关控制台 / PWA：只保留 API 概览、网关连接设置、真实模型列表、Base URL / API Key / cURL 一键复制、JSON/SSE 原始请求调试和连接诊断。没有聊天窗口、聊天记录或聊天导航。Windows 可通过 Edge 安装。
 - 本机 JSON 备份与恢复：单个 versioned JSON 文件，包含记忆和普通设置；API Key、Token、密钥不进入备份；导入前校验，网关记忆恢复使用 SQLite 原子事务。
-- Android 独立运行时：APK 在手机本机启动前台 API 服务和 NanoHTTPD，绑定 `127.0.0.1:3456`；通过 app-owned WebView 登录 ChatGPT、DeepSeek、Claude、豆包、Kimi 或 Qwen，提供 `/v1/models`、`/v1/chat/completions` JSON 与 SSE。API Key 使用 Android Keystore 加密。手机端不依赖 Windows、Docker、LiteLLM、TFG 或云中继。Gemini 尚未接入。
+- Android 独立运行时：APK 在手机本机启动前台 API 服务和 NanoHTTPD，默认绑定 `127.0.0.1:3456`；可在设置中显式开启局域网监听；通过 app-owned WebView 登录 ChatGPT、DeepSeek、Claude、豆包、Kimi 或 Qwen，提供 `/v1/models`、`/v1/chat/completions` JSON 与 SSE。API Key 使用 Android Keystore 加密。手机端不依赖 Windows、Docker、LiteLLM、TFG 或云中继。Gemini 尚未接入。
 - Windows 独立运行时：另有便携 ZIP，内置 Node 运行时和 Playwright Core，调用本机 Chrome/Edge 的独立浏览器配置文件，提供 ChatGPT、DeepSeek、Claude 网页会话 API。它与 Android APK 分别运行、分别保存登录态和 API Key，不互相依赖。原 Docker Compose/LiteLLM 方案仍可作为另一种本地部署方式。
 
 - Web 浏览器中的 API 密钥仅保存在当前会话；Android 使用系统 Keystore。控制台不保存 API 请求历史或聊天内容。记忆服务密钥仍留在 Docker 内部，不暴露给客户端。
@@ -31,7 +31,7 @@
 
 **Android 独立 APK：** 安装后进入“网关连接”，选择服务商并网页登录，点“完成登录并启动 API”。Base URL 和本机 API Key 自动生成，无需填写上游 API Key。
 
-两端默认只监听各自设备的 `127.0.0.1:3456`，不会自动暴露到局域网，也不会同步 Cookie、登录态或密钥。
+两端默认只监听各自设备的 `127.0.0.1:3456`，不会自动暴露到局域网，也不会同步 Cookie、登录态或密钥。需要跨设备调用时，可在“网关连接”中手动开启“允许同一局域网内的其他设备调用 API”；服务会切换为局域网监听并显示本机 IP。远端客户端使用该 IP、端口 `3456` 和主机设备的 API Key。关闭开关后恢复仅本机访问。不要把端口转发到公网；Windows 登录控制和密钥读取接口仍限制在本机。
 
 - 直接 LiteLLM API（仅本机管理/调试，需要 `LITELLM_MASTER_KEY`）：`http://127.0.0.1:4000/v1`
 - 带记忆 API：`http://127.0.0.1:4010/v1`
