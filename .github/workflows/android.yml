@@ -9,7 +9,7 @@ on:
   pull_request:
     branches: [main, ui/wenku8-inspired-clean, feat/dual-standalone-api-runtime]
   push:
-    branches: [main, feat/unified-web-to-api-gateway, feat/android-webview-session-runtime]
+    branches: [main, feat/unified-web-to-api-gateway, feat/android-webview-session-runtime, feat/android-multimodal-adapters]
 
 jobs:
   build-android:
@@ -52,6 +52,9 @@ jobs:
           grep -F 'DataTransfer' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'toolResults.length() == 0' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F '20 * 1024 * 1024' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '"gemini".equals(providerId)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F '"gemini".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'value="gemini"' ui/index.html
       - name: Verify npm dependency advisories
         run: |
           npm ls tar --all
