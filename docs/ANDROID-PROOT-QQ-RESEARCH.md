@@ -84,16 +84,20 @@ The Android implementation should follow this sequence:
 - The SnowLuma WebUI and process can be installed and managed, but automatic attachment to a QQ native client is not implemented. No native process injection, `wrapper.node` hook deployment, QQ credential extraction, or security-control bypass is performed. Follow SnowLuma's own documented local setup for its QQ process integration.
 - End-to-end QR login, QQ message delivery, and AstrBot reverse-WebSocket handshake still require real-device acceptance; no APK has been built in this work session.
 
-Already implemented in PR #26:
-- Loopback-only embedded WebViews for an already-running protocol WebUI and AstrBot console.
-- Configurable protocol WebUI port (default 5099), AstrBot console port 6185 and OneBot reverse-WS port 6199 status probe.
-- WebView file/content access and mixed content are disabled.
+Implemented in PR #26:
+- Loopback-only embedded WebViews for the personal QQ protocol WebUI and AstrBot console.
+- Configurable SnowLuma WebUI port (default 5099), AstrBot dashboard port 6185 and OneBot reverse-WS port 6199.
+- Build-time retrieval and SHA-256 verification of the Android ARM64 PRoot executable, loader and dependent libraries from Termux package artifacts.
+- App-private extraction and per-file hash verification of PRoot runtime assets.
+- SHA-256-verified Ubuntu Noble ARM64 rootfs download, staged extraction and atomic install.
+- AstrBot foreground install/start/stop manager, Python 3.12 uv installation path, loopback dashboard launch and local log file.
+- SnowLuma full ARM64 archive download, checksum verification, extraction inside Ubuntu, foreground process management and initial reverse-WebSocket client configuration to AstrBot.
+- UI actions for Ubuntu install, AstrBot install/start/stop, SnowLuma install/start/stop and embedded protocol console.
 
-Not implemented:
-- PRoot binary/loader packaging.
-- Ubuntu rootfs bootstrap and storage lifecycle.
-- AstrBot start/stop process supervision and app-private logging; automated installation and real-device launch verification remain pending.
-- SnowLuma ARM64 download, verification, extraction and process management.
-- End-to-end QR login, OneBot connection and message-flow acceptance.
+Still not complete or verified:
+- QQ native-client process attachment and QR login are not automated. API Hub does not deploy native process hooks or inject code into QQ.
+- Real-device validation of the Termux PRoot executable/loader, Ubuntu extraction, AstrBot package installation and SnowLuma launcher has not been performed.
+- The OneBot reverse-WebSocket handshake and end-to-end QQ message flow have not been verified.
+- No APK build or tests have been run in this work session, per the current project instruction.
 
-The Android app must not show a successful "installed/running" state until these layers actually work. Until then, Android requires the services to be started by another local runtime and only embeds their consoles.
+Keep PR #26 Draft until a real ARM64 Android device confirms installation, service lifecycle, WebUI access and the OneBot handshake.
