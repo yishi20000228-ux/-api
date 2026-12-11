@@ -572,7 +572,7 @@ public final class ProviderSessionWebView extends WebView {
             + "const confirm=[...scope.querySelectorAll('button,[role=button]')].find(el=>visible(el)&&/^(delete|删除|confirm|确认|移除)$/i.test((el.innerText||el.getAttribute('aria-label')||'').trim()));"
             + "if(!confirm){fail('未出现删除确认框，未确认删除');return;}confirm.click();"
             + "let gone=false;for(let n=0;n<50;n++){const still=[...document.querySelectorAll('a[href]')].some(a=>{try{return new URL(a.href,location.href).pathname.includes(oldId);}catch(e){return false;}});"
-            + "if(!still||location.href!==oldUrl){gone=true;break;}await wait(200);}if(!gone){fail('服务商未确认旧会话已删除，已停止重置');return;}}"
+            + "if(!still){gone=true;break;}await wait(200);}if(!gone){fail('服务商未确认旧会话已删除，已停止重置');return;}}"
             + "const composer=()=>{const selectors=provider==='chatgpt'?'#prompt-textarea,[contenteditable=true][data-placeholder],textarea[placeholder]':"
             + "provider==='deepseek'?'#chat-input,textarea,[contenteditable=true]':provider==='claude'?'[data-testid=chat-input] [contenteditable=true],[contenteditable=true],textarea':'[role=textbox],textarea,[contenteditable=true]';"
             + "return [...document.querySelectorAll(selectors)].find(visible);};"
