@@ -137,4 +137,4 @@ For broadest compatibility today, use `POST /v1/chat/completions`. API Hub now r
 
 ## 本机网页会话重置
 
-Windows 本机运行时提供受本机回环地址和 API Key 双重限制的 `POST /api/session/reset`。控制台会先要求用户确认。运行时将重置任务排入与聊天请求相同的串行队列，通过服务商网页 UI 删除当前会话，随后打开并验证空白新会话。成功返回 `reset: true`；失败返回 HTTP 409 和 `reset: false`。该操作删除服务商账号中的当前网页会话，不可由 API Hub 恢复。
+Windows 本机运行时提供受本机回环地址和 API Key 双重限制的 `POST /api/session/reset`。控制台会先要求用户确认。运行时将重置任务排入与聊天请求相同的串行队列，通过服务商网页 UI 删除当前会话，随后打开并验证空白新会话。成功返回 `reset: true`；失败返回 HTTP 409 和 `reset: false`，并将网页会话标记为阻塞，后续 `/v1/models` 与聊天请求返回 503，直到重置成功。该操作删除服务商账号中的当前网页会话，不可由 API Hub 恢复。
