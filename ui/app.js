@@ -286,6 +286,47 @@ $("#send-test").addEventListener("click", async () => {
     $("#response-output").classList.add("error-text");
   } finally { $("#send-test").disabled = false; }
 });
+const providerPlugin = () => window.Capacitor?.Plugins?.ProviderSession;
+$("#provider-login").addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) {
+    $("#provider-status").textContent = "官方网页登录目前仅接入 Android 原生运行时。";
+    return;
+  }
+  const provider = $("#provider-select").value;
+  const button = $("#provider-login");
+  button.disabled = true;
+  $("#provider-status").textContent = "正在打开官方登录页面…";
+  try {
+    const result = await plugin.login({ provider });
+    $("#provider-status").textContent = result?.pageReady
+      ? "网页会话已保留在本机。是否登录成功将在首次模型请求时验证。"
+      : "登录窗口已关闭，网页仍在加载；稍后检查状态。";
+    $("#provider-status").className = "form-status";
+  } catch (error) {
+    $("#provider-status").textContent = "网页登录失败：" + (error.message || "未知错误");
+    $("#provider-status").className = "form-status error-text";
+  } finally {
+    button.disabled = false;
+  }
+});
+$("#provider-check").addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) {
+    $("#provider-status").textContent = "当前设备没有 Android 原生网页登录组件。";
+    return;
+  }
+  try {
+    const result = await plugin.status();
+    $("#provider-status").textContent = result.connected
+      ? "网页已加载：" + result.provider + "。此状态只代表页面可用，尚未验证账号授权。"
+      : "尚无可用的服务商网页会话。";
+    $("#provider-status").className = "form-status" + (result.connected ? " good-text" : "");
+  } catch (error) {
+    $("#provider-status").textContent = error.message || "读取会话状态失败";
+    $("#provider-status").className = "form-status error-text";
+  }
+});
 $("#server-url").value = serverBase();
 loadSecureKey().then(async () => {
   $("#server-url").value = serverBase();
