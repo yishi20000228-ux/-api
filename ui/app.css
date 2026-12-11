@@ -22,3 +22,8 @@
 .provider-advanced>summary{padding:9px 11px;background:#fff}
 .provider-advanced .settings-actions{margin-top:9px}
 @media(max-width:800px){.settings-advanced-grid{grid-template-columns:1fr}}
+
+.qq-console-area{position:relative;min-height:520px;height:calc(100vh - 360px);min-height:420px;margin-top:16px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#fff}
+.qq-console-placeholder{display:grid;place-items:center;min-height:100%;padding:24px;text-align:center;color:var(--muted);font-size:12px}
+.qq-console-area.active .qq-console-placeholder{display:none}
+@media(max-width:800px){.qq-console-area{height:calc(100vh - 330px);min-height:360px}}
