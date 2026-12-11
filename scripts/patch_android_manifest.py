@@ -217,5 +217,44 @@ if "onNewIntent(Intent intent)" not in activity:
     activity = activity.rstrip()
     activity = activity[:-1] + method + "\n}\n"
 
+
+# Copy the checked-in Android-owned API runtime into the Capacitor source tree.
+runtime_source = Path("android-runtime/src/main/java/com/apihub/client/runtime")
+runtime_target = java_dir / "runtime"
+runtime_target.mkdir(parents=True, exist_ok=True)
+for source_file in runtime_source.glob("*.java"):
+    (runtime_target / source_file.name).write_text(source_file.read_text(encoding="utf-8"), encoding="utf-8")
+
+# Start the local API service with the app; the service remains alive after the WebView closes.
+if "ApiRuntimeService.class" not in activity:
+    marker = "registerPlugin(ShareReceiverPlugin.class);"
+    if marker not in activity:
+        raise SystemExit("Could not locate plugin registration point for local API runtime.")
+    activity = activity.replace(
+        marker,
+        marker + """
+        android.content.Intent runtimeIntent = new android.content.Intent(this, com.apihub.client.runtime.ApiRuntimeService.class);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            startForegroundService(runtimeIntent);
+        } else {
+            startService(runtimeIntent);
+        }""",
+        1,
+    )
+
+if "android.permission.FOREGROUND_SERVICE" not in content:
+    content = content.replace(
+        "<application",
+        '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />\n    <application',
+        1,
+    )
+if "ApiRuntimeService" not in content:
+    content = content.replace(
+        "</application>",
+        '        <service android:name=".runtime.ApiRuntimeService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>',
+        1,
+    )
+manifest.write_text(content, encoding="utf-8")
+
 main_activity.write_text(activity, encoding="utf-8")
 print("Configured Android Keystore-backed AES-GCM secure storage plugin.")
