@@ -13,11 +13,11 @@
 - Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、单条读取、写入、搜索、导出和删除。
 - Kurolace：首次启动自动下载上游 INT8 ONNX 粗排与精排模型，逐个核验 GitHub Release 发布的 SHA-256；下载失败时自动退回 FTS5/关键词检索。
 - Memory-aware chat gateway：检索相关记忆并注入 Chat Completions 上下文；直接 API 仍保留。UI 可单独选择是否自动保存用户发言（默认关闭），只对成功的非流式对话启用。
-- 简洁中文 Web UI / PWA：对话、模型切换、记忆召回/用户发言自动保存、记忆搜索/编辑/导出/删除、连接检测；Windows 可通过 Edge 安装，Android 提供 Capacitor APK。
+- API 网关控制台 / PWA：默认展示网关健康状态、第三方客户端 Base URL、API Key 复制入口、真实模型列表与标准接口说明；记忆管理作为独立辅助页。Windows 可通过 Edge 安装。旧聊天工作区不再作为主入口。
 - 本机 JSON 备份与恢复：单个 versioned JSON 文件，包含聊天、记忆和普通设置；API Key、Token、密钥不进入备份；导入前校验，网关记忆恢复使用 SQLite 原子事务。Android 可使用系统分享面板导出。
-- Android 独立模式：默认直连用户配置的 OpenAI-compatible 模型服务；聊天记录与记忆保存在手机本机，不依赖 Windows、服务器或同一 Wi-Fi。API 密钥通过 Android Keystore 的 AES-GCM 加密存储；安全存储插件不可用时拒绝降级到明文存储。
+- Android 当前 APK 仍是独立模型客户端：默认直连用户配置的 OpenAI-compatible 模型服务；聊天记录与记忆保存在手机本机。API 密钥通过 Android Keystore 的 AES-GCM 加密存储。**Android 本机运行网页会话转换服务并对外提供 /v1 API 尚未实现**，不能把 Windows 网关能力视为已移植到 Android。
 - Windows 独立模式：保留 Docker Compose 本地服务（LiteLLM、聊天网关、SQLite 记忆、UI），电脑关闭后不影响手机端；手机关闭也不影响电脑端。跨设备同步默认关闭。
-- Android 也可切换到 API Hub 网关模式，连接用户自行部署的服务器。独立直连模式需要服务商提供 OpenAI-compatible API，并允许 WebView/浏览器跨域访问；是否支持流式响应由上游服务商决定。
+- Android 也可切换到 API Hub 网关模式，连接用户自行部署的 Windows/API Hub 服务器。独立直连模式需要服务商提供 OpenAI-compatible API，并允许 WebView/浏览器跨域访问；是否支持流式响应由上游服务商决定。
 - Web 浏览器中的 API 密钥仅保存在当前会话；Android 使用系统 Keystore。聊天记录和本机记忆保存在应用本地存储，当前未做内容级加密。记忆服务密钥仍留在 Docker 内部，不暴露给客户端。
 - Docker Compose：独立启动 UI、API、记忆服务和聊天网关，默认仅监听本机。
 - 网关资源隔离：模型请求与记忆/健康检查使用独立 HTTP 连接池；模型上游有每进程并发上限，超载时短暂等待后返回标准 429 + Retry-After，SSE 流在结束/断开/超时后释放并发槽。
