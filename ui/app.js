@@ -7,6 +7,13 @@ let verified = false;
 let models = [];
 const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 const secureStore = () => window.Capacitor?.Plugins?.SecureStorage;
+if (isNative()) {
+  $("#server-url").closest("label").hidden = true;
+  $("#api-key").closest("label").hidden = true;
+  $("#save-settings").hidden = true;
+  $("#forget-key").hidden = true;
+  $("#key-storage-hint").textContent = "Android 本机服务自动生成 API Key，并通过系统 Keystore 保存。";
+}
 const apiKey = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || "";
 const serverBase = () => isNative() ? "http://127.0.0.1:3456" : (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
 const apiOrigin = () => serverBase() || (isNative() ? "http://127.0.0.1:3456" : window.location.origin);
