@@ -80,7 +80,14 @@ if ($envValues["TFG_ENABLED"] -match "^(?i:true|1|yes)$") {
     }
     if ([string]::IsNullOrWhiteSpace($envValues["TFG_API_KEY"])) {
         $envValues["TFG_API_KEY"] = New-LocalSecret
-        $envLines += "TFG_API_KEY=$($envValues['TFG_API_KEY'])"
+        $foundTfgKey = $false
+        for ($i = 0; $i -lt $envLines.Count; $i++) {
+            if ($envLines[$i] -match '^TFG_API_KEY=') {
+                $envLines[$i] = "TFG_API_KEY=$($envValues['TFG_API_KEY'])"
+                $foundTfgKey = $true
+            }
+        }
+        if (-not $foundTfgKey) { $envLines += "TFG_API_KEY=$($envValues['TFG_API_KEY'])" }
         $utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
         [System.IO.File]::WriteAllLines($envFile, $envLines, $utf8NoBom)
     }
