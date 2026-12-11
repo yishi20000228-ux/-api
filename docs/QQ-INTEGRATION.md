@@ -1,36 +1,37 @@
 # Personal QQ Integration (OneBot v11)
 
 ## Intended flow
-API Hub manages AstrBot as the local bot runtime and embeds the personal QQ protocol client's local login console when that client exposes a WebUI.
+API Hub manages AstrBot and can launch a user-provided local personal QQ protocol-client distribution. The protocol client completes its own QR/login flow and connects to AstrBot through OneBot v11 reverse WebSocket.
 
 `Personal QQ protocol client (QR login) → OneBot v11 reverse WebSocket → AstrBot → API Hub model gateway`
 
-This is a personal QQ account integration. It is not QQ Open Platform / Official Bot.
+This is a personal QQ account integration, not QQ Open Platform / Official Bot.
 
-## Local service ports
-- Personal QQ protocol client WebUI: `http://127.0.0.1:5099/` (when supported by the selected client). API Hub can embed this local page.
-- AstrBot WebUI: `http://127.0.0.1:6185/`.
-- AstrBot OneBot v11 reverse WebSocket listener: `ws://127.0.0.1:6199/ws`.
+## Windows Robot Center
+1. Obtain and extract a Windows distribution of a protocol client that supports OneBot v11 reverse WebSocket and provides a `launcher.bat` or `launcher.cmd`.
+2. In API Hub Robot Center, select that extracted folder. API Hub stores the selected path in its per-user app data; it does not copy the protocol client or its account database into API Hub.
+3. Set the protocol client's own WebUI port in the Robot Center (default `5099`). The selected distribution must be configured to use the same port.
+4. Click **启动个人 QQ 协议端**, then **打开个人 QQ 登录窗口** and complete QR/login inside the protocol client's own WebUI.
+5. The Robot Center can stop the process it started, inspect its captured launcher output and open its local WebUI.
+6. Start AstrBot and open its WebUI at `http://127.0.0.1:6185/`.
+
+The API Hub desktop manager only launches the user-selected local distribution. It does not silently download or redistribute third-party QQ protocol binaries.
 
 ## AstrBot OneBot configuration
-1. Open the embedded AstrBot WebUI at `http://127.0.0.1:6185/`.
-2. Open **机器人 → 创建机器人** and select **OneBot v11**.
-3. Enable the platform and set reverse WebSocket host to `127.0.0.1`, port to `6199`.
-4. If a reverse WebSocket token is configured, use the same token in the protocol client.
-5. Save the platform. The protocol client connects to `ws://127.0.0.1:6199/ws`.
-6. Open the personal QQ protocol client from the Robot Center at `http://127.0.0.1:5099/`, complete its QR/login flow, and verify the adapter-connected log in AstrBot.
+1. Open AstrBot **机器人 → 创建机器人** and select **OneBot v11**.
+2. Enable the platform and set reverse WebSocket host to `127.0.0.1`, port to `6199`.
+3. If a reverse WebSocket token is configured, use the same token in the protocol client.
+4. Save the platform. The protocol client connects to `ws://127.0.0.1:6199/ws`.
+5. Check AstrBot logs for the OneBot v11 adapter-connected message, then verify with a private message.
 
 AstrBot's OneBot v11 adapter documentation: https://github.com/AstrBotDevs/AstrBot/blob/master/docs/zh/platform/aiocqhttp.md
 
-## Integration boundary
-- OneBot v11 is a bridge protocol, not a QQ login client.
-- API Hub embeds a compatible local protocol-client WebUI if it is already running. API Hub does not currently bundle a personal QQ protocol client binary.
-- API Hub does not implement the QQ private protocol, inject into the official QQ client, bypass CAPTCHA/MFA/rate limits, or extract/replay QQ credentials.
-- Complete QR/login only inside the chosen protocol client. Its login/session data remains in that client; API Hub does not read or upload it.
-- Personal-account protocol clients are unofficial and may cause account restrictions or loss of access. Do not use a primary or valuable QQ account. Review the client's source, release provenance, license and security posture before use.
-- Keep all three services bound to loopback. Do not expose ports 5099, 6185 or 6199 to LAN or the public internet.
-- HTTP availability of the AstrBot WebUI does not prove that a QQ account is logged in. Confirm the OneBot adapter connection in AstrBot logs and test a private message.
+## Android status
+- Android embeds the local protocol-client WebUI at `127.0.0.1:5099` and AstrBot WebUI at `127.0.0.1:6185` when those services already exist.
+- The PRoot Ubuntu bootstrap, AstrBot lifecycle service and personal QQ protocol-client provisioning are not yet integrated into the API Hub Android APK. The Android branch is not a self-contained personal QQ runtime yet.
 
-## Platform status
-- Windows: API Hub manages AstrBot and provides separate embedded windows for the local personal QQ protocol WebUI (5099) and AstrBot WebUI (6185). The protocol client itself must already be installed and running.
-- Android: API Hub provides embedded WebViews for the local personal QQ protocol WebUI and AstrBot WebUI. The PRoot Ubuntu runtime bootstrap, AstrBot lifecycle service and protocol-client provisioning still need to be completed for an end-to-end self-contained Android install.
+## Boundaries and operational notes
+- OneBot v11 is a bridge protocol, not a QQ login client.
+- API Hub does not read QQ passwords or extract browser cookies; login/session data stays in the selected protocol client.
+- Personal-account protocol clients are unofficial and may cause account restrictions. Keep the protocol client, AstrBot WebUI and OneBot listener on loopback; do not expose ports `5099`, `6185` or `6199` to the LAN or public internet.
+- Port availability does not prove that the account is logged in or that OneBot is connected. Verify the adapter connection in AstrBot logs.
