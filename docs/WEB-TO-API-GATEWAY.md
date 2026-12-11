@@ -46,3 +46,29 @@ The first integration target is Windows + Chrome/Chromium because the upstream g
 - Keep provider session files outside the source tree and exclude them from JSON backups.
 - Preserve SSE chunk boundaries where possible, enforce request/stream timeouts, close upstream streams on client disconnect, and do not replay a request after partial output.
 - Provider adapters are individually verified. A provider appearing in the upstream model list is not proof of unlimited availability or permission for high-volume automation.
+
+## Compatibility boundary: website conversion is not an official model API
+
+- **Official API route:** a provider-issued API key calls a documented provider endpoint. Features such as vision, tools, structured output, usage reporting and embeddings are available only where that provider documents them.
+- **Web-session route:** the adapter operates the user's logged-in website and translates supported chat interactions into OpenAI Chat Completions. It is not the provider's private API and does not inherit every feature of the official API.
+
+### Current Token-Free Gateway limitations
+
+The current adapter's Chat Completions implementation builds a text prompt from messages. Its converter extracts text parts from multimodal content and does not forward image payloads. Function tools are converted into prompt instructions and parsed back from generated text, so this is best-effort tool calling rather than native structured tool execution. Prompt/completion token usage is estimated from text length, not returned by the provider's billing system. The adapter exposes Chat Completions and SSE; it does not implement a general replacement for embeddings, audio, video, fine-tuning, batch or every provider endpoint.
+
+Consequently, API Hub will not advertise web-session models as fully feature-equivalent to official API models. For image inputs, strict tool execution, authoritative usage/cost, or endpoints beyond Chat Completions, configure an official provider API route when available.
+
+### Memory does not silently alter API requests
+
+The public `/v1/chat/completions` route preserves the caller's messages by default. Memory recall only occurs when a caller explicitly sends `X-Memory-Recall: true`; omitting the header or sending `false` keeps the request protocol-faithful. Memory capture remains separately opt-in through `X-Memory-Capture: true`. The built-in UI sends these headers according to its toggles.
+
+### Verification checklist
+
+1. `GET /v1/models` returns the adapter's actually authorized models.
+2. Non-streaming `POST /v1/chat/completions` returns a valid OpenAI Chat Completion object.
+3. Streaming returns valid SSE chunks and a final `data: [DONE]`.
+4. Invalid API keys receive HTTP 401; an expired website session returns a clear upstream authentication error.
+5. The same request with no memory header does not receive injected memory; explicit `X-Memory-Recall: true` does.
+6. Unsupported capabilities are reported as limitations, not silently claimed as supported.
+
+CI can verify protocol handling with mocked upstreams. It cannot prove a user's provider account, browser session, or website access works.
