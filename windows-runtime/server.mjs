@@ -987,13 +987,14 @@ async function generateDoubaoSpeech(input, signal) {
   try {
   const base64 = await current.evaluate(async () => {
     const visible = el => !!el && el.getClientRects().length > 0 && !el.disabled;
-    const messages = [...document.querySelectorAll('[data-message-author-role="assistant"],[data-testid*=assistant],[class*=assistant][class*=message],[class*=message][class*=assistant]')].filter(visible);
-    const latest = messages[messages.length - 1];
-    if (!latest) throw new Error("Doubao assistant message was not found");
-    const buttons = [...latest.querySelectorAll('button,[role="button"]')].filter(visible);
-    const speak = buttons.find(el => /朗读|播放语音|语音播放|read aloud|listen|speak/i.test([
-      el.getAttribute("aria-label"), el.getAttribute("title"), el.innerText
-    ].filter(Boolean).join(" ")));
+    const messages = [...document.querySelectorAll('[data-message-author-role="assistant"],[data-testid*=assistant],[class*=assistant][class*=message],[class*=message][class*=assistant]')].filter(visible).reverse();
+    let speak = null;
+    for (const message of messages) {
+      speak = [...message.querySelectorAll('button,[role="button"]')].filter(visible).find(el => /朗读|播放语音|语音播放|read aloud|listen|speak/i.test([
+        el.getAttribute("aria-label"), el.getAttribute("title"), el.innerText
+      ].filter(Boolean).join(" ")));
+      if (speak) break;
+    }
     if (!speak) throw new Error("Doubao visible read-aloud control was not found");
     if (window.__apiHubSpeechCaptureActive) throw new Error("Doubao speech capture is already active");
     window.__apiHubSpeechCaptureActive = true;
@@ -1002,6 +1003,7 @@ async function generateDoubaoSpeech(input, signal) {
       let recorder = null, timer = null, context = null, chunks = [], settled = false;
       const cleanup = () => {
         if (timer) clearTimeout(timer);
+        try { if (recorder && recorder.state !== "inactive") recorder.stop(); } catch {}
         try { AudioNode.prototype.connect = originalConnect; } catch {}
         window.__apiHubSpeechCaptureActive = false;
         delete window.__apiHubSpeechCancel;
@@ -1031,6 +1033,7 @@ async function generateDoubaoSpeech(input, signal) {
             recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
             recorder.onerror = () => fail("Doubao browser audio recorder failed");
             recorder.onstop = async () => {
+              if (settled) return;
               try {
                 const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
                 if (!blob.size || blob.size > 30 * 1024 * 1024) throw new Error("Captured Doubao audio is empty or exceeds 30 MiB");
