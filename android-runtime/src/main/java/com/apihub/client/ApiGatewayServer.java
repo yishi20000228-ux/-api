@@ -1,0 +1,625 @@
+package com.apihub.client;
+
+import fi.iki.elonen.NanoHTTPD;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Local OpenAI-compatible API surface. It deliberately binds to loopback only.
+ * Provider work is delegated to the app-owned WebView's normal website UI.
+ */
+public final class ApiGatewayServer extends NanoHTTPD {
+    private static final int MAX_BODY_BYTES = 20 * 1024 * 1024;
+    private String modelId() {
+        return providerSession != null ? providerSession.getProviderId() + "-web" : "chatgpt-web";
+    }
+
+    private boolean supportedProvider() {
+        if (providerSession == null || !providerSession.isProviderPageReady()) return false;
+        String provider = providerSession.getProviderId();
+        return "chatgpt".equals(provider) || "deepseek".equals(provider) || "claude".equals(provider)
+            || "doubao".equals(provider) || "kimi".equals(provider) || "qwen".equals(provider);
+    }
+
+    private void sendPrompt(String requestId, String prompt, ProviderSessionWebView.StreamCallback callback) {
+        sendPrompt(requestId, prompt, new JSONArray(), callback);
+    }
+
+    private void sendPrompt(String requestId, String prompt, JSONArray images, ProviderSessionWebView.StreamCallback callback) {
+        if (images != null && images.length() > 0) {
+            if (!"deepseek".equals(providerSession.getProviderId())) {
+                callback.onComplete("Image upload is currently implemented for the DeepSeek web adapter only");
+                return;
+            }
+            providerSession.sendDeepSeekPrompt(requestId, prompt, images, callback);
+        } else if ("deepseek".equals(providerSession.getProviderId())) {
+            providerSession.sendDeepSeekPrompt(requestId, prompt, callback);
+        } else if ("claude".equals(providerSession.getProviderId())) {
+            providerSession.sendClaudePrompt(requestId, prompt, callback);
+        } else if ("doubao".equals(providerSession.getProviderId()) || "kimi".equals(providerSession.getProviderId())
+                || "qwen".equals(providerSession.getProviderId())) {
+            providerSession.sendDomesticProviderPrompt(requestId, prompt, callback);
+        } else {
+            providerSession.sendChatGPTPrompt(requestId, prompt, callback);
+        }
+    }
+
+    private final String apiKey;
+    private final ProviderSessionWebView providerSession;
+    private final Semaphore chatSemaphore = new Semaphore(1, true);
+
+    public ApiGatewayServer(int port, String apiKey, ProviderSessionWebView providerSession) {
+        this("127.0.0.1", port, apiKey, providerSession);
+    }
+
+    public ApiGatewayServer(String bindHost, int port, String apiKey, ProviderSessionWebView providerSession) {
+        super(bindHost, port);
+        this.apiKey = apiKey;
+        this.providerSession = providerSession;
+    }
+
+    @Override
+    public Response serve(IHTTPSession session) {
+        String path = session.getUri();
+        if (path.startsWith("/api/v1/")) path = path.substring(4);
+        String method = session.getMethod().name();
+
+        if ("OPTIONS".equals(method)) {
+            Response response = newFixedLengthResponse(Response.Status.NO_CONTENT, "text/plain", "");
+            addCors(response);
+            return response;
+        }
+
+        if ("GET".equals(method) && "/health".equals(path)) {
+            JSONObject health = new JSONObject();
+            try {
+                health.put("status", "ok");
+                health.put("runtime", "android-local");
+                health.put("provider", providerSession == null ? "" : providerSession.getProviderId());
+                health.put("provider_page_ready", providerSession != null && providerSession.isProviderPageReady());
+                health.put("api", "openai-compatible");
+            } catch (Exception ignored) {}
+            Response response = json(Response.Status.OK, health);
+            addCors(response);
+            return response;
+        }
+
+        if (!path.startsWith("/v1/")) return jsonError(Response.Status.NOT_FOUND, "not_found", "Route not found");
+        if (!authorized(session)) return jsonError(Response.Status.UNAUTHORIZED, "authentication_error", "Invalid API key");
+
+        if ("GET".equals(method) && "/v1/models".equals(path)) {
+            if (!supportedProvider()) {
+                return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error",
+                    "No supported provider session is ready. Sign in to a supported provider in the app first.");
+            }
+            JSONObject model = new JSONObject();
+            JSONObject data = new JSONObject();
+            JSONArray models = new JSONArray();
+            try {
+                model.put("id", modelId());
+                model.put("object", "model");
+                model.put("created", System.currentTimeMillis() / 1000L);
+                model.put("owned_by", providerSession.getProviderId() + "-web");
+                models.put(model);
+                data.put("object", "list");
+                data.put("data", models);
+            } catch (Exception ignored) {}
+            return json(Response.Status.OK, data);
+        }
+
+        if ("POST".equals(method) && "/v1/chat/completions".equals(path)) {
+            return handleChat(session);
+        }
+
+        return jsonError(Response.Status.NOT_FOUND, "not_found", "Route not found");
+    }
+
+    private Response handleChat(IHTTPSession session) {
+        if (!supportedProvider()) {
+            return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error",
+                "Selected provider is not ready. Complete its official login in the app first.");
+        }
+
+        final JSONObject request;
+        try {
+            String contentLength = session.getHeaders().get("content-length");
+            if (contentLength != null && Long.parseLong(contentLength) > MAX_BODY_BYTES) {
+                return jsonError(Response.Status.PAYLOAD_TOO_LARGE, "invalid_request_error", "Request body is too large");
+            }
+            Map<String, String> files = new java.util.HashMap<>();
+            session.parseBody(files);
+            String raw = files.get("postData");
+            if (raw == null || raw.getBytes(StandardCharsets.UTF_8).length > MAX_BODY_BYTES) {
+                return jsonError(Response.Status.PAYLOAD_TOO_LARGE, "invalid_request_error", "Request body is missing or too large");
+            }
+            request = new JSONObject(raw);
+        } catch (Exception error) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Invalid JSON request body");
+        }
+
+        String model = request.optString("model", "");
+        if (!modelId().equals(model)) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
+                "Unsupported model. Available model: " + modelId());
+        }
+
+        JSONArray messages = request.optJSONArray("messages");
+        JSONArray tools = request.optJSONArray("tools");
+        if (tools == null) tools = new JSONArray();
+        if (tools.length() > 32) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "'tools' may contain at most 32 functions");
+        JSONArray images;
+        try {
+            images = extractImages(messages);
+            if (images.length() > 0 && !"deepseek".equals(providerSession.getProviderId()))
+                return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter", "Image input is currently supported only by the DeepSeek web adapter");
+        } catch (Exception imageError) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", imageError.getMessage());
+        }
+        String prompt = buildPrompt(messages, tools);
+        if (prompt == null) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
+                "Only supported system, user, assistant and tool messages are accepted; image input requires an image-capable provider upload adapter");
+        }
+        if (prompt.isEmpty()) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "messages must contain text");
+        java.util.Iterator<String> fields = request.keys();
+        while (fields.hasNext()) {
+            String field = fields.next();
+            if (!"model".equals(field) && !"messages".equals(field) && !"stream".equals(field)
+                    && !"tools".equals(field) && !"tool_choice".equals(field)) {
+                return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter",
+                    "Parameter '" + field + "' is not supported by the current website UI adapter");
+            }
+        }
+        String toolChoice = request.optString("tool_choice", "auto");
+        if (!"auto".equals(toolChoice) && !"none".equals(toolChoice) && !"required".equals(toolChoice)) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Only tool_choice auto, none and required are supported");
+        }
+        if ("none".equals(toolChoice)) tools = new JSONArray();
+        if (request.has("stream") && !(request.opt("stream") instanceof Boolean)) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "'stream' must be a boolean");
+        }
+
+        String requestId = "chatcmpl-" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+        try {
+            if (!chatSemaphore.tryAcquire(190, TimeUnit.SECONDS)) {
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "rate_limit_error",
+                    "Timed out waiting for the provider session queue.");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Request interrupted while waiting in queue");
+        }
+        if (tools.length() > 0) return completeToolChat(requestId, prompt, tools, request.optBoolean("stream", false), images);
+        if (images.length() > 0) return completeImageChat(requestId, prompt, images, request.optBoolean("stream", false));
+        if (request.optBoolean("stream", false)) return streamChat(requestId, prompt);
+        return completeChat(requestId, prompt);
+    }
+
+    private Response completeChat(String requestId, String prompt) {
+        try {
+        CountDownLatch done = new CountDownLatch(1);
+        StringBuilder text = new StringBuilder();
+        AtomicReference<String> error = new AtomicReference<>("");
+        sendPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
+            @Override public void onResponse(int status) {
+                if (status < 200 || status >= 300) error.set("Provider request failed: HTTP " + status);
+            }
+            @Override public void onChunk(String chunk) { synchronized (text) { text.append(chunk); } }
+            @Override public void onComplete(String message) {
+                if (message != null && !message.isEmpty()) error.set(message);
+                done.countDown();
+            }
+        });
+
+        try {
+            if (!done.await(190, TimeUnit.SECONDS)) {
+                providerSession.cancel(requestId);
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Provider response timed out");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            providerSession.cancel(requestId);
+            return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Request interrupted");
+        }
+
+        if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
+        String answer;
+        synchronized (text) { answer = text.toString(); }
+        return json(Response.Status.OK, completionJson(requestId, answer));
+        } finally {
+            chatSemaphore.release();
+        }
+    }
+
+    private Response streamChat(String requestId, String prompt) {
+        try {
+            PipedInputStream input = new PipedInputStream(64 * 1024);
+            PipedOutputStream output = new PipedOutputStream(input);
+            LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
+            AtomicBoolean released = new AtomicBoolean(false);
+            Runnable release = () -> { if (released.compareAndSet(false, true)) chatSemaphore.release(); };
+            final String END = new String("API_HUB_STREAM_END");
+
+            Thread writer = new Thread(() -> {
+                try (PipedOutputStream sink = output) {
+                    while (true) {
+                        String event = queue.take();
+                        if (event == END) break;
+                        sink.write(event.getBytes(StandardCharsets.UTF_8));
+                        sink.flush();
+                    }
+                } catch (Exception ignored) {
+                    providerSession.cancel(requestId);
+                    release.run();
+                }
+            }, "api-hub-sse-writer");
+            writer.setDaemon(true);
+            writer.start();
+
+            queue.offer(sseEvent(chunkJson(requestId, "assistant", null)));
+            sendPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
+                @Override public void onResponse(int status) {
+                    if (status < 200 || status >= 300) {
+                        queue.offer(sseEvent(errorJson("Provider request failed: HTTP " + status)));
+                        queue.offer("data: [DONE]\n\n");
+                        queue.offer(END);
+                    }
+                }
+                @Override public void onChunk(String chunk) {
+                    queue.offer(sseEvent(chunkJson(requestId, null, chunk)));
+                }
+                @Override public void onComplete(String error) {
+                    release.run();
+                    if (error != null && !error.isEmpty()) queue.offer(sseEvent(errorJson(error)));
+                    queue.offer(sseEvent(chunkJson(requestId, null, "" , "stop")));
+                    queue.offer("data: [DONE]\n\n");
+                    queue.offer(END);
+                }
+            });
+
+            Response response = newChunkedResponse(Response.Status.OK, "text/event-stream; charset=utf-8", input);
+            response.addHeader("Cache-Control", "no-cache, no-transform");
+            response.addHeader("X-Accel-Buffering", "no");
+            addCors(response);
+            return response;
+        } catch (Exception error) {
+            chatSemaphore.release();
+            return jsonError(Response.Status.INTERNAL_ERROR, "server_error", "Could not open SSE response");
+        }
+    }
+
+    // Vision payloads and tool results are routed through the device's pinned provider session.
+    private JSONArray extractImages(JSONArray messages) throws Exception {
+        JSONArray images = new JSONArray();
+        int totalBytes = 0;
+        if (messages == null || messages.length() == 0) return images;
+        JSONObject lastMessage = messages.optJSONObject(messages.length() - 1);
+        if (lastMessage == null || !"user".equals(lastMessage.optString("role"))) return images;
+        Object content = lastMessage.opt("content");
+        if (!(content instanceof JSONArray)) return images;
+        JSONArray parts = (JSONArray) content;
+        for (int j = 0; j < parts.length(); j++) {
+            JSONObject part = parts.optJSONObject(j);
+            if (part == null || !"image_url".equals(part.optString("type"))) continue;
+            Object raw = part.opt("image_url");
+            String url = raw instanceof JSONObject ? ((JSONObject) raw).optString("url") : String.valueOf(raw);
+            if (url == null || !url.startsWith("data:image/")) throw new Exception("DeepSeek Vision currently accepts base64 data:image URLs only");
+            int comma = url.indexOf(',');
+            int semi = url.indexOf(';');
+            if (semi < 0 || comma < semi || !url.substring(semi, comma).equals(";base64")) throw new Exception("Image must be a base64 data URL");
+            String mime = url.substring(5, semi).toLowerCase(java.util.Locale.ROOT);
+            if (!"image/png".equals(mime) && !"image/jpeg".equals(mime) && !"image/webp".equals(mime) && !"image/gif".equals(mime))
+                throw new Exception("Supported image formats: PNG, JPEG, WEBP and GIF");
+            String data = url.substring(comma + 1);
+            byte[] decoded;
+            try { decoded = android.util.Base64.decode(data, android.util.Base64.DEFAULT); }
+            catch (Exception e) { throw new Exception("Invalid base64 image data"); }
+            if (decoded.length == 0 || decoded.length > 10 * 1024 * 1024) throw new Exception("Each image must be between 1 byte and 10 MiB");
+            totalBytes += decoded.length;
+            if (totalBytes > 20 * 1024 * 1024) throw new Exception("Combined image payload must not exceed 20 MiB");
+            if (images.length() >= 4) throw new Exception("At most 4 images can be sent in one request");
+            JSONObject item = new JSONObject(); item.put("mime", mime); item.put("data", android.util.Base64.encodeToString(decoded, android.util.Base64.NO_WRAP));
+            images.put(item);
+        }
+        return images;
+    }
+
+    private String buildPrompt(JSONArray messages, JSONArray tools) {
+        if (messages == null || messages.length() == 0) return "";
+        StringBuilder system = new StringBuilder();
+        StringBuilder toolResults = new StringBuilder();
+        String latestUser = "";
+        for (int i = 0; i < messages.length(); i++) {
+            JSONObject message = messages.optJSONObject(i);
+            if (message == null) continue;
+            String role = message.optString("role", "user");
+            if (!"system".equals(role) && !"user".equals(role) && !"assistant".equals(role) && !"tool".equals(role)) return null;
+            Object content = message.opt("content");
+            String text = content instanceof String ? (String) content : "";
+            if ("user".equals(role) && content instanceof JSONArray) {
+                JSONArray parts = (JSONArray) content;
+                StringBuilder textParts = new StringBuilder();
+                boolean hasImage = false;
+                for (int j = 0; j < parts.length(); j++) {
+                    JSONObject part = parts.optJSONObject(j);
+                    if (part == null) return null;
+                    if ("text".equals(part.optString("type"))) {
+                        if (textParts.length() > 0) textParts.append("\n");
+                        textParts.append(part.optString("text"));
+                    } else if ("image_url".equals(part.optString("type"))) hasImage = true;
+                    else return null;
+                }
+                text = textParts.toString();
+                if (text.trim().isEmpty() && hasImage) text = "Please inspect the attached image(s) and answer the user's question.";
+            } else if ("user".equals(role) && !(content instanceof String)) return null;
+            if ("system".equals(role) && !text.isEmpty()) {
+                if (system.length() > 0) system.append("\n\n");
+                system.append("System instructions: ").append(text);
+            } else if ("user".equals(role)) {
+                toolResults.setLength(0);
+                latestUser = text;
+            } else if ("tool".equals(role)) {
+                if (toolResults.length() > 0) toolResults.append("\n\n");
+                toolResults.append("Tool result (").append(message.optString("name", message.optString("tool_call_id", "tool")))
+                    .append("):\n").append(text);
+            }
+        }
+        if (latestUser.trim().isEmpty() && toolResults.length() == 0) return "";
+        if (toolResults.length() > 0) {
+            if (system.length() > 0) system.append("\n\n");
+            system.append("Results returned by tools executed by the API client:\n").append(toolResults);
+        }
+        if (tools != null && tools.length() > 0) {
+            JSONArray valid = new JSONArray();
+            for (int i = 0; i < tools.length(); i++) {
+                JSONObject tool = tools.optJSONObject(i);
+                if (tool == null || !"function".equals(tool.optString("type")) || tool.optJSONObject("function") == null
+                        || tool.optJSONObject("function").optString("name").isEmpty()) return null;
+                valid.put(tool);
+            }
+            if (system.length() > 0) system.append("\n\n");
+            system.append("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\"tool_calls\":[{\"id\":\"call_unique_id\",\"type\":\"function\",\"function\":{\"name\":\"tool_name\",\"arguments\":\"JSON string\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: ")
+                .append(valid.toString());
+        }
+        if (!latestUser.trim().isEmpty() && toolResults.length() == 0) {
+            if (system.length() > 0) system.append("\n\n");
+            system.append("User: ").append(latestUser);
+        }
+        // The provider page itself stores the pinned conversation history.
+        return system.toString();
+    }
+
+    private JSONArray extractToolCalls(String answer, JSONArray tools) throws Exception {
+        java.util.HashSet<String> allowed = new java.util.HashSet<>();
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject fn = tools.optJSONObject(i) == null ? null : tools.optJSONObject(i).optJSONObject("function");
+            if (fn != null) allowed.add(fn.optString("name"));
+        }
+        String candidate = answer == null ? "" : answer.trim();
+        if (candidate.startsWith("```")) {
+            int first = candidate.indexOf('\n');
+            int last = candidate.lastIndexOf("```");
+            if (first >= 0 && last > first) candidate = candidate.substring(first + 1, last).trim();
+        }
+        int start = candidate.indexOf('{'), end = candidate.lastIndexOf('}');
+        if (start < 0 || end <= start) return null;
+        JSONObject parsed;
+        try { parsed = new JSONObject(candidate.substring(start, end + 1)); } catch (Exception ignored) { return null; }
+        JSONArray raw = parsed.optJSONArray("tool_calls");
+        if (raw == null || raw.length() == 0) return null;
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < raw.length(); i++) {
+            JSONObject call = raw.optJSONObject(i);
+            if (call == null) throw new Exception("Invalid tool call returned by model");
+            JSONObject fn = call.optJSONObject("function");
+            String name = fn == null ? call.optString("name") : fn.optString("name");
+            if (!allowed.contains(name)) throw new Exception("Model returned an undeclared tool: " + name);
+            Object argsValue = fn == null ? call.opt("arguments") : fn.opt("arguments");
+            JSONObject args = argsValue instanceof JSONObject ? (JSONObject) argsValue
+                : new JSONObject(argsValue == null ? "{}" : String.valueOf(argsValue));
+            JSONObject normalizedFn = new JSONObject();
+            normalizedFn.put("name", name);
+            normalizedFn.put("arguments", args.toString());
+            JSONObject normalized = new JSONObject();
+            normalized.put("id", call.optString("id", "call_" + UUID.randomUUID().toString().replace("-", "")));
+            normalized.put("type", "function");
+            normalized.put("function", normalizedFn);
+            result.put(normalized);
+        }
+        return result;
+    }
+
+    private Response completeImageChat(String requestId, String prompt, JSONArray images, boolean stream) {
+        try {
+            CountDownLatch done = new CountDownLatch(1);
+            StringBuilder text = new StringBuilder();
+            AtomicReference<String> error = new AtomicReference<>("");
+            sendPrompt(requestId, prompt, images, new ProviderSessionWebView.StreamCallback() {
+                @Override public void onResponse(int status) { if (status < 200 || status >= 300) error.set("Provider request failed: HTTP " + status); }
+                @Override public void onChunk(String chunk) { synchronized (text) { text.append(chunk); } }
+                @Override public void onComplete(String message) { if (message != null && !message.isEmpty()) error.set(message); done.countDown(); }
+            });
+            if (!done.await(190, TimeUnit.SECONDS)) { providerSession.cancel(requestId); return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Provider response timed out"); }
+            if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
+            String answer; synchronized (text) { answer = text.toString(); }
+            if (!stream) return json(Response.Status.OK, completionJson(requestId, answer));
+            StringBuilder events = new StringBuilder();
+            events.append(sseEvent(chunkJson(requestId, "assistant", null)));
+            events.append(sseEvent(chunkJson(requestId, null, answer)));
+            events.append(sseEvent(chunkJson(requestId, null, "", "stop")));
+            events.append("data: [DONE]\n\n");
+            Response response = newFixedLengthResponse(Response.Status.OK, "text/event-stream; charset=utf-8", events.toString());
+            response.addHeader("Cache-Control", "no-cache, no-transform"); addCors(response); return response;
+        } catch (Exception error) {
+            return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.getMessage() == null ? "Image adapter failed" : error.getMessage());
+        } finally { chatSemaphore.release(); }
+    }
+
+    private Response completeToolChat(String requestId, String prompt, JSONArray tools, boolean stream, JSONArray images) {
+        try {
+            CountDownLatch done = new CountDownLatch(1);
+            StringBuilder text = new StringBuilder();
+            AtomicReference<String> error = new AtomicReference<>("");
+            sendPrompt(requestId, prompt, images, new ProviderSessionWebView.StreamCallback() {
+                @Override public void onResponse(int status) { if (status < 200 || status >= 300) error.set("Provider request failed: HTTP " + status); }
+                @Override public void onChunk(String chunk) { synchronized (text) { text.append(chunk); } }
+                @Override public void onComplete(String message) { if (message != null && !message.isEmpty()) error.set(message); done.countDown(); }
+            });
+            if (!done.await(190, TimeUnit.SECONDS)) {
+                providerSession.cancel(requestId);
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Provider response timed out");
+            }
+            if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
+            String answer;
+            synchronized (text) { answer = text.toString(); }
+            JSONArray calls = extractToolCalls(answer, tools);
+            JSONObject message = new JSONObject();
+            JSONObject choice = new JSONObject();
+            JSONArray choices = new JSONArray();
+            JSONObject root = new JSONObject();
+            message.put("role", "assistant");
+            if (calls == null) message.put("content", answer);
+            else { message.put("content", JSONObject.NULL); message.put("tool_calls", calls); }
+            choice.put("index", 0); choice.put("message", message);
+            choice.put("finish_reason", calls == null ? "stop" : "tool_calls");
+            choices.put(choice);
+            root.put("id", requestId); root.put("object", "chat.completion");
+            root.put("created", System.currentTimeMillis() / 1000L); root.put("model", modelId()); root.put("choices", choices);
+            if (!stream) return json(Response.Status.OK, root);
+            StringBuilder events = new StringBuilder();
+            events.append(sseEvent(chunkJson(requestId, "assistant", null)));
+            if (calls == null) {
+                events.append(sseEvent(chunkJson(requestId, null, answer)));
+                events.append(sseEvent(chunkJson(requestId, null, "", "stop")));
+            } else {
+                JSONObject delta = new JSONObject(); delta.put("tool_calls", calls);
+                JSONObject chunk = chunkJson(requestId, null, null);
+                chunk.getJSONArray("choices").getJSONObject(0).getJSONObject("delta").put("tool_calls", calls);
+                events.append(sseEvent(chunk));
+                events.append(sseEvent(chunkJson(requestId, null, null, "tool_calls")));
+            }
+            events.append("data: [DONE]\n\n");
+            Response response = newFixedLengthResponse(Response.Status.OK, "text/event-stream; charset=utf-8", events.toString());
+            response.addHeader("Cache-Control", "no-cache, no-transform"); addCors(response);
+            return response;
+        } catch (Exception error) {
+            return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.getMessage() == null ? "Tool adapter failed" : error.getMessage());
+        } finally {
+            chatSemaphore.release();
+        }
+    }
+
+    private JSONObject completionJson(String id, String answer) {
+        JSONObject root = new JSONObject();
+        JSONObject message = new JSONObject();
+        JSONObject choice = new JSONObject();
+        JSONArray choices = new JSONArray();
+        try {
+            message.put("role", "assistant");
+            message.put("content", answer);
+            choice.put("index", 0);
+            choice.put("message", message);
+            choice.put("finish_reason", "stop");
+            choices.put(choice);
+            root.put("id", id);
+            root.put("object", "chat.completion");
+            root.put("created", System.currentTimeMillis() / 1000L);
+            root.put("model", modelId());
+            root.put("choices", choices);
+        } catch (Exception ignored) {}
+        return root;
+    }
+
+    private JSONObject chunkJson(String id, String role, String content) {
+        return chunkJson(id, role, content, null);
+    }
+
+    private JSONObject chunkJson(String id, String role, String content, String finishReason) {
+        JSONObject root = new JSONObject();
+        JSONObject delta = new JSONObject();
+        JSONObject choice = new JSONObject();
+        JSONArray choices = new JSONArray();
+        try {
+            if (role != null) delta.put("role", role);
+            if (content != null) delta.put("content", content);
+            choice.put("index", 0);
+            choice.put("delta", delta);
+            choice.put("finish_reason", finishReason == null ? JSONObject.NULL : finishReason);
+            choices.put(choice);
+            root.put("id", id);
+            root.put("object", "chat.completion.chunk");
+            root.put("created", System.currentTimeMillis() / 1000L);
+            root.put("model", modelId());
+            root.put("choices", choices);
+        } catch (Exception ignored) {}
+        return root;
+    }
+
+    private String sseEvent(JSONObject data) {
+        return "data: " + data.toString() + "\n\n";
+    }
+
+    private JSONObject errorJson(String message) {
+        JSONObject root = new JSONObject();
+        JSONObject error = new JSONObject();
+        try {
+            error.put("message", message);
+            error.put("type", "server_error");
+            root.put("error", error);
+        } catch (Exception ignored) {}
+        return root;
+    }
+
+    private Response jsonError(Response.Status status, String type, String message) {
+        JSONObject error = new JSONObject();
+        JSONObject root = new JSONObject();
+        try {
+            error.put("message", message);
+            error.put("type", type);
+            error.put("param", JSONObject.NULL);
+            error.put("code", status.getRequestStatus());
+            root.put("error", error);
+        } catch (Exception ignored) {}
+        return json(status, root);
+    }
+
+    private Response json(Response.Status status, JSONObject data) {
+        Response response = newFixedLengthResponse(status, "application/json; charset=utf-8", data.toString());
+        addCors(response);
+        return response;
+    }
+
+    private boolean authorized(IHTTPSession session) {
+        String authorization = session.getHeaders().get("authorization");
+        if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) return false;
+        String supplied = authorization.substring(7).trim();
+        try {
+            return MessageDigest.isEqual(apiKey.getBytes(StandardCharsets.UTF_8),
+                supplied.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void addCors(Response response) {
+        response.addHeader("Access-Control-Allow-Origin", "*");
+        response.addHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        response.addHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+        response.addHeader("Access-Control-Max-Age", "600");
+    }
+}

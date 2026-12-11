@@ -1,0 +1,291 @@
+package com.apihub.client;
+
+import android.os.Handler;
+import android.os.Looper;
+
+import android.app.Dialog;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+/**
+ * Presents the official provider login page inside the app-owned WebView.
+ * The WebView is retained in the Activity window after the login dialog is
+ * dismissed so its app-scoped cookies can be used by the local runtime.
+ */
+@CapacitorPlugin(name = "ProviderSession")
+public class ProviderSessionPlugin extends Plugin {
+    private static volatile ProviderSessionWebView activeSession;
+    private static volatile FrameLayout parkingHost;
+
+    public static ProviderSessionWebView getActiveSession() {
+        return activeSession;
+    }
+
+    @PluginMethod
+    public void login(PluginCall call) {
+        String provider = call.getString("provider");
+        if (provider == null || provider.trim().isEmpty()) {
+            call.reject("provider is required");
+            return;
+        }
+
+        getActivity().runOnUiThread(() -> {
+            try {
+                ProviderSessionWebView session = new ProviderSessionWebView(getActivity());
+                session.login(provider);
+
+                Dialog dialog = new Dialog(getActivity());
+                LinearLayout layout = new LinearLayout(getActivity());
+                layout.setOrientation(LinearLayout.VERTICAL);
+                layout.setBackgroundColor(android.graphics.Color.WHITE);
+
+                TextView title = new TextView(getActivity());
+                title.setText("登录 " + provider + " 官方网站");
+                title.setTextSize(17);
+                title.setPadding(20, 16, 20, 16);
+                layout.addView(title, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                layout.addView(session, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+                Button done = new Button(getActivity());
+                done.setText("完成登录并启动 API");
+                layout.addView(done, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                dialog.setContentView(layout);
+                dialog.setCancelable(true);
+                dialog.setOnDismissListener(ignored -> {
+                    if (activeSession != session) {
+                        ViewGroup parent = (ViewGroup) session.getParent();
+                        if (parent != null) parent.removeView(session);
+                        session.destroy();
+                        call.reject("Login cancelled");
+                    }
+                });
+
+                done.setOnClickListener(view -> {
+                    try {
+                        ViewGroup oldParent = (ViewGroup) session.getParent();
+                        if (oldParent != null) oldParent.removeView(session);
+
+                        if (parkingHost != null) {
+                            ViewGroup previous = (ViewGroup) parkingHost.getParent();
+                            if (previous != null) previous.removeView(parkingHost);
+                        }
+
+                        parkingHost = new FrameLayout(getActivity());
+                        parkingHost.setAlpha(0.01f);
+                        parkingHost.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                        parkingHost.addView(session, new FrameLayout.LayoutParams(2, 2, Gravity.TOP | Gravity.START));
+                        getActivity().addContentView(parkingHost,
+                            new ViewGroup.LayoutParams(2, 2));
+                        activeSession = session;
+
+                        JSObject result = startLocalServer();
+                        result.put("provider", provider);
+                        result.put("pageReady", session.isProviderPageReady());
+                        call.resolve(result);
+                        dialog.dismiss();
+                    } catch (Exception error) {
+                        call.reject("Could not retain provider session", error);
+                        dialog.dismiss();
+                    }
+                });
+
+                dialog.show();
+                dialog.getWindow().setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (int) (getActivity().getResources().getDisplayMetrics().heightPixels * 0.88f));
+            } catch (Exception error) {
+                call.reject("Could not open provider login", error);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void status(PluginCall call) {
+        JSObject result = new JSObject();
+        ProviderSessionWebView session = activeSession;
+        result.put("connected", session != null && session.isProviderPageReady());
+        result.put("provider", session == null ? "" : session.getProviderId());
+        result.put("origin", session == null ? "" : session.getPageOrigin());
+        call.resolve(result);
+    }
+
+    private JSObject startLocalServer() throws Exception {
+        ProviderSessionWebView session = activeSession;
+        if (session == null || !session.isProviderPageReady()
+                || (!"chatgpt".equals(session.getProviderId()) && !"deepseek".equals(session.getProviderId()) && !"claude".equals(session.getProviderId()) && !"doubao".equals(session.getProviderId()) && !"kimi".equals(session.getProviderId()) && !"qwen".equals(session.getProviderId()))) {
+            throw new IllegalStateException("请先完成 ChatGPT、DeepSeek、Claude、豆包、Kimi 或 Qwen 官方网页登录。");
+        }
+        String key = ApiKeyStore.getOrCreate(getContext());
+        android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
+        intent.setAction(ApiGatewayService.ACTION_START);
+        intent.putExtra(ApiGatewayService.EXTRA_API_KEY, key);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            getActivity().startForegroundService(intent);
+        } else {
+            getActivity().startService(intent);
+        }
+        JSObject result = new JSObject();
+        result.put("api_key", key);
+        result.put("base_url", "http://127.0.0.1:" + ApiGatewayService.PORT + "/v1");
+        boolean lanAccess = getContext().getSharedPreferences("api_hub", android.content.Context.MODE_PRIVATE)
+            .getBoolean("lan_access", false);
+        String lanIp = lanAccess ? getLanIPv4() : "";
+        result.put("lan_access", lanAccess);
+        result.put("lan_url", lanIp.isEmpty() ? "" : "http://" + lanIp + ":" + ApiGatewayService.PORT + "/v1");
+        result.put("model", session.getProviderId() + "-web");
+        result.put("status", "starting");
+        return result;
+    }
+
+    @PluginMethod
+    public void startServer(PluginCall call) {
+        try {
+            call.resolve(startLocalServer());
+        } catch (Exception error) {
+            call.reject("无法启动本机 API 服务", error);
+        }
+    }
+
+    @PluginMethod
+    public void resetConversation(PluginCall call) {
+        ProviderSessionWebView session = activeSession;
+        if (session == null || !session.isProviderPageReady()) {
+            call.reject("服务商网页未就绪，无法安全重置会话");
+            return;
+        }
+        boolean wasRunning = ApiGatewayService.isRunning();
+        if (wasRunning) {
+            android.content.Intent stop = new android.content.Intent(getContext(), ApiGatewayService.class);
+            stop.setAction(ApiGatewayService.ACTION_STOP);
+            getActivity().startService(stop);
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            session.resetConversation((success, message, url) -> {
+                if (!success) {
+                    call.reject(message == null ? "会话删除或新建未能确认；API 服务保持停止" : message);
+                    return;
+                }
+                try {
+                    if (wasRunning) startLocalServer();
+                    JSObject result = new JSObject();
+                    result.put("reset", true);
+                    result.put("message", message == null ? "会话已重置" : message);
+                    result.put("url", url == null ? "" : url);
+                    result.put("restarted", wasRunning);
+                    call.resolve(result);
+                } catch (Exception error) {
+                    call.reject("会话已重置，但 API 服务重启失败", error);
+                }
+            });
+        }, wasRunning ? 700 : 250);
+    }
+
+    @PluginMethod
+    public void stopServer(PluginCall call) {
+        android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
+        intent.setAction(ApiGatewayService.ACTION_STOP);
+        getActivity().startService(intent);
+        JSObject result = new JSObject();
+        result.put("stopped", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void serverStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("running", ApiGatewayService.isRunning());
+        result.put("base_url", "http://127.0.0.1:" + ApiGatewayService.PORT + "/v1");
+        boolean lanAccess = getContext().getSharedPreferences("api_hub", android.content.Context.MODE_PRIVATE)
+            .getBoolean("lan_access", false);
+        String lanIp = lanAccess ? getLanIPv4() : "";
+        result.put("lan_access", lanAccess);
+        result.put("lan_url", lanIp.isEmpty() ? "" : "http://" + lanIp + ":" + ApiGatewayService.PORT + "/v1");
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setLanAccess(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", false);
+        getContext().getSharedPreferences("api_hub", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("lan_access", enabled).apply();
+        boolean wasRunning = ApiGatewayService.isRunning();
+        if (wasRunning) {
+            try {
+                String key = ApiKeyStore.getOrCreate(getContext());
+                android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
+                intent.setAction(ApiGatewayService.ACTION_START);
+                intent.putExtra(ApiGatewayService.EXTRA_API_KEY, key);
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    getActivity().startForegroundService(intent);
+                } else {
+                    getActivity().startService(intent);
+                }
+            } catch (Exception error) {
+                call.reject("无法重启 API 服务以应用局域网设置", error);
+                return;
+            }
+        }
+        String lanIp = enabled ? getLanIPv4() : "";
+        JSObject result = new JSObject();
+        result.put("lan_access", enabled);
+        result.put("lan_url", lanIp.isEmpty() ? "" : "http://" + lanIp + ":" + ApiGatewayService.PORT + "/v1");
+        result.put("restarting", wasRunning);
+        call.resolve(result);
+    }
+
+    private String getLanIPv4() {
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> interfaces = java.net.NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                java.net.NetworkInterface network = interfaces.nextElement();
+                if (!network.isUp() || network.isLoopback()) continue;
+                java.util.Enumeration<java.net.InetAddress> addresses = network.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    java.net.InetAddress address = addresses.nextElement();
+                    if (address instanceof java.net.Inet4Address && !address.isLoopbackAddress()) {
+                        return address.getHostAddress();
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return "";
+    }
+
+    @PluginMethod
+    public void clear(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            // Stop the listener before destroying the WebView it uses for provider requests.
+            getActivity().stopService(new android.content.Intent(getContext(), ApiGatewayService.class));
+            ProviderSessionWebView session = activeSession;
+            activeSession = null;
+            if (parkingHost != null) {
+                ViewGroup parent = (ViewGroup) parkingHost.getParent();
+                if (parent != null) parent.removeView(parkingHost);
+                parkingHost = null;
+            }
+            if (session != null) {
+                session.stopLoading();
+                session.destroy();
+            }
+            android.webkit.CookieManager.getInstance().removeAllCookies(null);
+            android.webkit.CookieManager.getInstance().flush();
+            call.resolve();
+        });
+    }
+}

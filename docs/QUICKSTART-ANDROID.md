@@ -1,32 +1,41 @@
-# Android API 控制台快速开始
+# Android standalone API Hub quick start
 
-Android APK 是 API Hub 的移动控制台，不是聊天客户端，也不会在手机本机启动网页会话转换服务。它用于连接、查看和测试你已经运行的 API Hub 网关。
+This Android build runs its own API server on the phone. It does not connect to the Windows installation and does not require an upstream API key, Docker, LiteLLM, TFG, or a cloud relay.
 
-## 1. 安装 APK
+## First use
 
-从 GitHub Actions 的 Android APK 工作流下载 `api-hub-android-debug-apk` 工件，解压后安装 `app-debug.apk`。这是 debug 构建，不是 Play 商店发布版。
+1. Install the APK and open API Hub.
+2. Select ChatGPT, DeepSeek, Claude, Doubao, Kimi or Qwen.
+3. Tap **网页登录** and complete the provider's normal official sign-in in the in-app browser.
+4. Tap **完成登录并启动 API**. The app creates its own local API key and starts the foreground service.
+5. Copy the Base URL and API key from the dashboard.
 
-## 2. 连接 Windows API Hub
+## API connection
 
-1. 在 Windows 电脑上按 `docs/QUICKSTART-WINDOWS.md` 启动 API Hub。
-2. 确认手机和电脑连接同一个可信 Wi-Fi。
-3. 打开 Android API Hub，在「网关连接」填写电脑的局域网管理地址，例如 `http://192.168.1.20:8080`。
-4. 粘贴 Windows 启动脚本显示的 **API Hub client key**。不要填写上游模型密钥、`TFG_API_KEY` 或 `LITELLM_MASTER_KEY`。
-5. 点击「保存并验证」。成功后会自动读取模型列表。
+- Base URL: `http://127.0.0.1:3456/v1`
+- Model alias: the selected provider, such as `deepseek-web`
+- Endpoints: `GET /v1/models` and `POST /v1/chat/completions`
+- Normal text chat: JSON and SSE streaming.
+- Function tools: OpenAI `tools` / `tool_calls` request and response shape, including tool-result round trips. This is prompt-based emulation, not native provider tool calling; complex schemas or provider responses may fail to produce a parseable call.
+- Vision: DeepSeek only. Send OpenAI `image_url` content parts with base64 `data:image/png|jpeg|webp|gif` URLs. Up to 4 images, 10 MiB each and 20 MiB combined. Remote image URLs are not downloaded.
 
-手机连接电脑网关时，需要在 Windows 防火墙中仅允许可信的专用网络访问 UI/API 端口；不要把网关端口映射到公网。HTTP 局域网传输会暴露密钥，请只在可信网络中使用。
+For tool calls, the client (for example DSH) must execute the returned function and send its result back as a `tool` message. The website adapter does not execute client tools itself. Tool-call and image requests are buffered until the website response finishes, even when the caller asks for SSE.
 
-## 3. 使用 API 控制台
+Use the API Hub-generated key as the Bearer token. Same-phone clients use the loopback Base URL. For another device on the same trusted Wi-Fi, explicitly enable **LAN access** in the dashboard and use the phone's LAN IP with port 3456. LAN mode uses HTTP without TLS; do not expose it to the public internet.
 
-- 在「概览与接口」查看网关健康状态和已发布模型。
-- 点击「复制」获取第三方客户端需要的 Base URL 和 API Key。
-- 点击「复制 cURL 示例」，可快速验证命令行调用。
-- 「接口调试」允许编辑原始 JSON 请求并查看 JSON 或 SSE 原始响应；测试请求不会保存聊天历史。
-- 在「网关连接」可重新验证连接或清除本机密钥。
+## Privacy and limitations
 
-## 4. 本机数据与安全
+- Provider cookies remain in the app-owned WebView cookie store.
+- The local API key is encrypted with Android Keystore.
+- No cookies or provider tokens are sent to an API Hub cloud server.
+- CAPTCHA, MFA, login challenges and provider usage limits are handled normally; the app does not bypass them.
+- ChatGPT, DeepSeek, Claude, Doubao, Kimi and Qwen are wired to website UI adapters. Gemini is not yet API-ready.
+- Vision upload is currently implemented only for DeepSeek; other providers remain text-only.
+- Unsupported generation parameters are rejected instead of silently ignored.
+- Android may stop the service under memory pressure or after a force-stop. Relaunch the app and sign in again if the local API is unavailable.
 
-- Android API Hub client key 使用系统 Android Keystore 安全存储；如果安全存储插件不可用，应用会拒绝保存密钥。
-- 手机与电脑的配置相互独立，不自动同步。
-- 不要将 API Hub client key 分享给他人，也不要暴露 4010、3456 或 Chrome CDP 9222。
-- 本 APK 是 API 控制台客户端；Android 本机独立运行网页会话转换服务并提供 `/v1` API 尚未实现。
+## 清理上下文并删除旧会话
+
+在“网关连接”页点击“清理上下文并删除旧会话”，确认后，API Hub 会暂停本机 API 服务，通过当前服务商网页界面删除当前会话，再创建并验证一个空白会话。只有删除和新会话均通过校验后才报告成功；失败时 API 服务保持停止，避免请求继续进入旧上下文。该操作不会退出账号、清除 Cookie 或更改 API Key。旧会话删除后无法通过 API Hub 恢复。
+
+此操作依赖服务商网页当前版本的侧边栏、菜单和确认框结构；若页面结构变化或无法唯一定位当前会话，操作会安全失败，不会猜测删除其他会话。
