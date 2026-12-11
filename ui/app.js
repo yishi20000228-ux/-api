@@ -549,7 +549,7 @@ $("#qq-check-status")?.addEventListener("click", async () => {
   try {
     const [astrbot, protocol] = await Promise.all([plugin.qqConsoleStatus(), plugin.personalQQStatus()]);
     $("#qq-status").textContent = astrbot.available && protocol.available ? "两个本机控制台可访问" : "部分服务未启动";
-    message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；个人 QQ 协议端：" + (protocol.available ? "运行中" : "未启动") + "。服务可访问不代表 QQ 已登录或 OneBot 已连接。";
+    message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；OneBot 6199：" + (astrbot.onebotListener ? "监听中" : "未监听") + "；个人 QQ 协议端：" + (protocol.available ? "运行中" : "未启动") + "。监听状态不代表 QQ 已登录或适配器已连接。";
   } catch (error) {
     $("#qq-status").textContent = "未检测";
     message.textContent = error.message || "检查个人 QQ 连接状态失败";
