@@ -313,7 +313,7 @@ $("#copy-curl").addEventListener("click", (event) => {
   if (!verified || !apiKey()) { alert("请先验证网关连接，再复制包含密钥的 cURL 示例。"); return; }
   const model = models[0]?.id || "替换为实际模型 ID";
   const body = JSON.stringify({ model, messages: [{ role: "user", content: "Hello" }] });
-  const command = 'curl ' + publicBase() + '/chat/completions \\n  -H "Authorization: Bearer ' + apiKey() + '" \\n  -H "Content-Type: application/json" \\n  -d ' + "'" + body.replace(/'/g, "'\\''") + "'";
+  const command = 'curl ' + publicBase() + '/chat/completions \\\n  -H "Authorization: Bearer ' + apiKey() + '" \\\n  -H "Content-Type: application/json" \\\n  -d ' + "'" + body.replace(/'/g, "'\\''") + "'";
   copyText(command, event.currentTarget);
 });
 $("#send-test").addEventListener("click", async () => {
