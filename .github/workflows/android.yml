@@ -78,6 +78,9 @@ jobs:
           grep -F "let cancelled=false;window.__apiHubDomAborters[id]=" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F '"doubao".equals(provider)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'attachmentSpecs' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          test "$(grep -c 'public void sendDeepSeekPrompt(String requestId, String prompt, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java)" -eq 1
+          test "$(grep -c 'public void sendClaudePrompt(String requestId, String prompt, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java)" -eq 1
+          test "$(grep -c 'public void sendDomesticProviderPrompt(String requestId, String prompt, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java)" -eq 1
       - name: Verify npm dependency advisories
         run: |
           npm ls tar --all
