@@ -611,6 +611,24 @@ $("#qq-configure-protocol")?.addEventListener("click", async () => {
     message.textContent = error.message || "保存协议端目录失败";
   } finally { button.disabled = false; }
 });
+$("#qq-install-snowluma")?.addEventListener("click", async () => {
+  const button = $("#qq-install-snowluma");
+  const message = $("#qq-message");
+  if (!isDesktopRuntime() || !window.apiHubDesktop?.installPersonalQQ) {
+    message.textContent = "SnowLuma 一键安装目前仅在 Windows 桌面版提供。";
+    return;
+  }
+  button.disabled = true;
+  message.textContent = "正在下载 SnowLuma 并校验 SHA-256，请稍候…";
+  try {
+    const result = await window.apiHubDesktop.installPersonalQQ();
+    $("#qq-protocol-port").value = String(result.port || 5099);
+    message.textContent = "SnowLuma 已安装并完成校验。点击“启动个人 QQ 协议端”，再打开登录窗口扫码。";
+    await refreshPersonalQQStatus();
+  } catch (error) {
+    message.textContent = error.message || "SnowLuma 安装失败，请查看协议端日志。";
+  } finally { button.disabled = false; }
+});
 $("#qq-start-protocol")?.addEventListener("click", async () => {
   const button = $("#qq-start-protocol");
   const message = $("#qq-message");
