@@ -93,20 +93,21 @@ public final class SnowLumaRuntimeService extends Service {
         download(archive, ARCHIVE_URL, ARCHIVE_SHA256, ARCHIVE_SIZE, "SnowLuma");
         download(nodeArchive, NODE_URL, NODE_SHA256, NODE_SIZE, "Node.js 24.24.0");
         File log = new File(getFilesDir(), "snowluma-runtime.log");
-        String command = "set -e; mkdir -p /root/SnowLuma; "
+        String command = "set -e; fresh=0; if [ ! -f /root/SnowLuma/launcher.sh ]; then fresh=1; mkdir -p /root/SnowLuma; "
             + "first=$(tar -tzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz | head -n 1); "
-            + "case \"$first\" in */*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma --strip-components=1 ;; "
-            + "*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma ;; esac; "
+            + "case \\"$first\\" in */*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma --strip-components=1 ;; "
+            + "*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma ;; esac; fi; "
             + "test -f /root/SnowLuma/launcher.sh; test -f /root/SnowLuma/index.mjs; chmod 700 /root/SnowLuma/launcher.sh; "
             + "apt-get update; apt-get install -y ca-certificates libstdc++6 libatomic1 xz-utils; "
-            + "mkdir -p /opt/node-v24.24.0; tar -xJf /downloads/node-v24.24.0-linux-arm64.tar.xz -C /opt/node-v24.24.0 --strip-components=1; "
+            + "mkdir -p /opt/node-v24.24.0; if [ ! -x /opt/node-v24.24.0/bin/node ]; then tar -xJf /downloads/node-v24.24.0-linux-arm64.tar.xz -C /opt/node-v24.24.0 --strip-components=1; fi; "
             + "ln -sf /opt/node-v24.24.0/bin/node /usr/local/bin/node; "
             + "ln -sf /opt/node-v24.24.0/bin/npm /usr/local/bin/npm; "
             + "ln -sf /opt/node-v24.24.0/bin/npx /usr/local/bin/npx; "
             + "node --version; "
             + "mkdir -p /root/SnowLuma/config; "
+            + "if [ \\"$fresh\\" -eq 1 ]; then "
             + "if [ ! -f /root/SnowLuma/config/runtime.json ]; then printf '%s' 'eyJ3ZWJ1aVBvcnQiOjUwOTl9' | base64 -d > /root/SnowLuma/config/runtime.json; fi; "
-            + "cd /root/SnowLuma; node -e \"const fs=require('fs');const p='config/runtime.json';let c={};try{c=JSON.parse(fs.readFileSync(p,'utf8'))}catch(e){};c.webuiPort=5099;fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\n')\"; "
+            + "cd /root/SnowLuma; node -e \\"const fs=require('fs');const p='config/runtime.json';let c={};try{c=JSON.parse(fs.readFileSync(p,'utf8'))}catch(e){};c.webuiPort=5099;fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\\\n')\\"; fi; "
             + "if [ ! -f /root/SnowLuma/config/onebot.json ]; then "
             + "printf '%s' 'eyJuZXR3b3JrcyI6eyJ3c0NsaWVudHMiOlt7Im5hbWUiOiJhcGktaHViLWFzdHJib3QiLCJ1cmwiOiJ3czovLzEyNy4wLjAuMTo2MTk5L3dzIiwicm9sZSI6IlVuaXZlcnNhbCIsInJlY29ubmVjdEludGVydmFsTXMiOjUwMDAsIm1lc3NhZ2VGb3JtYXQiOiJhcnJheSIsInJlcG9ydFNlbGZNZXNzYWdlIjpmYWxzZX1dfX0=' | base64 -d > /root/SnowLuma/config/onebot.json; fi";
         if (cancelRequested) throw new IOException("SnowLuma 安装已取消");
