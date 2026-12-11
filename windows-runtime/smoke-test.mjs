@@ -20,7 +20,7 @@ if (!serverSource.includes("pinned conversation history")) {
 if (!serverSource.includes("extractToolCalls") || !serverSource.includes("tool_calls")) {
   throw new Error("Windows adapter must expose the OpenAI-compatible function tool bridge");
 }
-if (!serverSource.includes("collectImageInputs") || !serverSource.includes("attachDeepSeekImages") || !serverSource.includes("attachChatGPTImages") || !serverSource.includes("attachGeminiFiles") || !serverSource.includes("setInputFiles")) {
+if (!serverSource.includes("collectImageInputs") || !serverSource.includes("attachDeepSeekImages") || !serverSource.includes("attachChatGPTImages") || !serverSource.includes("attachGeminiFiles") || !serverSource.includes("attachDoubaoImages") || !serverSource.includes("setInputFiles")) {
   throw new Error("Windows adapter must implement evidence-checked image upload adapters");
 }
 if (!serverSource.includes("handleAudioTranscription") || !serverSource.includes("readMultipartForm")) {
