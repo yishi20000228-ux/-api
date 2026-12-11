@@ -90,8 +90,12 @@ public final class SnowLumaRuntimeService extends Service {
         if (!downloads.exists() && !downloads.mkdirs()) throw new IOException("无法创建下载目录");
         File archive = new File(downloads, "SnowLuma-v2.4.2-linux-arm64.tar.gz");
         File nodeArchive = new File(downloads, "node-v24.24.0-linux-arm64.tar.xz");
-        download(archive, ARCHIVE_URL, ARCHIVE_SHA256, ARCHIVE_SIZE, "SnowLuma");
-        download(nodeArchive, NODE_URL, NODE_SHA256, NODE_SIZE, "Node.js 24.24.0");
+        if (!new File(rootfs, "root/SnowLuma/launcher.sh").isFile()) {
+            download(archive, ARCHIVE_URL, ARCHIVE_SHA256, ARCHIVE_SIZE, "SnowLuma");
+        }
+        if (!new File(rootfs, "opt/node-v24.24.0/bin/node").isFile()) {
+            download(nodeArchive, NODE_URL, NODE_SHA256, NODE_SIZE, "Node.js 24.24.0");
+        }
         File log = new File(getFilesDir(), "snowluma-runtime.log");
         String command = "set -e; fresh=0; if [ ! -f /root/SnowLuma/launcher.sh ]; then fresh=1; mkdir -p /root/SnowLuma; "
             + "first=$(tar -tzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz | head -n 1); "
