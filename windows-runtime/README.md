@@ -18,7 +18,7 @@ The browser profile is stored under %LOCALAPPDATA%\\APIHub\\ChromeProfile; the l
 - GET /v1/models
 - POST /v1/chat/completions
 - JSON and SSE streaming
-- Model IDs: chatgpt-web, deepseek-web
+- Model IDs: chatgpt-web, deepseek-web, claude-web
 
 The first adapter interacts with the official ChatGPT website UI. It does not bypass login, MFA, CAPTCHA, usage limits, or provider security challenges. Tool calls, image input, and unsupported generation parameters are rejected.
 
@@ -28,4 +28,4 @@ The server binds only to 127.0.0.1. It is not exposed to the LAN or internet. Do
 
 ## Current support boundary
 
-ChatGPT and DeepSeek are wired to normal website UI adapters in this first runtime. Other providers are not advertised as supported until their adapters are implemented and tested.
+ChatGPT, DeepSeek and Claude are wired to normal website UI adapters in this first runtime. Other providers are not advertised as supported until their adapters are implemented and tested.
