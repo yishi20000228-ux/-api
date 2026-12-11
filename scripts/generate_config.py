@@ -84,7 +84,7 @@ def main() -> int:
         request = urllib.request.Request(f"{tfg_base_url}/models", headers=headers)
         try:
             # nosec B310: TFG_BASE_URL is explicitly restricted to HTTP(S) above.
-            with urllib.request.urlopen(request, timeout=8) as response:
+            with urllib.request.urlopen(request, timeout=8) as response:  # nosec B310
                 model_payload = json.loads(response.read().decode("utf-8"))
             discovered = model_payload.get("data", []) if isinstance(model_payload, dict) else []
             available = {
