@@ -159,23 +159,62 @@ async function openLogin(provider = "chatgpt") {
   return { opened: true, provider, url: current.url() };
 }
 
-function buildPrompt(messages) {
+function buildPrompt(messages, tools = []) {
   if (!Array.isArray(messages) || messages.length === 0) throw new Error("messages must be a non-empty array");
   const systems = [];
   let latestUser = "";
+  const toolResults = [];
   for (const message of messages) {
-    if (!message || !["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string") {
-      throw new Error("仅支持纯文本 system、user、assistant 消息");
+    if (!message || !["system", "user", "assistant", "tool"].includes(message.role)) throw new Error("Unsupported message role");
+    if (message.role === "system" && typeof message.content === "string" && message.content.trim()) systems.push(message.content);
+    if (message.role === "user") {
+      if (typeof message.content !== "string") throw new Error("Image input requires the image-upload adapter; this request is not yet supported");
+      latestUser = message.content;
     }
-    if (message.role === "system" && message.content.trim()) systems.push(message.content);
-    if (message.role === "user") latestUser = message.content;
+    if (message.role === "tool") toolResults.push("Tool result (" + String(message.name || message.tool_call_id || "tool") + "):\n" + (typeof message.content === "string" ? message.content : JSON.stringify(message.content)));
   }
-  if (!latestUser.trim()) throw new Error("messages must contain a non-empty user message");
+  if (!latestUser.trim() && !toolResults.length) throw new Error("messages must contain a non-empty user message or tool result");
   const parts = systems.map(value => "System instructions: " + value);
-  parts.push("User: " + latestUser);
-  // The provider page itself stores the pinned conversation history. Re-sending
-  // prior assistant/user turns from OpenAI clients would duplicate the transcript.
+  if (toolResults.length) parts.push("Results returned by tools executed by the API client:\n" + toolResults.join("\n\n"));
+  if (tools.length) {
+    const definitions = tools.filter(t => t && t.type === "function" && t.function && typeof t.function.name === "string");
+    if (definitions.length !== tools.length) throw new Error("Only valid function tools are supported");
+    parts.push("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\\"tool_calls\\":[{\\"id\\":\\"call_unique_id\\",\\"type\\":\\"function\\",\\"function\\":{\\"name\\":\\"tool_name\\",\\"arguments\\":\\"JSON string\\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: " + JSON.stringify(definitions));
+  }
+  if (latestUser.trim()) parts.push("User: " + latestUser);
+  // The provider page itself stores the pinned conversation history. Re-sending prior turns would duplicate it.
   return parts.join("\n\n");
+}
+
+function extractToolCalls(answer, tools) {
+  if (!tools?.length) return null;
+  const allowed = new Set(tools.filter(t => t?.type === "function" && t.function?.name).map(t => t.function.name));
+  const candidates = [answer, answer.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1]].filter(Boolean);
+  for (const candidate of candidates) {
+    const start = candidate.indexOf("{"), end = candidate.lastIndexOf("}");
+    if (start < 0 || end <= start) continue;
+    try {
+      const parsed = JSON.parse(candidate.slice(start, end + 1));
+      if (!Array.isArray(parsed.tool_calls) || !parsed.tool_calls.length) continue;
+      return parsed.tool_calls.map((call, index) => {
+        const name = call?.function?.name || call?.name;
+        if (!allowed.has(name)) throw new Error("Model returned an undeclared tool: " + String(name));
+        const raw = call?.function?.arguments ?? call?.arguments ?? "{}";
+        const args = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Tool arguments must be a JSON object");
+        return { id: String(call.id || ("call_" + crypto.randomBytes(8).toString("hex") + "_" + index)), type: "function", function: { name, arguments: JSON.stringify(args) } };
+      });
+    } catch (error) {
+      if (/undeclared tool|Tool arguments/.test(error.message)) throw error;
+    }
+  }
+  return null;
+}
+
+function completionPayload(id, answer, tools) {
+  const calls = extractToolCalls(answer, tools);
+  return { id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: modelId(),
+    choices: [{ index: 0, message: calls ? { role: "assistant", content: null, tool_calls: calls } : { role: "assistant", content: answer }, finish_reason: calls ? "tool_calls" : "stop" }] };
 }
 
 async function sendChatGPTPrompt(prompt, onChunk, signal) {
@@ -405,15 +444,19 @@ async function handleChat(req, res) {
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid JSON"); }
 
   if (body.model !== modelId()) return apiError(res, 400, "invalid_request_error", "Available model: " + modelId());
-  const allowedFields = new Set(["model", "messages", "stream"]);
+  const allowedFields = new Set(["model", "messages", "stream", "tools", "tool_choice"]);
   const unsupported = Object.keys(body).find(key => !allowedFields.has(key));
   if (unsupported) return apiError(res, 400, "unsupported_parameter", "Parameter '" + unsupported + "' is not supported by the website UI adapter");
-  if (body.stream !== undefined && typeof body.stream !== "boolean") {
-    return apiError(res, 400, "invalid_request_error", "'stream' must be a boolean");
+  if (body.stream !== undefined && typeof body.stream !== "boolean") return apiError(res, 400, "invalid_request_error", "'stream' must be a boolean");
+  const tools = body.tools === undefined ? [] : body.tools;
+  if (!Array.isArray(tools) || tools.length > 32) return apiError(res, 400, "invalid_request_error", "'tools' must be an array of at most 32 function tools");
+  if (body.tool_choice !== undefined && !["auto", "none", "required"].includes(body.tool_choice) &&
+      !(typeof body.tool_choice === "object" && body.tool_choice.type === "function" && typeof body.tool_choice.function?.name === "string")) {
+    return apiError(res, 400, "invalid_request_error", "Unsupported tool_choice format");
   }
-
+  if (body.tool_choice === "none") tools.splice(0, tools.length);
   let prompt;
-  try { prompt = buildPrompt(body.messages); }
+  try { prompt = buildPrompt(body.messages, tools); }
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
 
   const releaseSlot = await acquireRequestSlot();
@@ -423,46 +466,37 @@ async function handleChat(req, res) {
   activeAbort = controller;
   res.on("close", () => { if (!res.writableEnded) controller.abort(); });
 
-  if (body.stream === true) {
-    res.writeHead(200, {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      "Connection": "keep-alive",
-      "X-Accel-Buffering": "no"
-    });
+  if (body.stream === true && tools.length === 0) {
+    res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive", "X-Accel-Buffering": "no" });
     sse(res, chunk(id, { role: "assistant" }));
     try {
       await sendPrompt(prompt, text => sse(res, chunk(id, { content: text })), controller.signal);
-      sse(res, chunk(id, {}, "stop"));
-      res.write("data: [DONE]\n\n");
-      res.end();
+      sse(res, chunk(id, {}, "stop")); res.write("data: [DONE]\\n\\n"); res.end();
     } catch (error) {
       sse(res, { error: { message: error.message || "Provider request failed", type: "server_error" } });
-      res.write("data: [DONE]\n\n");
-      res.end();
-    } finally {
-      busy = false;
-      activeAbort = null;
-      releaseSlot();
-    }
+      res.write("data: [DONE]\\n\\n"); res.end();
+    } finally { busy = false; activeAbort = null; releaseSlot(); }
     return;
   }
-
   const chunks = [];
   try {
     await sendPrompt(prompt, text => chunks.push(text), controller.signal);
-    const answer = chunks.join("");
-    sendJson(res, 200, {
-      id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: modelId(),
-      choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }]
-    });
+    const payload = completionPayload(id, chunks.join(""), tools);
+    if (body.stream === true) {
+      res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+      const message = payload.choices[0].message;
+      sse(res, chunk(id, { role: "assistant" }));
+      if (message.tool_calls) {
+        sse(res, chunk(id, { tool_calls: message.tool_calls.map((call, index) => ({ index, id: call.id, type: call.type, function: { name: call.function.name, arguments: "" } })) }));
+        message.tool_calls.forEach((call, index) => sse(res, chunk(id, { tool_calls: [{ index, function: { arguments: call.function.arguments } }] })));
+      } else if (message.content) sse(res, chunk(id, { content: message.content }));
+      sse(res, chunk(id, {}, payload.choices[0].finish_reason));
+      res.write("data: [DONE]\\n\\n"); res.end();
+    } else sendJson(res, 200, payload);
   } catch (error) {
-    apiError(res, 500, "server_error", error.message || "Provider request failed");
-  } finally {
-    busy = false;
-    activeAbort = null;
-    releaseSlot();
-  }
+    if (!res.headersSent) apiError(res, 500, "server_error", error.message || "Provider request failed");
+    else { sse(res, { error: { message: error.message || "Provider request failed", type: "server_error" } }); res.write("data: [DONE]\\n\\n"); res.end(); }
+  } finally { busy = false; activeAbort = null; releaseSlot(); }
 }
 
 const MIME = {
