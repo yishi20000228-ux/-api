@@ -386,7 +386,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 valid.put(tool);
             }
             if (system.length() > 0) system.append("\n\n");
-            system.append("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\\"tool_calls\\":[{\\"id\\":\\"call_unique_id\\",\\"type\\":\\"function\\",\\"function\\":{\\"name\\":\\"tool_name\\",\\"arguments\\":\\"JSON string\\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: ")
+            system.append("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\"tool_calls\":[{\"id\":\"call_unique_id\",\"type\":\"function\",\"function\":{\"name\":\"tool_name\",\"arguments\":\"JSON string\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: ")
                 .append(valid.toString());
         }
         if (!latestUser.trim().isEmpty()) {
