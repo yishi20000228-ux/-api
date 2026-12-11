@@ -23,13 +23,13 @@ ArchitecturesInstallIn64BitMode=x64
 UsePreviousAppDir=yes
 
 [Languages]
-Name: "chinesesimp"; MessagesFile: "compiler:Languages\\ChineseSimplified.isl"
+Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式："
 
 [Files]
-Source: "..\API-Hub-Windows\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\dist\API-Hub-Windows\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\API Hub"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\{#AppExe}"""; WorkingDir: "{app}"
@@ -39,7 +39,7 @@ Name: "{autodesktop}\API Hub"; Filename: "{sys}\wscript.exe"; Parameters: """{ap
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\{#AppExe}"""; Description: "立即启动 API Hub"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "StopAPIHub"
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\stop.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "StopAPIHub"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
