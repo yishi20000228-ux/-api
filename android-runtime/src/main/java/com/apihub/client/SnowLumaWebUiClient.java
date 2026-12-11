@@ -68,6 +68,15 @@ public final class SnowLumaWebUiClient {
         String token = login.optString("token", "");
         if (token.isEmpty()) throw new IllegalStateException("SnowLuma 登录响应缺少 session token");
 
+        JSONObject agreements = request(base, "/api/agreements", "GET", token, null);
+        if (agreements.optBoolean("consentRequired")) {
+            JSONObject pending = new JSONObject();
+            pending.put("ok", false);
+            pending.put("consentRequired", true);
+            pending.put("message", "请在 SnowLuma WebUI 中阅读并明确同意当前用户协议与隐私政策，再点击检查连接。API Hub 不会代替你勾选同意。");
+            return pending;
+        }
+
         boolean mustChange = login.optBoolean("mustChangePassword");
         if (mustChange) {
             String nextPassword = randomPassword();
@@ -86,15 +95,6 @@ public final class SnowLumaWebUiClient {
             token = relogin.optString("token", "");
         } else {
             savePassword(context, password);
-        }
-
-        JSONObject agreements = request(base, "/api/agreements", "GET", token, null);
-        if (agreements.optBoolean("consentRequired")) {
-            JSONObject pending = new JSONObject();
-            pending.put("ok", false);
-            pending.put("consentRequired", true);
-            pending.put("message", "请在 SnowLuma WebUI 中阅读并明确同意当前用户协议与隐私政策，再点击检查连接。API Hub 不会代替你勾选同意。");
-            return pending;
         }
 
         JSONObject accountsPayload = request(base, "/api/qq-list", "GET", token, null);
