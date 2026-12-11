@@ -1,9 +1,10 @@
 "use strict";
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, ipcMain, shell, dialog } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const http = require("node:http");
 const { spawn } = require("node:child_process");
+const { createPersonalQQManager } = require("./personal-qq-manager.cjs");
 
 const PORT = 3456;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -12,6 +13,10 @@ let tray = null;
 let serverProcess = null;
 let quitting = false;
 let starting = null;
+let qqView = null;
+let personalQQView = null;
+let personalQQViewPort = null;
+const personalQQManager = createPersonalQQManager(app.getPath("userData"));
 
 const resource = (...parts) => path.join(process.resourcesPath, ...parts);
 const logFile = path.join(app.getPath("userData"), "desktop.log");
@@ -85,6 +90,127 @@ function createWindow() {
   });
   mainWindow.loadURL(BASE);
 }
+function qqConsoleHealth() {
+  return new Promise((resolve) => {
+    const req = http.get("http://127.0.0.1:6185/", { timeout: 1000 }, (res) => {
+      res.resume();
+      resolve({ available: res.statusCode >= 200 && res.statusCode < 500, status: res.statusCode });
+    });
+    req.on("error", () => resolve({ available: false, status: 0 }));
+    req.on("timeout", () => { req.destroy(); resolve({ available: false, status: 0 }); });
+  });
+}
+async function personalQQHealth() { return personalQQManager.status(); }
+async function openPersonalQQView(bounds) {
+  const health = await personalQQHealth();
+  if (!health.available) return { opened: false, error: "个人 QQ 协议端尚未运行。请先选择协议端目录并点击启动。" };
+  if (!mainWindow || mainWindow.isDestroyed()) return { opened: false, error: "API Hub 主窗口尚未就绪。" };
+  const safeBounds = {
+    x: Math.max(0, Math.round(bounds?.x || 0)),
+    y: Math.max(0, Math.round(bounds?.y || 0)),
+    width: Math.max(320, Math.round(bounds?.width || 640)),
+    height: Math.max(240, Math.round(bounds?.height || 480))
+  };
+  if (personalQQView && personalQQViewPort !== health.port) {
+    try { mainWindow.contentView.removeChildView(personalQQView); } catch {}
+    try { personalQQView.webContents.close(); } catch {}
+    personalQQView = null;
+    personalQQViewPort = null;
+  }
+  if (!personalQQView) {
+    personalQQView = new WebContentsView({ webPreferences: { partition: "persist:apihub-personal-qq", contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
+    mainWindow.contentView.addChildView(personalQQView);
+    personalQQViewPort = health.port;
+    const isProtocolConsoleUrl = (value) => {
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && parsed.port === String(health.port);
+      } catch { return false; }
+    };
+    personalQQView.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith("https://")) shell.openExternal(url);
+      return { action: "deny" };
+    });
+    personalQQView.webContents.on("will-navigate", (event, url) => {
+      if (isProtocolConsoleUrl(url)) return;
+      event.preventDefault();
+      if (url.startsWith("https://")) shell.openExternal(url);
+    });
+    personalQQView.webContents.on("render-process-gone", () => { log("Personal QQ protocol console renderer exited"); });
+  }
+  await personalQQView.webContents.loadURL(health.endpoint);
+  if (qqView) qqView.setVisible(false);
+  personalQQView.setBounds(safeBounds);
+  personalQQView.setVisible(true);
+  return { opened: true };
+}
+function hidePersonalQQView() {
+  if (personalQQView) personalQQView.setVisible(false);
+  return true;
+}
+function resizePersonalQQView(bounds) {
+  if (!personalQQView || !bounds) return false;
+  personalQQView.setBounds({
+    x: Math.max(0, Math.round(bounds.x || 0)),
+    y: Math.max(0, Math.round(bounds.y || 0)),
+    width: Math.max(320, Math.round(bounds.width || 320)),
+    height: Math.max(240, Math.round(bounds.height || 240))
+  });
+  personalQQView.setVisible(true);
+  return true;
+}
+async function openQQView(bounds) {
+  const health = await qqConsoleHealth();
+  if (!health.available) return { opened: false, error: "未检测到本机 AstrBot 控制台（127.0.0.1:6185）。请先在机器人中心点击“一键部署并启动”。" };
+  if (!mainWindow || mainWindow.isDestroyed()) return { opened: false, error: "API Hub 主窗口尚未就绪。" };
+  const safeBounds = {
+    x: Math.max(0, Math.round(bounds?.x || 0)),
+    y: Math.max(0, Math.round(bounds?.y || 0)),
+    width: Math.max(320, Math.round(bounds?.width || 640)),
+    height: Math.max(240, Math.round(bounds?.height || 480))
+  };
+  if (!qqView) {
+    qqView = new WebContentsView({ webPreferences: { partition: "persist:apihub-qq", contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
+    mainWindow.contentView.addChildView(qqView);
+    const isQQConsoleUrl = (value) => {
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && parsed.port === "6185";
+      } catch { return false; }
+    };
+    qqView.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith("https://")) shell.openExternal(url);
+      return { action: "deny" };
+    });
+    qqView.webContents.on("will-navigate", (event, url) => {
+      if (isQQConsoleUrl(url)) return;
+      event.preventDefault();
+      if (url.startsWith("https://")) shell.openExternal(url);
+    });
+    qqView.webContents.on("render-process-gone", () => { log("AstrBot console renderer exited"); });
+    await qqView.webContents.loadURL("http://127.0.0.1:6185/");
+  }
+  if (personalQQView) personalQQView.setVisible(false);
+  qqView.setBounds(safeBounds);
+  qqView.setVisible(true);
+  return { opened: true };
+}
+function hideQQView() {
+  if (qqView) qqView.setVisible(false);
+  return true;
+}
+function resizeQQView(bounds) {
+  if (!qqView || !bounds) return false;
+  qqView.setBounds({
+    x: Math.max(0, Math.round(bounds.x || 0)),
+    y: Math.max(0, Math.round(bounds.y || 0)),
+    width: Math.max(320, Math.round(bounds.width || 320)),
+    height: Math.max(240, Math.round(bounds.height || 240))
+  });
+  qqView.setVisible(true);
+  return true;
+}
+
 function showWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) createWindow();
   else { mainWindow.show(); mainWindow.focus(); }
@@ -144,8 +270,26 @@ else {
 }
 ipcMain.handle("api-hub:status", async () => ({ running: !!(await health()) }));
 ipcMain.handle("api-hub:show", () => { showWindow(); return true; });
+ipcMain.handle("api-hub:open-qq", (_event, bounds) => openQQView(bounds));
+ipcMain.handle("api-hub:open-personal-qq", (_event, bounds) => openPersonalQQView(bounds));
+ipcMain.handle("api-hub:hide-personal-qq", () => hidePersonalQQView());
+ipcMain.handle("api-hub:resize-personal-qq", (_event, bounds) => resizePersonalQQView(bounds));
+ipcMain.handle("api-hub:personal-qq-status", () => personalQQHealth());
+ipcMain.handle("api-hub:personal-qq-install", () => personalQQManager.installSnowLuma());
+ipcMain.handle("api-hub:personal-qq-configure", async (_event, port) => {
+  const result = await dialog.showOpenDialog(mainWindow, { title: "选择个人 QQ 协议端目录", properties: ["openDirectory"] });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+  return personalQQManager.configure(result.filePaths[0], port);
+});
+ipcMain.handle("api-hub:personal-qq-start", () => personalQQManager.start());
+ipcMain.handle("api-hub:personal-qq-stop", () => personalQQManager.stop());
+ipcMain.handle("api-hub:personal-qq-logs", () => personalQQManager.logs());
+ipcMain.handle("api-hub:hide-qq", () => hideQQView());
+ipcMain.handle("api-hub:resize-qq", (_event, bounds) => resizeQQView(bounds));
+ipcMain.handle("api-hub:qq-status", () => qqConsoleHealth());
 app.on("before-quit", () => {
   quitting = true;
+  personalQQManager.stop().catch(() => {});
   if (serverProcess && !serverProcess.killed) {
     try { serverProcess.kill(); } catch {}
   }

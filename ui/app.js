@@ -5,6 +5,8 @@ const SERVER_NAME = "api-hub-server";
 let runtimeKey = "";
 let verified = false;
 let models = [];
+let qqConsoleOpened = false;
+let personalQQConsoleOpened = false;
 const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 const isDesktopRuntime = () => !isNative() && window.location.hostname === "127.0.0.1" && window.location.port === "3456";
 const secureStore = () => window.Capacitor?.Plugins?.SecureStorage;
@@ -142,8 +144,16 @@ async function copyText(value, button) {
 function setPage(name) {
   document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === "page-" + name));
   document.querySelectorAll(".nav").forEach((button) => button.classList.toggle("active", button.dataset.page === name));
-  $("#page-title").textContent = name === "settings" ? "网关连接" : "API 控制台";
+  $("#page-title").textContent = name === "settings" ? "网关连接" : name === "qq" ? "QQ" : "概览与接口";
   if (name === "console") refreshDashboard();
+  if (name !== "qq") {
+    window.apiHubDesktop?.hideQQ?.();
+    window.apiHubDesktop?.hidePersonalQQ?.();
+  } else {
+    if (qqConsoleOpened) positionQQConsole();
+    if (personalQQConsoleOpened) positionPersonalQQConsole();
+    if (isDesktopRuntime()) refreshPersonalQQStatus().catch(() => {});
+  }
 }
 document.querySelectorAll(".nav").forEach((button) => button.addEventListener("click", () => setPage(button.dataset.page)));
 $("#open-settings").addEventListener("click", () => setPage("settings"));
@@ -456,7 +466,7 @@ if (isDesktopRuntime()) {
   $("#server-url").closest("label").hidden = true;
   $("#server-url").closest("label").nextElementSibling.hidden = true;
   $("#api-key").closest("label").hidden = true;
-  $(".settings-grid .card:nth-child(2)").hidden = true;
+
   $(".settings-intro p").textContent = "官方网页登录在本机浏览器完成；API 服务由这台 Windows 电脑独立提供。";
   $("#save-settings").hidden = true;
   $("#forget-key").hidden = true;
@@ -468,5 +478,267 @@ loadSecureKey().then(async () => {
   if (apiKey()) $("#api-key").value = apiKey();
   await refreshDashboard();
   await refreshLanAccess();
+  await refreshAstrBotRuntime();
   await runDiagnostics();
 }).catch((error) => { status(error.message || "初始化失败"); });
+
+async function astrbotRequest(action, method = "GET", body) {
+  const response = await fetch("/api/runtime/astrbot/" + action, {
+    method,
+    headers: authHeaders(),
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error?.message || result.message || "AstrBot 操作失败");
+  return result;
+}
+async function refreshAstrBotRuntime() {
+  const statusNode = $("#astrbot-runtime-status");
+  if (!statusNode) return;
+  try {
+    const state = await astrbotRequest("status");
+    statusNode.textContent = state.webui ? "运行中" : state.running ? "启动中" : state.installed ? "已部署" : "尚未部署";
+    $("#astrbot-runtime-message").textContent = state.webui
+      ? "AstrBot WebUI 已就绪（127.0.0.1:6185）。可以在 AstrBot 中配置个人 QQ 的 OneBot v11 反向 WebSocket。"
+      : state.installed ? "运行环境已部署。点击“启动”开启 AstrBot 服务。"
+      : state.installBusy ? "正在部署 AstrBot，请稍候。"
+      : "尚未部署。点击“一键部署并启动”开始准备运行环境。";
+    if (state.webui) $("#qq-status").textContent = "服务可访问";
+    return state;
+  } catch (error) {
+    statusNode.textContent = "状态未知";
+    $("#astrbot-runtime-message").textContent = error.message || "无法读取 AstrBot 状态";
+  }
+}
+async function refreshAstrBotLogs() {
+  const log = $("#astrbot-runtime-log");
+  if (!log) return;
+  try {
+    const result = await astrbotRequest("logs");
+    const text = [result.install ? "===== 部署日志 =====\n" + result.install : "", result.runtime ? "===== 运行日志 =====\n" + result.runtime : ""].filter(Boolean).join("\n\n");
+    log.textContent = text || "暂无日志";
+    log.scrollTop = log.scrollHeight;
+  } catch (error) { log.textContent = error.message || "日志读取失败"; }
+}
+$("#astrbot-install")?.addEventListener("click", async () => {
+  const button = $("#astrbot-install");
+  const message = $("#astrbot-runtime-message");
+  button.disabled = true;
+  message.textContent = "正在下载并安装 AstrBot 官方运行环境，首次部署可能需要较长时间…";
+  try {
+    await astrbotRequest("install", "POST", { source: $("#astrbot-source")?.value || "china" });
+    message.textContent = "部署完成，正在启动 AstrBot…";
+    await astrbotRequest("start", "POST", {});
+    await refreshAstrBotRuntime();
+    await refreshAstrBotLogs();
+  } catch (error) { message.textContent = error.message || "部署或启动失败"; await refreshAstrBotLogs(); }
+  finally { button.disabled = false; }
+});
+$("#astrbot-start")?.addEventListener("click", async () => {
+  $("#astrbot-runtime-message").textContent = "正在启动 AstrBot…";
+  try { await astrbotRequest("start", "POST", {}); await refreshAstrBotRuntime(); }
+  catch (error) { $("#astrbot-runtime-message").textContent = error.message || "启动失败"; }
+  await refreshAstrBotLogs();
+});
+$("#astrbot-stop")?.addEventListener("click", async () => {
+  $("#astrbot-runtime-message").textContent = "正在停止 AstrBot…";
+  try { await astrbotRequest("stop", "POST", {}); await refreshAstrBotRuntime(); }
+  catch (error) { $("#astrbot-runtime-message").textContent = error.message || "停止失败"; }
+  await refreshAstrBotLogs();
+});
+$("#astrbot-logs")?.addEventListener("click", refreshAstrBotLogs);
+
+function qqConsoleBounds() {
+  const rect = $("#qq-console-area")?.getBoundingClientRect();
+  if (!rect) return null;
+  return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+}
+function positionQQConsole() {
+  if (!qqConsoleOpened || !isDesktopRuntime() || !$("#page-qq").classList.contains("active")) return;
+  const bounds = qqConsoleBounds();
+  if (bounds) window.apiHubDesktop?.resizeQQ?.(bounds);
+}
+window.addEventListener("resize", positionQQConsole);
+window.addEventListener("scroll", positionQQConsole, true);
+$("#onebot-copy-url")?.addEventListener("click", async () => {
+  const value = $("#onebot-ws-url")?.textContent?.trim() || "ws://127.0.0.1:6199/ws";
+  try {
+    await navigator.clipboard.writeText(value);
+    $("#qq-message").textContent = "OneBot 反向 WebSocket 地址已复制。";
+  } catch {
+    $("#qq-message").textContent = "请手动复制地址：" + value;
+  }
+});
+function personalQQConsoleBounds() {
+  const rect = $("#qq-protocol-area")?.getBoundingClientRect();
+  if (!rect) return null;
+  return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+}
+function positionPersonalQQConsole() {
+  if (!personalQQConsoleOpened || !isDesktopRuntime() || !$("#page-qq").classList.contains("active")) return;
+  const bounds = personalQQConsoleBounds();
+  if (bounds) window.apiHubDesktop?.resizePersonalQQ?.(bounds);
+}
+window.addEventListener("resize", positionPersonalQQConsole);
+window.addEventListener("scroll", positionPersonalQQConsole, true);
+async function refreshPersonalQQStatus() {
+  const result = await window.apiHubDesktop?.personalQQStatus?.();
+  if (!result) throw new Error("个人 QQ 运行时管理仅在 Windows 桌面版可用。");
+  if ($("#qq-protocol-port")) $("#qq-protocol-port").value = String(result.port || 5099);
+  $("#qq-status").textContent = result.available ? "协议端运行中" : result.configured ? "已配置，未启动" : "未配置";
+  $("#qq-account-name").textContent = result.available ? "个人 QQ 协议端可访问" : "等待协议端启动";
+  $("#qq-account-detail").textContent = result.configured
+    ? result.endpoint
+    : "先选择已解压的协议端目录";
+  return result;
+}
+$("#qq-configure-protocol")?.addEventListener("click", async () => {
+  const button = $("#qq-configure-protocol");
+  const message = $("#qq-message");
+  if (!isDesktopRuntime() || !window.apiHubDesktop?.configurePersonalQQ) {
+    message.textContent = "协议端目录管理目前先在 Windows 桌面版提供。";
+    return;
+  }
+  button.disabled = true;
+  try {
+    const port = Number($("#qq-protocol-port")?.value || 5099);
+    const result = await window.apiHubDesktop.configurePersonalQQ(port);
+    if (result?.canceled) return;
+    $("#qq-protocol-port").value = String(result.port || port);
+    message.textContent = "协议端目录已保存。点击“启动个人 QQ 协议端”即可启动本机服务。";
+    await refreshPersonalQQStatus();
+  } catch (error) {
+    message.textContent = error.message || "保存协议端目录失败";
+  } finally { button.disabled = false; }
+});
+const snowLumaInstallButton = $("#qq-install-snowluma");
+if (snowLumaInstallButton && !isDesktopRuntime()) snowLumaInstallButton.hidden = true;
+$("#qq-install-snowluma")?.addEventListener("click", async () => {
+  const button = $("#qq-install-snowluma");
+  const message = $("#qq-message");
+  if (!isDesktopRuntime() || !window.apiHubDesktop?.installPersonalQQ) {
+    message.textContent = "SnowLuma 一键安装目前仅在 Windows 桌面版提供。";
+    return;
+  }
+  if (!window.confirm("将从第三方 GitHub 归档下载 SnowLuma v2.4.2（Windows x64），校验 SHA-256 后安装到本机 API Hub 数据目录。该软件仅供个人非商业使用，且与腾讯/QQ 无隶属关系。继续吗？")) return;
+  button.disabled = true;
+  message.textContent = "正在下载 SnowLuma 并校验 SHA-256，请稍候…";
+  try {
+    const result = await window.apiHubDesktop.installPersonalQQ();
+    $("#qq-protocol-port").value = String(result.port || 5099);
+    message.textContent = "SnowLuma 已安装并完成校验。点击“启动个人 QQ 协议端”，再打开登录窗口扫码。";
+    await refreshPersonalQQStatus();
+  } catch (error) {
+    message.textContent = error.message || "SnowLuma 安装失败，请查看协议端日志。";
+  } finally { button.disabled = false; }
+});
+$("#qq-start-protocol")?.addEventListener("click", async () => {
+  const button = $("#qq-start-protocol");
+  const message = $("#qq-message");
+  if (!isDesktopRuntime() || !window.apiHubDesktop?.startPersonalQQ) {
+    message.textContent = "协议端一键启停目前先在 Windows 桌面版提供。";
+    return;
+  }
+  button.disabled = true;
+  message.textContent = "正在启动个人 QQ 协议端，请稍候…";
+  try {
+    const result = await window.apiHubDesktop.startPersonalQQ();
+    $("#qq-protocol-port").value = String(result.port || 5099);
+    message.textContent = result.available
+      ? "个人 QQ 协议端已启动。现在可以打开登录窗口完成扫码。"
+      : "启动命令已执行，但 WebUI 尚未就绪。请查看日志。";
+    await refreshPersonalQQStatus();
+  } catch (error) {
+    message.textContent = error.message || "启动个人 QQ 协议端失败";
+  } finally { button.disabled = false; }
+});
+$("#qq-stop-protocol")?.addEventListener("click", async () => {
+  const button = $("#qq-stop-protocol");
+  const message = $("#qq-message");
+  if (!isDesktopRuntime() || !window.apiHubDesktop?.stopPersonalQQ) {
+    message.textContent = "协议端启停目前先在 Windows 桌面版提供。";
+    return;
+  }
+  button.disabled = true;
+  try {
+    const result = await window.apiHubDesktop.stopPersonalQQ();
+    await window.apiHubDesktop.hidePersonalQQ?.();
+    personalQQConsoleOpened = false;
+    message.textContent = result?.available
+      ? "协议端仍可访问；它可能由其他程序启动，API Hub 不会强制结束外部进程。"
+      : "个人 QQ 协议端已停止。";
+    await refreshPersonalQQStatus();
+  } catch (error) {
+    message.textContent = error.message || "停止个人 QQ 协议端失败";
+  } finally { button.disabled = false; }
+});
+$("#qq-protocol-logs")?.addEventListener("click", async () => {
+  try {
+    const value = await window.apiHubDesktop?.personalQQLogs?.();
+    $("#qq-protocol-log").textContent = value || "暂无协议端日志。";
+  } catch (error) {
+    $("#qq-protocol-log").textContent = error.message || "读取协议端日志失败";
+  }
+});
+$("#qq-open-personal")?.addEventListener("click", async () => {
+  const button = $("#qq-open-personal");
+  const message = $("#qq-message");
+  if (!isDesktopRuntime() || !window.apiHubDesktop?.openPersonalQQ) {
+    message.textContent = isNative()
+      ? "Android 个人 QQ 协议端内嵌窗口尚未接入。"
+      : "个人 QQ 协议端窗口仅在 API Hub Windows 桌面版中可用。";
+    return;
+  }
+  button.disabled = true;
+  message.textContent = "正在打开本机个人 QQ 协议端控制台（127.0.0.1:5099）…";
+  try {
+    const result = await window.apiHubDesktop.openPersonalQQ(personalQQConsoleBounds());
+    if (!result?.opened) throw new Error(result?.error || "个人 QQ 协议端尚未启动");
+    personalQQConsoleOpened = true;
+    $("#qq-protocol-area").classList.add("active");
+    $("#qq-status").textContent = "个人 QQ 登录窗口已打开";
+    message.textContent = "请在个人 QQ 协议端窗口完成扫码登录。登录态由协议端本机保存。";
+  } catch (error) {
+    message.textContent = error.message || "无法打开个人 QQ 协议端";
+  } finally { button.disabled = false; }
+});
+$("#qq-open-console")?.addEventListener("click", async () => {
+  const message = $("#qq-message");
+  message.textContent = "正在连接本机 AstrBot 控制台…";
+  try {
+    if (!isDesktopRuntime() || !window.apiHubDesktop?.openQQ) {
+      throw new Error(isNative()
+        ? "Android 版的内嵌 QQ WebView 尚未接入；当前版本不会伪装成已登录。"
+        : "请在 API Hub Windows 桌面版中使用内嵌 AstrBot 控制台。");
+    }
+    const bounds = qqConsoleBounds();
+    const result = await window.apiHubDesktop.openQQ(bounds);
+    if (!result?.opened) throw new Error(result?.error || "AstrBot 控制台尚未启动");
+    qqConsoleOpened = true;
+    $("#qq-console-area").classList.add("active");
+    $("#qq-status").textContent = "控制台已打开";
+    message.textContent = "控制台已嵌入当前页面。请创建 OneBot v11 平台，再让个人 QQ 协议端连接 ws://127.0.0.1:6199/ws。";
+  } catch (error) {
+    message.textContent = error.message || "无法打开 AstrBot 控制台";
+    $("#qq-status").textContent = "未连接";
+  }
+});
+$("#qq-check-status")?.addEventListener("click", async () => {
+  const message = $("#qq-message");
+  try {
+    const [astrbot, protocol] = await Promise.all([
+      window.apiHubDesktop?.qqStatus?.(),
+      window.apiHubDesktop?.personalQQStatus?.()
+    ]);
+    if (!astrbot || !protocol) throw new Error("当前桌面运行时未提供完整状态检测");
+    $("#qq-status").textContent = astrbot.available && protocol.available ? "两个本机控制台可访问" : "部分服务未启动";
+    if (astrbot.available && protocol.available) {
+      message.textContent = "个人 QQ 协议端与 AstrBot 控制台均可访问；OneBot 6199 监听：" + (astrbot.onebotListener ? "已开启" : "未开启") + "。端口监听不代表协议端已连接，仍需在 AstrBot 日志确认适配器连接。";
+    } else {
+      message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；OneBot 6199：" + (astrbot.onebotListener ? "监听中" : "未监听") + "；个人 QQ 协议端：" + (protocol.available ? "运行中" : "未启动") + "。";
+    }
+  } catch (error) {
+    message.textContent = error.message || "检查个人 QQ 连接状态失败";
+    $("#qq-status").textContent = "未检测";
+  }
+});

@@ -10,7 +10,7 @@
 <div class="app-shell">
   <aside class="sidebar">
     <a class="brand" href="#" aria-label="API Hub 首页"><img src="/icon.svg" alt=""><span><b>API Hub</b><small>API GATEWAY</small></span></a>
-    <nav><button class="nav active" data-page="console">概览与接口</button><button class="nav" data-page="settings">网关连接</button></nav>
+    <nav><button class="nav active" data-page="console">概览与接口</button><button class="nav" data-page="settings">网关连接</button><button class="nav" data-page="qq">机器人</button></nav>
     <div class="sidebar-foot"><i class="dot" id="side-dot"></i><span id="side-status">等待连接</span></div>
   </aside>
   <main class="main">
@@ -33,17 +33,17 @@
         <div class="card-head"><div><h2>已发布模型</h2><p>模型 ID 由上游实际返回，不会猜测或伪造。</p></div><span class="subtle" id="models-updated">尚未读取</span></div>
         <div id="model-list" class="model-list"><div class="empty">先配置网关地址和 API Hub client key。</div></div>
       </article>
-      <article class="card api-tester">
+      <details class="api-advanced"><summary>接口调试与路由说明</summary><article class="card api-tester">
         <div class="card-head"><div><h2>接口调试</h2><p>发送一次原始 API 请求，检查响应 JSON 或 SSE；不保存聊天记录。</p></div><span class="subtle">POST /v1/chat/completions</span></div>
         <div class="tester-toolbar"><label>模型<select id="test-model"><option value="">先读取模型列表</option></select></label><label class="inline-check"><input id="test-stream" type="checkbox"> 流式请求（SSE）</label></div>
         <label for="request-json">请求 JSON</label><textarea id="request-json" spellcheck="false" rows="9"></textarea>
         <div class="tester-actions"><button class="button primary" id="send-test">发送测试请求</button><button class="button secondary" id="reset-request">恢复示例</button><button class="button secondary" id="copy-request">复制请求 JSON</button></div>
         <div class="response-head"><b>响应结果</b><span id="response-meta">尚未发送</span></div><pre id="response-output" class="response-output">响应内容会显示在这里。</pre>
       </article>
-      <article class="card"><h2>标准 API 路由</h2><div class="route-list"><div><code>GET /v1/models</code><span>获取模型列表</span></div><div><code>POST /v1/chat/completions</code><span>非流式 JSON / SSE 流式生成</span></div></div><p class="hint">网页会话转换模型与官方 API 能力不同。未实现的参数、图片输入等会明确返回错误，不会静默忽略。具体差异见项目文档。</p></article>
+      <article class="card"><h2>标准 API 路由</h2><div class="route-list"><div><code>GET /v1/models</code><span>获取模型列表</span></div><div><code>POST /v1/chat/completions</code><span>非流式 JSON / SSE 流式生成</span></div></div><p class="hint">网页会话转换模型与官方 API 能力不同。未实现的参数、图片输入等会明确返回错误，不会静默忽略。具体差异见项目文档。</p></article></details>
     </section>
     <section id="page-settings" class="page">
-      <div class="settings-intro"><h2>网关连接设置</h2><p>桌面版由本机客户端自动管理服务地址和进程。上游模型在本机网页会话中授权。</p></div>
+      <div class="settings-intro"><h2>网关连接</h2><p>先完成网页登录，其余连接参数由 API Hub 自动管理。</p></div>
       <div class="settings-grid">
         <article class="card">
           <h2>连接 API Hub</h2>
@@ -55,25 +55,66 @@
           <p class="hint" id="lan-access-info">默认关闭。开启后，其他设备需使用本机 IP、端口 3456 和 API Key。</p>
           <div class="provider-login-panel">
             <h3>官方网页登录</h3>
-            <p class="hint">Windows 会打开独立的官方登录窗口。会话 Cookie 保留在本机浏览器配置文件中，不需要填写上游 API Key。</p>
+            <p class="hint">在当前设备打开服务商官方登录页面。会话保留在本机，不需要填写上游 API Key。</p>
             <label for="provider-select">服务商</label>
             <select id="provider-select"><option value="chatgpt">ChatGPT</option><option value="deepseek">DeepSeek</option><option value="claude">Claude</option><option value="doubao">豆包</option><option value="gemini">Gemini</option><option value="kimi">Kimi</option><option value="qwen">Qwen</option></select>
             <div class="settings-actions">
               <button class="button secondary" id="provider-login">网页登录</button>
               <button class="button secondary" id="provider-check">检查登录页状态</button>
-              <button class="button secondary" id="reset-conversation">清理上下文并删除旧会话</button>
-              <button class="button primary" id="start-local-api">服务由桌面端管理</button>
-              <button class="button secondary" id="stop-local-api">停止本机 API</button>
+              <details class="provider-advanced"><summary>高级操作</summary><div class="settings-actions"><button class="button secondary" id="reset-conversation">清理上下文并删除旧会话</button><button class="button primary" id="start-local-api">服务由桌面端管理</button><button class="button secondary" id="stop-local-api">停止本机 API</button></div></details>
             </div>
             <p id="provider-status" class="form-status" role="status">尚未建立网页会话。</p>
           </div>
           <div class="settings-actions"><button class="button primary" id="save-settings">保存并验证</button><button class="button secondary" id="forget-key">清除本机密钥</button></div>
           <p id="settings-status" class="form-status" role="status"></p>
         </article>
+        <details class="settings-advanced"><summary>高级设置、诊断与安全说明</summary><div class="settings-advanced-grid">
         <article class="card"><h2>上游服务配置</h2><p>API Hub 负责统一路由；模型服务商在网关主机配置，客户端无需逐个填写供应商密钥。</p><ol class="steps"><li>官方 API：在 本机 API Hub 配置文件中添加 Provider 地址、模型 ID 和密钥。</li><li>网页会话转 API：运行一次网页登录授权，启用 Token-Free Gateway。</li><li>重启 API Hub，控制台会自动读取实际发布的模型。</li></ol><a class="doc-link" href="https://github.com/yishi20000228-ux/-api/blob/feat/unified-web-to-api-gateway/docs/QUICKSTART-WINDOWS.md" target="_blank" rel="noopener">打开 Windows 配置说明 ↗</a></article>
         <article class="card"><h2>连接诊断</h2><div id="diagnostics" class="diagnostics"><div class="diag-row"><span>网关地址</span><b>未检测</b></div><div class="diag-row"><span>API 鉴权</span><b>未检测</b></div><div class="diag-row"><span>模型列表</span><b>未检测</b></div></div><button class="button secondary" id="run-diagnostics">重新检测</button></article>
         <article class="card"><h2>安全边界</h2><ul class="safety-list"><li>API Hub client key 只用于访问你自己的网关。</li><li>内部 TFG_API_KEY 和 LiteLLM master key 不要填在这里。</li><li>不要将 4010、3456 或 Chrome CDP 9222 暴露到公网。</li><li>网页登录会话保留在授权设备本机，不上传给 API Hub 云服务。</li><li>手机和电脑默认独立保存设置，不自动同步密钥。</li></ul></article>
+        </div></details>
       </div>
+    </section>
+    <section id="page-qq" class="page">
+      <div class="settings-intro"><h2>机器人中心</h2><p>在 API Hub 内显示本机 AstrBot 管理控制台；API Hub 不读取 QQ 密码，也不上传登录凭据。</p></div>
+      <article class="card">
+        <div class="card-head"><div><h2>AstrBot 本机运行环境</h2><p>首次使用可在这里一键部署；程序、Python 环境、缓存和机器人数据均保存在当前 Windows 用户目录。</p></div><span class="status-chip" id="astrbot-runtime-status">尚未部署</span></div>
+        <div class="quick-actions">
+          <label class="inline-field">下载源 <select id="astrbot-source"><option value="china" selected>中国大陆镜像</option><option value="official">官方源</option></select></label>
+          <button class="button primary" id="astrbot-install">一键部署并启动</button>
+          <button class="button secondary" id="astrbot-start">启动</button>
+          <button class="button secondary" id="astrbot-stop">停止</button>
+          <button class="button secondary" id="astrbot-logs">刷新日志</button>
+        </div>
+        <p class="hint" id="astrbot-runtime-message" role="status">部署通过 AstrBot 官方安装脚本完成。个人 QQ 协议端由你选择本机已准备好的发行目录，API Hub 负责启停与控制台。默认仅监听本机端口。</p>
+        <pre class="runtime-log" id="astrbot-runtime-log">等待读取运行状态…</pre>
+      </article>
+      <article class="card">
+        <div class="card-head"><div><h2>个人 QQ 接入与控制台</h2><p>使用个人 QQ 协议端接入 OneBot v11 反向 WebSocket；AstrBot 负责消息处理和模型回复。</p></div><span class="status-chip" id="qq-status">尚未连接</span></div>
+        <div class="qq-account-row"><div class="qq-avatar" >QQ</div><div class="qq-account-copy"><b id="qq-account-name">尚未连接机器人</b><small id="qq-account-detail">连接后显示机器人状态</small></div></div>
+        <div class="quick-actions">
+          <label class="inline-field">协议端 WebUI 端口 <input id="qq-protocol-port" type="number" min="1024" max="65535" value="5099" /></label>
+          <button class="button secondary" id="qq-configure-protocol">选择已有目录</button>
+          <button class="button primary" id="qq-install-snowluma">一键下载并安装 SnowLuma（Windows）</button>
+          <button class="button primary" id="qq-start-protocol">启动个人 QQ 协议端</button>
+          <button class="button secondary" id="qq-stop-protocol">停止协议端</button>
+          <button class="button secondary" id="qq-open-personal">打开个人 QQ 登录窗口</button>
+          <button class="button secondary" id="qq-open-console">打开 AstrBot 控制台</button>
+          <button class="button secondary" id="qq-check-status">检查连接</button>
+          <button class="button secondary" id="qq-protocol-logs">查看协议端日志</button>
+        </div>
+        <p class="hint" id="qq-message" role="status">可一键下载并校验 SnowLuma v2.4.2 Windows x64，安装到 API Hub 私有数据目录；也可选择已有协议端目录。SnowLuma 为第三方非商业软件，首次启动后按其 WebUI 引导扫码登录。 <a href="https://github.com/XingYunStar/snowluma/blob/main/LICENSE" target="_blank" rel="noreferrer">查看许可</a>。Android 版目前仅支持内嵌已运行的本机服务控制台。</p>
+        <pre class="runtime-log" id="qq-protocol-log">尚未配置个人 QQ 协议端。</pre>
+        <div id="qq-protocol-area" class="qq-console-area"><div class="qq-console-placeholder">个人 QQ 协议端控制台未打开。默认地址为本机 127.0.0.1:5099。</div></div>
+        <div class="onebot-setup">
+          <b>个人 QQ · OneBot v11 连接参数</b>
+          <p>在 AstrBot「机器人 → 创建机器人」中选择 OneBot v11，设置反向 WebSocket 主机 <code>127.0.0.1</code>、端口 <code>6199</code>。协议端连接下面的地址：</p>
+          <div class="onebot-endpoint"><code id="onebot-ws-url">ws://127.0.0.1:6199/ws</code><button class="button secondary" id="onebot-copy-url" type="button">复制地址</button></div>
+          <p class="hint">若协议端启用了 Token，AstrBot 与协议端必须填写相同 Token。协议端负责个人 QQ 扫码登录；API Hub 不接触 QQ 密码或二维码凭据。</p>
+        </div>
+        <div id="qq-console-area" class="qq-console-area"><div class="qq-console-placeholder">尚未连接 AstrBot 控制台。点击上方按钮后，这里会显示本机控制台。</div></div>
+      </article>
+      <article class="card"><h2>安全说明</h2><ul class="safety-list"><li>个人 QQ 协议端的登录态由协议端本机管理，API Hub 不读取或上传登录凭据。</li><li>不在 API Hub 中保存 QQ 明文密码。</li><li>默认只允许本机访问，不开放公网端口。</li><li>个人 QQ 第三方协议存在封号与账号安全风险，不要使用主力账号；只连接可信、可审计的协议端。</li></ul></article>
     </section>
   </main>
 </div>
