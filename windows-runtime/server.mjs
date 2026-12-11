@@ -226,7 +226,7 @@ async function resetProviderConversation() {
       : "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible";
   await current.locator(composer).first().waitFor({ state: "visible", timeout: 30000 });
   if (oldId && current.url().includes(oldId)) throw new Error("新会话校验失败：页面仍指向旧会话");
-  return { ok: true, provider, deleted: !!oldId, url: current.url() };
+  return { reset: true, ok: true, provider, deleted: !!oldId, url: current.url() };
 }
 
 function buildPrompt(messages, tools = []) {
@@ -713,11 +713,16 @@ async function handle(req, res) {
   if (req.method === "POST" && url.pathname === "/api/session/reset") {
     if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Conversation reset is available only on this device");
     if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+    const releaseSlot = await acquireRequestSlot();
+    busy = true;
     try {
       const result = await resetProviderConversation();
       return sendJson(res, 200, result);
     } catch (error) {
       return sendJson(res, 409, { error: error.message || "Conversation reset failed", reset: false });
+    } finally {
+      busy = false;
+      releaseSlot();
     }
   }
   if (req.method === "GET" && url.pathname === "/api/session/status") {
