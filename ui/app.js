@@ -489,6 +489,8 @@ loadSecureKey().then(async () => {
   await runDiagnostics();
 }).catch((error) => { status(error.message || "初始化失败"); });
 
+const androidAstrBotNote = $("#astrbot-android-runtime-note");
+if (isNative() && androidAstrBotNote) androidAstrBotNote.hidden = false;
 $("#qq-open-console")?.addEventListener("click", async () => {
   const button = $("#qq-open-console");
   const message = $("#qq-message");
