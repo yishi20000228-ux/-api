@@ -94,7 +94,8 @@
         <div class="qq-account-row"><div class="qq-avatar" >QQ</div><div class="qq-account-copy"><b id="qq-account-name">尚未连接机器人</b><small id="qq-account-detail">连接后显示机器人状态</small></div></div>
         <div class="quick-actions">
           <label class="inline-field">协议端 WebUI 端口 <input id="qq-protocol-port" type="number" min="1024" max="65535" value="5099" /></label>
-          <button class="button secondary" id="qq-configure-protocol">选择协议端目录</button>
+          <button class="button secondary" id="qq-configure-protocol">选择已有目录</button>
+          <button class="button primary" id="qq-install-snowluma">一键下载并安装 SnowLuma（Windows）</button>
           <button class="button primary" id="qq-start-protocol">启动个人 QQ 协议端</button>
           <button class="button secondary" id="qq-stop-protocol">停止协议端</button>
           <button class="button secondary" id="qq-open-personal">打开个人 QQ 登录窗口</button>
@@ -102,7 +103,7 @@
           <button class="button secondary" id="qq-check-status">检查连接</button>
           <button class="button secondary" id="qq-protocol-logs">查看协议端日志</button>
         </div>
-        <p class="hint" id="qq-message" role="status">选择已解压且含 launcher.bat / launcher.cmd 的个人 QQ 协议端目录后，可由 API Hub 启动、停止并打开其本机 WebUI。端口必须与协议端自身配置一致；然后在 AstrBot 配置 OneBot v11 反向 WebSocket。</p>
+        <p class="hint" id="qq-message" role="status">可一键下载并校验 SnowLuma v2.4.2 Windows x64，安装到 API Hub 私有数据目录；也可选择已有协议端目录。SnowLuma 为第三方非商业软件，首次启动后按其 WebUI 引导扫码登录。</p>
         <pre class="runtime-log" id="qq-protocol-log">尚未配置个人 QQ 协议端。</pre>
         <div id="qq-protocol-area" class="qq-console-area"><div class="qq-console-placeholder">个人 QQ 协议端控制台未打开。默认地址为本机 127.0.0.1:5099。</div></div>
         <div class="onebot-setup">
