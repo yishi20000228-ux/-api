@@ -82,7 +82,7 @@ public final class AstrBotRuntimeService extends Service {
                 "/usr/bin/env", "-i", "HOME=/root", "TERM=xterm-256color", "ASTRBOT_ROOT=/root/AstrBot",
                 "PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 "PROOT_NO_SECCOMP=1", "PROOT_TMP_DIR=/tmp",
-                "/bin/bash", "-lc", "cd /root/AstrBot && exec /root/.local/bin/astrbot run --port 6185"
+                "/bin/bash", "-lc", "set -e; cd /root/AstrBot; test -f data/cmd_config.json || { echo \"AstrBot config missing; initialize AstrBot first\"; exit 21; }; python3 -c 'import json,os; p=\"data/cmd_config.json\"; c=json.load(open(p,encoding=\"utf-8\")); c.setdefault(\"dashboard\",{})[\"host\"]=\"127.0.0.1\"; c[\"dashboard\"][\"port\"]=6185; a=c.setdefault(\"platform\",[]); a[:]=[x for x in a if not (isinstance(x,dict) and x.get(\"id\")==\"api-hub-personal-qq\")]; a.append({\"id\":\"api-hub-personal-qq\",\"type\":\"aiocqhttp\",\"enable\":True,\"ws_reverse_host\":\"127.0.0.1\",\"ws_reverse_port\":6199,\"ws_reverse_token\":\"\"}); json.dump(c,open(p,\"w\",encoding=\"utf-8\"),ensure_ascii=False,indent=2); print(\"API Hub OneBot v11 config: 127.0.0.1:6199\")'; exec /root/.local/bin/astrbot run --port 6185"
             );
             builder.environment().put("LD_LIBRARY_PATH", new File(nativeDir, "lib").getAbsolutePath());
             builder.environment().put("PROOT_LOADER", loader.getAbsolutePath());
