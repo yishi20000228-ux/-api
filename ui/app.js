@@ -602,3 +602,24 @@ $("#qq-astrbot-stop")?.addEventListener("click", async () => {
 });
 $("#qq-astrbot-runtime-check")?.addEventListener("click", refreshAstrBotRuntimeStatus);
 if (isNative()) refreshAstrBotRuntimeStatus();
+
+
+$("#qq-ubuntu-install")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  const button = $("#qq-ubuntu-install");
+  const output = $("#qq-astrbot-runtime-status");
+  button.disabled = true;
+  button.textContent = "正在下载并校验 Ubuntu…";
+  if (output) output.textContent = "正在下载约 64 MB 的 Ubuntu ARM64 rootfs，随后进行 SHA-256 校验和安全解压。请保持 API Hub 在前台。";
+  try {
+    const result = await plugin.installUbuntuRuntime();
+    $("#qq-message").textContent = result.message || "Ubuntu 环境安装完成。";
+    await refreshAstrBotRuntimeStatus();
+  } catch (error) {
+    $("#qq-message").textContent = error.message || "Ubuntu 安装失败";
+    if (output) output.textContent = error.message || "Ubuntu 安装失败";
+  } finally {
+    button.disabled = false;
+    button.textContent = "安装 Ubuntu 运行环境";
+  }
+});
