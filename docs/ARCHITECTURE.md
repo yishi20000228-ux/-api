@@ -7,7 +7,7 @@
 - **Memory service** is a separate FastAPI + SQLite service on port 8010. It owns CRUD, export/import, FTS5/CJK fallback, and optional per-sentence Kurolace embedding/reranking. Its secret is only available to containers on the internal Docker network; the browser reaches it through the gateway.
 - **Nginx UI** is served on port 8080. It provides Chinese responsive chat, model selection, streaming, separate memory recall/capture switches, memory CRUD/search/export, health checks, and PWA assets.
 - **Android client** is generated with Capacitor in GitHub Actions. Standalone mode stores chats and memories in that Android app’s local WebView storage; gateway mode connects to the Windows/server backend.
-- **Windows user data** (provider secrets, generated model config, downloaded Kurolace assets and cache) lives under `%APPDATA%\APIHub`, while SQLite persists in a Docker named volume. The app can be updated or moved without storing these files inside the source folder.
+- **Windows user data** (provider secrets, generated model config, downloaded Kurolace assets and cache) lives under `%APPDATA%\\APIHub`, while SQLite persists in a Docker named volume. The app can be updated or moved without storing these files inside the source folder.
 
 ## Request flow
 
@@ -64,7 +64,6 @@ These are design references, not copied source code.
 5. The Android workflow produces a debug-signed APK for testing. A release needs a separately managed signing key and a deliberate release process.
 6. Live inference depends on the user's own provider credentials and terms. Automated CI uses mocked upstreams and does not prove a specific provider account works.
 
-
 ## Local backup and web answer capture
 
 - The UI exports one versioned JSON file containing chats, memories and non-secret settings. Provider API keys, gateway keys, tokens and secrets are deliberately excluded.
@@ -72,7 +71,6 @@ These are design references, not copied source code.
 - Android uses the system share sheet when the WebView exposes file sharing; otherwise it falls back to a normal local file download. Windows downloads the JSON file for the user to upload to their own cloud drive if desired.
 - The separate `browser-extension/` Chromium extension observes rendered AI chat DOM and stores revisions locally. It never reads cookies/tokens or sends data to a server. It is desktop-only at present; Android cross-app automatic capture is not claimed.
 
+## Free-chat integration boundary
 
-## Official free-chat provider catalogue
-
-The authenticated `GET /free-chat/providers` endpoint exposes a metadata-only discovery registry for official free chat products. It is deliberately separate from LiteLLM's paid/developer API provider configuration. Registry entries remain candidates until an adapter has a documented authorized access method, local credential handling, session-dependency assessment, free-tier limit handling, and deterministic tests. The registry does not perform browser automation or call provider endpoints.
+The official consumer-chat registry is metadata-only research, not part of the chat request path. It does not convert website logins into API credentials. Future adapters require an official, user-authorized transport, explicit session/headless evidence, documented limits, local secret handling, and end-to-end tests. See [FREE-CHAT-PROVIDERS.md](FREE-CHAT-PROVIDERS.md).
