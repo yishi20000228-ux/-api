@@ -79,7 +79,7 @@ final class LocalApiServer {
                 return;
             }
             byte[] body = readBody(in, contentLength);
-            if (path.equals("/health")) {
+            if (method.equals("OPTIONS")) { respond(out, 200, "{\\"ok\\":true}"); return; }\n            if (path.equals("/health")) {
                 respond(out, 200, new JSONObject().put("status", "ok")
                     .put("service", "android-local-api-runtime")
                     .put("provider", "chatgpt")
