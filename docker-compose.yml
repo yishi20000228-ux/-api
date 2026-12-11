@@ -12,6 +12,7 @@ services:
       PROVIDER_6_API_KEY: ${PROVIDER_6_API_KEY:-}
       PROVIDER_7_API_KEY: ${PROVIDER_7_API_KEY:-}
       PROVIDER_8_API_KEY: ${PROVIDER_8_API_KEY:-}
+      TFG_API_KEY: ${TFG_API_KEY:-}
     volumes:
       - type: bind
         source: ${API_HUB_DATA_DIR:?Set API_HUB_DATA_DIR in the launcher}/litellm.generated.yaml
