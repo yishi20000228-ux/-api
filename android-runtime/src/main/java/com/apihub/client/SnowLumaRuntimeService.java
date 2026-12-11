@@ -43,6 +43,7 @@ public final class SnowLumaRuntimeService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        migrateLegacyLog();
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(CHANNEL, "个人 QQ 协议端", NotificationManager.IMPORTANCE_LOW);
             channel.setShowBadge(false);
@@ -73,6 +74,22 @@ public final class SnowLumaRuntimeService extends Service {
             }
         }, "api-hub-snowluma-task").start();
         return START_NOT_STICKY;
+    }
+
+    private void migrateLegacyLog() {
+        File legacy = new File(getFilesDir(), "snowluma-runtime.log");
+        File secure = new File(getNoBackupFilesDir(), "snowluma-runtime.log");
+        if (!legacy.isFile() || secure.exists()) return;
+        try (InputStream input = new java.io.FileInputStream(legacy);
+             FileOutputStream output = new FileOutputStream(secure, false)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            output.getFD().sync();
+            legacy.delete();
+        } catch (Exception error) {
+            appendLog("无法迁移旧版日志到 no-backup 目录：" + error.getMessage());
+        }
     }
 
     private void install() throws Exception {
