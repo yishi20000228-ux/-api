@@ -205,6 +205,18 @@ $("#reload-api-models").addEventListener("click", loadGatewayDashboard);
 $("#copy-api-base").addEventListener("click", (event) => { if (connectionMode() !== "gateway") { alert("当前设备未运行 API 网关，没有可复制的本机 API 地址。"); return; } copyText(gatewayApiBase(), event.currentTarget); });
 $("#copy-api-key").addEventListener("click", (event) => { if (connectionMode() !== "gateway") { alert("当前是直连客户端模式，没有 API Hub 网关密钥。"); return; } if (!key()) { alert("请先在连接设置中配置 API Hub client key。"); return; } copyText(key(), event.currentTarget); });
 
+function updateConnectionModeFields() {
+  const gateway = $("#connection-mode").value === "gateway";
+  $("#provider-url-label").hidden = gateway;
+  $("#provider-model-label").hidden = gateway;
+  $("#api-key-label").childNodes[0].textContent = gateway ? "API Hub client key" : "模型 API 密钥";
+  $("#api-key").placeholder = gateway ? "从 start.ps1 输出中复制" : "sk-…";
+  $("#settings-secret-help").textContent = gateway
+    ? "粘贴 Windows 启动脚本显示的 API Hub client key。它不同于内部 TFG_API_KEY 和 LiteLLM master key；切换运行模式后，请重新确认并输入对应密钥。"
+    : "Android 使用系统 Keystore 加密保存密钥；网页端仅保存在当前会话。模型请求直接发送给你填写的服务商；服务商需支持浏览器跨域访问。";
+}
+$("#connection-mode").addEventListener("change", updateConnectionModeFields);
+
 async function testConnection() {
   if(!key()) throw new Error("请先输入模型 API 密钥");
   if(connectionMode()==="standalone" && !providerModel()) throw new Error("请填写模型名称");
@@ -222,7 +234,7 @@ $("#save-settings").addEventListener("click",async()=>{
   $("#settings-status").textContent="正在安全保存并测试…";
   try {
     if(v) await saveSecureKey(v);
-    if(!v && !key()) throw new Error("请填写模型 API 密钥");
+    if(!v && (connectionMode()==="gateway" || !key())) throw new Error(connectionMode()==="gateway" ? "请重新输入 API Hub client key" : "请填写模型 API 密钥");
     const result = await testConnection();
     $("#settings-status").textContent = result.listVerified
       ? "模型列表读取成功，配置已保存。"
@@ -618,6 +630,7 @@ $("#memory-form").addEventListener("submit",async(e)=>{
   } catch(err) { alert(err.message); }
 });
 $("#connection-mode").value=connectionMode();
+updateConnectionModeFields();
 $("#provider-url").value=providerBase();
 $("#provider-model").value=providerModel();
 $("#api-key").value="";
