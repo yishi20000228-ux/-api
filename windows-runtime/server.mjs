@@ -1116,7 +1116,7 @@ async function handle(req, res) {
       text: { supported: true, transport: "visible_web_ui" },
       tools: { supported: true, mode: "prompt_emulated", native: false, execution: "api_client" },
       image_input: { supported: ["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider), status: ["chatgpt", "gemini", "doubao"].includes(selectedProvider) ? "experimental" : selectedProvider === "deepseek" ? "implemented" : "unsupported", formats: ["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
-      audio_input: { supported: selectedProvider === "gemini", status: selectedProvider === "gemini" ? "experimental" : "unsupported", modes: selectedProvider === "gemini" ? ["transcription"] : [], formats: selectedProvider === "gemini" ? ["wav", "mp3", "ogg", "flac", "m4a", "aac", "webm"] : [], max_bytes: selectedProvider === "gemini" ? 20971520 : 0, live_e2e_verified: false },
+      audio_input: { supported: selectedProvider === "gemini", status: selectedProvider === "gemini" ? "experimental" : "unsupported", mode: selectedProvider === "gemini" ? "prompt_mediated_transcription" : "none", native: false, operations: selectedProvider === "gemini" ? ["transcriptions"] : [], formats: selectedProvider === "gemini" ? ["wav", "mp3", "ogg", "flac", "m4a", "aac", "webm"] : [], max_bytes: selectedProvider === "gemini" ? 20971520 : 0, live_e2e_verified: false },
       audio_output: { supported: false },
       streaming: { supported: true, transport: "server_sent_events" }
     });
