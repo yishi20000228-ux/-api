@@ -573,6 +573,7 @@ async function refreshAstrBotRuntimeStatus() {
     output.textContent = "PRoot：" + (state.prootAvailable ? "已就绪" : "缺少 Android ARM64 可执行文件")
       + "；Ubuntu：" + (state.ubuntuAvailable ? "已就绪" : "未安装")
       + "；AstrBot：" + (state.astrbotAvailable ? "已安装" : "未安装")
+      + "；安装：" + (state.installing ? "进行中" : "空闲")
       + "；进程：" + (state.running ? "运行中" : "已停止")
       + "；日志：" + (state.logPath || "不可用");
   } catch (error) { output.textContent = error.message || "读取运行环境失败"; }
