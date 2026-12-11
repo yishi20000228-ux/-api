@@ -137,8 +137,8 @@ async function openPersonalQQView(bounds) {
       if (url.startsWith("https://")) shell.openExternal(url);
     });
     personalQQView.webContents.on("render-process-gone", () => { log("Personal QQ protocol console renderer exited"); });
-    await personalQQView.webContents.loadURL(health.endpoint);
   }
+  await personalQQView.webContents.loadURL(health.endpoint);
   if (qqView) qqView.setVisible(false);
   personalQQView.setBounds(safeBounds);
   personalQQView.setVisible(true);
