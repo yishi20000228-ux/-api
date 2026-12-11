@@ -86,7 +86,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         if ("GET".equals(method) && "/v1/models".equals(path)) {
             if (!supportedProvider()) {
                 return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error",
-                    "No supported provider session is ready. Sign in to ChatGPT in the app first.");
+                    "No supported provider session is ready. Sign in to ChatGPT or DeepSeek in the app first.");
             }
             JSONObject model = new JSONObject();
             JSONObject data = new JSONObject();
@@ -113,7 +113,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
     private Response handleChat(IHTTPSession session) {
         if (!supportedProvider()) {
             return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error",
-                "ChatGPT is not logged in. Use the in-app official login first.");
+                "Selected provider is not ready. Complete its official login in the app first.");
         }
 
         final JSONObject request;
@@ -136,7 +136,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         String model = request.optString("model", "");
         if (!modelId().equals(model)) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
-                "Unsupported model. Available model: " + MODEL_ID);
+                "Unsupported model. Available model: " + modelId());
         }
 
         JSONArray messages = request.optJSONArray("messages");
@@ -232,7 +232,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             writer.start();
 
             queue.offer(sseEvent(chunkJson(requestId, "assistant", null)));
-            providerSession.sendChatGPTPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
+            sendPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
                 @Override public void onResponse(int status) {
                     if (status < 200 || status >= 300) {
                         queue.offer(sseEvent(errorJson("Provider request failed: HTTP " + status)));
