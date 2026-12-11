@@ -86,7 +86,7 @@ public final class ProviderWebViewController {
         webView.setAlpha(0.01f);
         webView.setClickable(false);
         webView.setFocusable(false);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(1, 1);
         webView.setLayoutParams(params);
         overlay.setVisibility(View.VISIBLE);
     }
@@ -184,11 +184,11 @@ public final class ProviderWebViewController {
         Button done = new Button(activity);
         done.setText("完成登录");
         done.setOnClickListener(v -> hideLoginOverlay());
-        LinearLayout bar = new LinearLayout(activity);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(done, new LinearLayout.LayoutParams(-2, -2));
-        shell.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        loginBar = new LinearLayout(activity);
+        loginBar.setGravity(Gravity.CENTER_VERTICAL);
+        loginBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        loginBar.addView(done, new LinearLayout.LayoutParams(-2, -2));
+        shell.addView(loginBar, new LinearLayout.LayoutParams(-1, -2));
         webView = new WebView(activity);
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
