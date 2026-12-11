@@ -525,8 +525,8 @@ public final class ProviderSessionWebView extends WebView {
             + "if(oldId&&location.href===oldUrl){const fresh=[...document.querySelectorAll('a,button,[role=button]')].find(el=>visible(el)&&"
             + "/(new chat|new conversation|start new|新建聊天|新对话|开始新对话)/i.test(label(el)));if(fresh)fresh.click();}"
             + "let ready=false;for(let n=0;n<100;n++){if((!oldId||!location.pathname.includes(oldId))&&composer()){ready=true;break;}await wait(200);}"
-            + "const activePath=provider==='chatgpt'?/\\/c\\/[^/?#]+/.test(location.pathname):provider==='deepseek'?/\\/(?:a\\/)?chat\\/s\\/[^/?#]+/.test(location.pathname):provider==='claude'?/\\/chat\\/[^/?#]+/.test(location.pathname):/\\/(?:chat|conversation)\\/[^/?#]+/.test(location.pathname);"
-            + "if(!ready||activePath){fail('旧会话已删除，但无法确认当前页面是空白新会话；请检查网页后再发送 API 请求');return;}"
+            + "const remainingMessages=document.querySelectorAll(existingMessages).length;"
+            + "if(!ready||remainingMessages>0||(oldId&&location.pathname.includes(oldId))){fail('旧会话已删除，但无法确认当前页面是空白新会话；请检查网页后再发送 API 请求');return;}"
             + "ApiHubNative.onResetDone(id,true,oldId?'旧会话已删除，新会话已创建':'当前已是空白会话，新会话已确认',location.href);"
             + "}catch(e){fail(String(e&&e.message||e));}})();";
         main.post(() -> evaluateJavascript(script, null));
