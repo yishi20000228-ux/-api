@@ -682,6 +682,11 @@ public class ProviderSessionPlugin extends Plugin {
         result.put("qqRunning", LinuxDesktopRuntimeService.isQQRunning());
         result.put("ubuntuAvailable", new java.io.File(root, "bin/bash").isFile());
         result.put("qqInstalled", new java.io.File(root, "opt/QQ/qq").isFile());
+        result.put("desktopReady", new java.io.File(root, "usr/bin/Xvfb").isFile()
+            && new java.io.File(root, "usr/bin/x11vnc").isFile()
+            && new java.io.File(root, "usr/bin/websockify").isFile()
+            && new java.io.File(root, "usr/share/novnc/vnc.html").isFile()
+            && new java.io.File(root, "manager/extensions/desktop/libguest-compat.so").isFile());
         result.put("desktopUrl", "http://127.0.0.1:6081/vnc.html?autoconnect=true&resize=remote");
         result.put("logPath", new java.io.File(getContext().getFilesDir(), "linux-desktop.log").getAbsolutePath());
         call.resolve(result);
