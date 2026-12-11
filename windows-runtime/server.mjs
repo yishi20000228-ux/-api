@@ -1038,7 +1038,7 @@ async function handleChat(req, res) {
   activeAbort = controller;
   res.on("close", () => { if (!res.writableEnded) controller.abort(); });
 
-  if (body.stream === true && tools.length === 0 && images.length === 0) {
+  if (body.stream === true && tools.length === 0) {
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
@@ -1047,7 +1047,7 @@ async function handleChat(req, res) {
     });
     sse(res, chunk(id, { role: "assistant" }));
     try {
-      await sendPrompt(prompt, text => sse(res, chunk(id, { content: text })), controller.signal);
+      await sendPrompt(prompt, text => sse(res, chunk(id, { content: text })), controller.signal, images);
       sse(res, chunk(id, {}, "stop"));
       res.write("data: [DONE]\n\n");
       res.end();
