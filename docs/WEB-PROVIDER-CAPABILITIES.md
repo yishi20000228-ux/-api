@@ -24,7 +24,7 @@ This is not native provider-side tool calling, does not execute arbitrary client
 
 ## Image input
 
-DeepSeek image upload is implemented. Windows and Android additionally have evidence-checked, experimental visible-UI image upload paths for ChatGPT, Gemini and Doubao, using the normal page file chooser/input and requiring a new attachment preview before sending. Claude, Kimi and Qwen return an explicit unsupported-capability error. The OpenAI-compatible image request accepts base64 data URLs only; limits are four images, 10 MiB per image and 20 MiB combined. ChatGPT/Gemini uploads are not yet verified against live accounts in this repository's E2E suite. A provider supporting images in its consumer product is not sufficient evidence that this adapter works.
+DeepSeek image upload is implemented. Windows and Android additionally have evidence-checked, experimental visible-UI image upload paths for ChatGPT, Gemini and Doubao, using the normal page file chooser/input and requiring a new attachment preview before sending. Claude, Kimi and Qwen return an explicit unsupported-capability error. The OpenAI-compatible image request accepts base64 data URLs only; limits are four images, 10 MiB per image and 20 MiB combined. ChatGPT/Gemini/Doubao uploads are not yet verified against live accounts in this repository's E2E suite. A provider supporting images in its consumer product is not sufficient evidence that this adapter works.
 
 ## Capability discovery
 
