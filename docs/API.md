@@ -99,11 +99,6 @@ The gateway CORS allowlist is configured by `CORS_ORIGINS`. Add exact origins on
 
 Ports bind to 127.0.0.1 by default. For Android or other clients on a trusted private Wi-Fi, set `UI_BIND_ADDRESS=0.0.0.0` for the UI and/or `API_BIND_ADDRESS=0.0.0.0` for the gateway on port 4010. Port 4000 remains localhost-only. Restrict access with the Windows private-network firewall and use only a trusted LAN. HTTP sends the key unencrypted; never expose these ports to the public internet.
 
+## Official free-chat discovery
 
-## Official free-chat catalogue
-
-- `GET /free-chat/providers`: authenticated metadata endpoint listing candidate official free-chat services. It does not probe or call those providers and does not imply that private website endpoints are supported.
-- The endpoint requires `Authorization: Bearer <API_HUB_KEY>`.
-- Adapter eligibility, user authorization, session dependency, free-tier limits, and terms must be verified independently before a provider is enabled.
-
-See [FREE-CHAT-PROVIDERS.md](FREE-CHAT-PROVIDERS.md) for scope and acceptance rules.
+`GET /free-chat/providers` is an authenticated metadata-only endpoint on the memory-aware gateway. It lists official consumer-chat candidates and evidence status; it does not call provider services and cannot send chat completions. It requires `Authorization: Bearer <API_HUB_KEY>`. Candidate records currently use `status: research_required`; do not treat them as available models. See [FREE-CHAT-PROVIDERS.md](FREE-CHAT-PROVIDERS.md).
