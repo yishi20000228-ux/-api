@@ -120,16 +120,27 @@ public final class ApiGatewayServer extends NanoHTTPD {
                     .put("status", experimentalImage ? "experimental" : image ? "implemented" : "unsupported")
                     .put("formats", image ? new JSONArray().put("png").put("jpeg").put("webp").put("gif") : new JSONArray())
                     .put("max_images", image ? 4 : 0).put("live_e2e_verified", false));
-                capabilities.put("audio_input", new JSONObject().put("supported", false));
+                capabilities.put("audio_input", new JSONObject().put("supported", "gemini".equals(provider))
+                    .put("status", "gemini".equals(provider) ? "experimental" : "unsupported")
+                    .put("mode", "prompt_mediated_transcription").put("native", false)
+                    .put("formats", "gemini".equals(provider) ? new JSONArray().put("wav").put("mp3").put("ogg").put("flac").put("mp4").put("aac").put("webm") : new JSONArray())
+                    .put("live_e2e_verified", false));
                 capabilities.put("audio_output", new JSONObject().put("supported", false));
                 capabilities.put("streaming", new JSONObject().put("supported", true).put("transport", "server_sent_events"));
             } catch (Exception ignored) {}
             return json(Response.Status.OK, capabilities);
         }
 
+        if ("POST".equals(method) && "/v1/audio/transcriptions".equals(path)) {
+            if (!"gemini".equals(providerSession == null ? "" : providerSession.getProviderId())) {
+                return jsonError(Response.Status.NOT_IMPLEMENTED, "unsupported_parameter",
+                    "Prompt-mediated audio transcription is currently available only for the Gemini website adapter");
+            }
+            return handleAudioTranscription(session);
+        }
         if ("POST".equals(method) && path.startsWith("/v1/audio/")) {
             return jsonError(Response.Status.NOT_IMPLEMENTED, "unsupported_parameter",
-                "Audio input and speech generation are not implemented for this website adapter");
+                "Audio speech generation and translation are not implemented for this website adapter");
         }
 
         if ("GET".equals(method) && "/v1/models".equals(path)) {
@@ -157,6 +168,96 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
 
         return jsonError(Response.Status.NOT_FOUND, "not_found", "Route not found");
+    }
+
+    private Response handleAudioTranscription(IHTTPSession session) {
+        String contentType = session.getHeaders().get("content-type");
+        if (contentType == null || !contentType.toLowerCase(java.util.Locale.ROOT).startsWith("multipart/form-data")) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Expected multipart/form-data with model and file fields");
+        }
+        Map<String, String> uploaded = new java.util.HashMap<>();
+        try {
+            String contentLength = session.getHeaders().get("content-length");
+            if (contentLength != null && Long.parseLong(contentLength) > MAX_BODY_BYTES) {
+                return jsonError(Response.Status.PAYLOAD_TOO_LARGE, "invalid_request_error", "Audio request is too large");
+            }
+            session.parseBody(uploaded);
+            Map<String, String> params = session.getParms();
+            String model = params.get("model");
+            if (!modelId().equals(model)) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Unsupported model. Available model: " + modelId());
+            String filePath = uploaded.get("file");
+            if (filePath == null || filePath.isEmpty()) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Multipart field 'file' is required");
+            java.io.File source = new java.io.File(filePath);
+            if (!source.isFile() || source.length() <= 0 || source.length() > 20L * 1024L * 1024L) {
+                return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Audio file must be between 1 byte and 20 MiB");
+            }
+            String filename = params.get("file");
+            if (filename == null || filename.isEmpty()) filename = "audio-upload";
+            String lower = filename.toLowerCase(java.util.Locale.ROOT);
+            String mime;
+            if (lower.endsWith(".wav")) mime = "audio/wav";
+            else if (lower.endsWith(".mp3")) mime = "audio/mpeg";
+            else if (lower.endsWith(".ogg") || lower.endsWith(".oga")) mime = "audio/ogg";
+            else if (lower.endsWith(".flac")) mime = "audio/flac";
+            else if (lower.endsWith(".m4a") || lower.endsWith(".mp4")) mime = "audio/mp4";
+            else if (lower.endsWith(".aac")) mime = "audio/aac";
+            else if (lower.endsWith(".webm")) mime = "audio/webm";
+            else return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Supported audio files: WAV, MP3, OGG, FLAC, M4A/MP4, AAC and WEBM");
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            try (java.io.FileInputStream input = new java.io.FileInputStream(source)) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    bytes.write(buffer, 0, read);
+                    if (bytes.size() > 20 * 1024 * 1024) return jsonError(Response.Status.PAYLOAD_TOO_LARGE, "invalid_request_error", "Audio file exceeds 20 MiB");
+                }
+            }
+            JSONArray attachments = new JSONArray();
+            JSONObject attachment = new JSONObject();
+            attachment.put("mime", mime);
+            attachment.put("name", filename.replaceAll("[^A-Za-z0-9._-]", "_"));
+            attachment.put("data", android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP));
+            attachments.put(attachment);
+            String language = params.get("language");
+            String prompt = "Transcribe the attached audio accurately. Return only the spoken words as plain text. Preserve the original language and wording; do not summarize or add commentary."
+                + (language == null || language.trim().isEmpty() ? "" : " The expected language is " + language + ".");
+            String userPrompt = params.get("prompt");
+            if (userPrompt != null && !userPrompt.trim().isEmpty()) prompt += " Additional transcription guidance: " + userPrompt;
+            String requestId = "audio-" + UUID.randomUUID().toString().replace("-", "");
+            if (!chatSemaphore.tryAcquire(190, TimeUnit.SECONDS)) return jsonError(Response.Status.REQUEST_TIMEOUT, "rate_limit_error", "Timed out waiting for the provider session queue");
+            try {
+                CountDownLatch done = new CountDownLatch(1);
+                StringBuilder text = new StringBuilder();
+                AtomicReference<String> error = new AtomicReference<>("");
+                providerSession.sendDomesticProviderPrompt(requestId, prompt, attachments, new ProviderSessionWebView.StreamCallback() {
+                    @Override public void onResponse(int status) { if (status < 200 || status >= 300) error.set("Gemini upload failed: HTTP " + status); }
+                    @Override public void onChunk(String chunk) { synchronized (text) { text.append(chunk); } }
+                    @Override public void onComplete(String message) { if (message != null && !message.isEmpty()) error.set(message); done.countDown(); }
+                });
+                if (!done.await(190, TimeUnit.SECONDS)) {
+                    providerSession.cancel(requestId);
+                    return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Gemini transcription timed out");
+                }
+                if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
+                String transcript;
+                synchronized (text) { transcript = text.toString().trim(); }
+                if ("text".equalsIgnoreCase(params.get("response_format"))) {
+                    Response response = newFixedLengthResponse(Response.Status.OK, "text/plain; charset=utf-8", transcript);
+                    addCors(response);
+                    return response;
+                }
+                JSONObject result = new JSONObject();
+                result.put("text", transcript);
+                return json(Response.Status.OK, result);
+            } finally {
+                chatSemaphore.release();
+            }
+        } catch (Exception error) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Could not read multipart audio upload: " + String.valueOf(error.getMessage()));
+        } finally {
+            String temp = uploaded.get("file");
+            if (temp != null) try { new java.io.File(temp).delete(); } catch (Exception ignored) {}
+        }
     }
 
     private Response handleChat(IHTTPSession session) {
