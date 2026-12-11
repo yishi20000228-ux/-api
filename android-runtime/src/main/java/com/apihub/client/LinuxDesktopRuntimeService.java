@@ -180,7 +180,7 @@ public final class LinuxDesktopRuntimeService extends Service {
         if (desktopRunning && desktopProcess != null && desktopProcess.isAlive()) { append("Linux 桌面已经运行"); return; }
         try {
             String cmd = "set -e; export DISPLAY=:20; mkdir -p /root/.fluxbox; "
-                + "Xvfb :20 -screen 0 1280x800x24 -nolisten tcp -extension MIT-SHM >/root/xvfb.log 2>&1 & xv=$!; "
+                + "Xvfb :20 -screen 0 720x900x24 -nolisten tcp -extension MIT-SHM >/root/xvfb.log 2>&1 & xv=$!; "
                 + "trap 'kill $xv $fb $vnc $web 2>/dev/null || true' EXIT INT TERM; "
                 + "for i in $(seq 1 60); do xdpyinfo -display :20 >/dev/null 2>&1 && break; sleep .25; done; "
                 + "xdpyinfo -display :20 >/dev/null; fluxbox >/root/fluxbox.log 2>&1 & fb=$!; "
