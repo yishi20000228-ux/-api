@@ -22,7 +22,7 @@ The API contract was checked against both the archived v2.2.1 and v2.4.2 source 
 1. API Hub prepares Ubuntu, the Linux desktop and the pinned official Linux QQ package.
 2. API Hub starts AstrBot's local reverse-WebSocket listener.
 3. API Hub installs the pinned SnowLuma ARM64 release, verifies its archive size and SHA-256, installs the pinned Node.js runtime, and runs the documented `guest-compat configure` command to create the QQ startup profile. This path is intended only for a deployment covered by the required prior written authorization.
-4. The user scans the QQ QR code in the embedded Linux desktop. API Hub starts the SnowLuma WebUI process and reads the bootstrap password from the current launch's local log.
+4. API Hub starts the SnowLuma WebUI backend first with native hook autoload disabled, then starts Linux QQ through the prepared compatibility profile. The user scans the QQ QR code in the embedded Linux desktop; API Hub reads the bootstrap password from the current SnowLuma launch log.
 5. API Hub logs into the loopback WebUI REST API, presents the current EULA and privacy documents in the app, and waits for the user to explicitly press **我已阅读并同意**. It never silently records consent.
 6. After consent, API Hub checks `/api/auth/state`, rotates the initial password to a random value, encrypts it with an Android Keystore AES-GCM key, and stores the ciphertext under `getNoBackupFilesDir()`.
 7. API Hub polls `/api/qq-list`, discovers every online UIN, reads each per-account OneBot config, upserts only the API Hub reverse-WS client, and POSTs it to `/api/config/{uin}` for validation, persistence and hot reload.
