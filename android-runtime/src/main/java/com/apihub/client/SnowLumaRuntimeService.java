@@ -240,7 +240,6 @@ public final class SnowLumaRuntimeService extends Service {
         Process old = process;
         process = null;
         running = false;
-        installing = false;
         if (old != null) {
             old.destroy();
             try { if (!old.waitFor(3, TimeUnit.SECONDS)) { old.destroyForcibly(); old.waitFor(1, TimeUnit.SECONDS); } }
