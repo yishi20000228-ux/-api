@@ -10,6 +10,14 @@ New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
 $stdoutLog = Join-Path $dataDir "server.out.log"
 $stderrLog = Join-Path $dataDir "server.err.log"
 $existing = Get-NetTCPConnection -LocalAddress "127.0.0.1" -LocalPort 3456 -State Listen -ErrorAction SilentlyContinue
+if ($existing) {
+    $isApiHub = $false
+    try {
+        $health = Invoke-RestMethod "http://127.0.0.1:3456/health" -TimeoutSec 2
+        $isApiHub = $health.runtime -eq "windows-local"
+    } catch {}
+    if (!$isApiHub) { throw "Port 3456 is already in use by another application." }
+}
 if (!$existing) {
     Start-Process -FilePath $node -ArgumentList ('"' + $server + '"') -WorkingDirectory (Join-Path $root "windows-runtime") -WindowStyle Hidden -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
     $ready = $false
