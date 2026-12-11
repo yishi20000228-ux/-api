@@ -125,7 +125,6 @@ public final class SnowLumaRuntimeService extends Service {
         installing = false;
         appendLog("SnowLuma 安装完成，exit=" + exit);
         if (exit != 0) throw new IOException("SnowLuma 解压失败，exit=" + exit + "，请查看本机日志");
-        configureAstrBotReverseClient(rootfs);
         archive.delete();
         nodeArchive.delete();
         ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID, notification("SnowLuma 已安装 · WebUI 已配置"));
@@ -138,7 +137,6 @@ public final class SnowLumaRuntimeService extends Service {
         File rootfs = rootfs();
         File launcher = new File(rootfs, "root/SnowLuma/launcher.sh");
         if (!launcher.isFile()) throw new IOException("尚未安装 SnowLuma，请先点击安装个人 QQ 协议端");
-        configureAstrBotReverseClient(rootfs);
         File log = new File(getFilesDir(), "snowluma-runtime.log");
         Process child = buildProotCommand(rootfs, proot(), loader(), new File(getFilesDir(), "downloads"),
             "cd /root/SnowLuma && exec ./launcher.sh", log).start();
