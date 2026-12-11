@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
@@ -27,13 +28,43 @@ const MAX_OUTPUT = 16 * 1024 * 1024;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
+const DPAPI_PROTECT_SCRIPT = "$secret = [Console]::In.ReadToEnd(); $secure = ConvertTo-SecureString -String $secret -AsPlainText -Force; [Console]::Out.Write((ConvertFrom-SecureString -SecureString $secure))";
+const DPAPI_UNPROTECT_SCRIPT = "$encrypted = [Console]::In.ReadToEnd(); $secure = ConvertTo-SecureString -String $encrypted; $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure); try { [Console]::Out.Write([Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }";
+
+function protectApiKey(apiKey) {
+  return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", DPAPI_PROTECT_SCRIPT], {
+    input: apiKey, encoding: "utf8", windowsHide: true, timeout: 10000
+  }).trim();
+}
+
+function unprotectApiKey(protectedKey) {
+  return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", DPAPI_UNPROTECT_SCRIPT], {
+    input: protectedKey, encoding: "utf8", windowsHide: true, timeout: 10000
+  }).trim();
+}
+
+function saveConfig(apiKey) {
+  const value = { apiKeyProtected: protectApiKey(apiKey) };
+  const temporary = CONFIG_FILE + ".tmp";
+  fs.writeFileSync(temporary, JSON.stringify(value, null, 2), { encoding: "utf8", mode: 0o600 });
+  fs.renameSync(temporary, CONFIG_FILE);
+}
+
 function loadConfig() {
   try {
     const value = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8"));
-    if (typeof value.apiKey === "string" && value.apiKey.length >= 32) return value;
+    if (typeof value.apiKeyProtected === "string" && value.apiKeyProtected.length >= 32) {
+      const apiKey = unprotectApiKey(value.apiKeyProtected);
+      if (apiKey.length >= 32) return { apiKey };
+    }
+    // Migrate older plaintext local keys into Windows DPAPI protection.
+    if (typeof value.apiKey === "string" && value.apiKey.length >= 32) {
+      saveConfig(value.apiKey);
+      return { apiKey: value.apiKey };
+    }
   } catch {}
   const config = { apiKey: "sk-local-" + crypto.randomBytes(32).toString("base64url") };
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { encoding: "utf8", mode: 0o600 });
+  saveConfig(config.apiKey);
   return config;
 }
 const config = loadConfig();
