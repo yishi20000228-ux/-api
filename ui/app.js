@@ -641,6 +641,7 @@ $("#qq-astrbot-install")?.addEventListener("click", async () => {
   try {
     const result = await plugin.installAstrBotRuntime();
     $("#qq-message").textContent = result.message || "AstrBot 安装已启动。";
+    await new Promise(resolve => setTimeout(resolve, 900));
     for (let attempt = 0; attempt < 1800; attempt++) {
       const state = await plugin.astrBotRuntimeStatus();
       if (!state.installing) break;
@@ -674,6 +675,7 @@ $("#qq-snowluma-install")?.addEventListener("click", async () => {
     const plugin = providerPlugin();
     const result = await plugin.installSnowLumaRuntime();
     $("#qq-message").textContent = result.message || "SnowLuma 安装已启动。";
+    await new Promise(resolve => setTimeout(resolve, 900));
     for (let attempt = 0; attempt < 600; attempt++) {
       const state = await plugin.snowLumaRuntimeStatus();
       if (!state.installing) break;
