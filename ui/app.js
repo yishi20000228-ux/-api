@@ -9,12 +9,19 @@ const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 const secureStore = () => window.Capacitor?.Plugins?.SecureStorage;
 const apiKey = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || "";
 const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
-const apiOrigin = () => serverBase() || window.location.origin;
+const apiOrigin = () => serverBase() || (isNative() ? "" : window.location.origin);
 const apiEndpoint = (path) => apiOrigin() + path;
 const publicBase = () => {
   const configured = serverBase();
-  if (configured) return configured.replace(/:8080$/, ":4010") + "/v1";
-  return window.location.origin.replace(/:8080$/, ":4010") + "/v1";
+  if (!configured && isNative()) return "";
+  try {
+    const target = new URL(configured || window.location.origin);
+    target.port = "4010";
+    target.pathname = "/v1";
+    target.search = "";
+    target.hash = "";
+    return target.origin + target.pathname;
+  } catch { return ""; }
 };
 const authHeaders = () => ({ Authorization: "Bearer " + apiKey(), "Content-Type": "application/json" });
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -89,7 +96,10 @@ $("#open-settings").addEventListener("click", () => setPage("settings"));
 $("#refresh-all").addEventListener("click", refreshDashboard);
 $("#reload-models").addEventListener("click", loadModels);
 $("#run-diagnostics").addEventListener("click", runDiagnostics);
-$("#copy-base").addEventListener("click", (event) => copyText(publicBase(), event.currentTarget));
+$("#copy-base").addEventListener("click", (event) => {
+  if (!publicBase()) { alert("请先在“网关连接”中填写服务器地址。"); return; }
+  copyText(publicBase(), event.currentTarget);
+});
 $("#copy-key").addEventListener("click", (event) => {
   if (!verified || !apiKey()) return alert("请先验证网关连接，再复制 API Key。");
   copyText(apiKey(), event.currentTarget);
@@ -154,7 +164,7 @@ async function loadModels() {
   }
 }
 async function refreshDashboard() {
-  $("#base-url").textContent = publicBase();
+  $("#base-url").textContent = publicBase() || "请先配置网关地址";
   $("#key-preview").textContent = apiKey() ? "待验证" : "尚未配置";
   try {
     const response = await fetch(apiEndpoint("/health"));
@@ -240,6 +250,7 @@ $("#test-stream").addEventListener("change", () => {
 $("#reset-request").addEventListener("click", () => { $("#request-json").value = requestExample($("#test-model").value); $("#response-output").textContent = "请求模板已恢复。"; $("#response-meta").textContent = "未发送"; });
 $("#copy-request").addEventListener("click", (event) => copyText($("#request-json").value, event.currentTarget));
 $("#copy-curl").addEventListener("click", (event) => {
+  if (!publicBase()) { alert("请先填写网关地址。"); return; }
   if (!verified || !apiKey()) { alert("请先验证网关连接，再复制包含密钥的 cURL 示例。"); return; }
   const model = models[0]?.id || "替换为实际模型 ID";
   const body = JSON.stringify({ model, messages: [{ role: "user", content: "Hello" }] });
