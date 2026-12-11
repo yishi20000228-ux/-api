@@ -57,6 +57,7 @@ public final class AstrBotRuntimeService extends Service {
             return START_NOT_STICKY;
         }
         try {
+            if (installing) throw new IOException("AstrBot 正在安装，请等待安装结束");
             stopProcess();
             File files = getFilesDir();
             File rootfs = new File(files, "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
@@ -109,6 +110,12 @@ public final class AstrBotRuntimeService extends Service {
 
 
     private void installAstrBot() {
+        if (running || installing) {
+            appendLog("拒绝重复安装：AstrBot 已运行或正在安装");
+            stopForeground(true);
+            stopSelf();
+            return;
+        }
         installing = true;
         try {
             File files = getFilesDir();
@@ -255,6 +262,7 @@ public final class AstrBotRuntimeService extends Service {
         Process old = process;
         process = null;
         running = false;
+        installing = false;
         if (old != null) {
             old.destroy();
             try { if (!old.waitFor(3, TimeUnit.SECONDS)) old.destroyForcibly(); }
