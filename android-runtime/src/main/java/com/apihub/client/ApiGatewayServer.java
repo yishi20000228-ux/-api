@@ -26,19 +26,20 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class ApiGatewayServer extends NanoHTTPD {
     private static final int MAX_BODY_BYTES = 1024 * 1024;
     private String modelId() {
-        return providerSession != null && "deepseek".equals(providerSession.getProviderId())
-            ? "deepseek-web" : "chatgpt-web";
+        return providerSession != null ? providerSession.getProviderId() + "-web" : "chatgpt-web";
     }
 
     private boolean supportedProvider() {
         if (providerSession == null || !providerSession.isProviderPageReady()) return false;
         String provider = providerSession.getProviderId();
-        return "chatgpt".equals(provider) || "deepseek".equals(provider);
+        return "chatgpt".equals(provider) || "deepseek".equals(provider) || "claude".equals(provider);
     }
 
     private void sendPrompt(String requestId, String prompt, ProviderSessionWebView.StreamCallback callback) {
         if ("deepseek".equals(providerSession.getProviderId())) {
             providerSession.sendDeepSeekPrompt(requestId, prompt, callback);
+        } else if ("claude".equals(providerSession.getProviderId())) {
+            providerSession.sendClaudePrompt(requestId, prompt, callback);
         } else {
             providerSession.sendChatGPTPrompt(requestId, prompt, callback);
         }
@@ -86,7 +87,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         if ("GET".equals(method) && "/v1/models".equals(path)) {
             if (!supportedProvider()) {
                 return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error",
-                    "No supported provider session is ready. Sign in to ChatGPT or DeepSeek in the app first.");
+                    "No supported provider session is ready. Sign in to ChatGPT, DeepSeek or Claude in the app first.");
             }
             JSONObject model = new JSONObject();
             JSONObject data = new JSONObject();
