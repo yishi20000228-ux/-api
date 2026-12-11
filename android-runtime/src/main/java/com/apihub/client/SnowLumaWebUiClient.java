@@ -39,6 +39,8 @@ public final class SnowLumaWebUiClient {
     private static final String KEY_ALIAS = "api-hub-snowluma-webui-password-v1";
     private static final String PREFS = "snowluma_private_credentials";
     private static final String PASSWORD_KEY = "webui_password_enc";
+    private static volatile String cachedSessionToken = "";
+    private static volatile int cachedSessionPort = -1;
     private static final Pattern INITIAL_PASSWORD = Pattern.compile(
         "initial credentials:\\s*user=\\S+\\s+password=(\\S+)", Pattern.CASE_INSENSITIVE
     );
@@ -60,13 +62,31 @@ public final class SnowLumaWebUiClient {
         }
 
         String base = "http://127.0.0.1:" + port;
-        JSONObject login = request(base, "/api/login", "POST", null,
-            new JSONObject().put("password", password));
-        if (!login.optBoolean("success")) {
-            throw new IllegalStateException(login.optString("message", "SnowLuma WebUI 登录失败"));
+        String token = cachedSessionPort == port ? cachedSessionToken : "";
+        if (!token.isEmpty()) {
+            try {
+                request(base, "/api/status", "GET", token, null);
+            } catch (Exception expired) {
+                token = "";
+                cachedSessionToken = "";
+                cachedSessionPort = -1;
+            }
         }
-        String token = login.optString("token", "");
-        if (token.isEmpty()) throw new IllegalStateException("SnowLuma 登录响应缺少 session token");
+        JSONObject login = null;
+        if (token.isEmpty()) {
+            login = request(base, "/api/login", "POST", null,
+                new JSONObject().put("password", password));
+            if (!login.optBoolean("success")) {
+                if (login.optBoolean("needsTotp")) {
+                    throw new IllegalStateException("SnowLuma 已启用二次验证，请先在 WebUI 中完成验证。");
+                }
+                throw new IllegalStateException(login.optString("message", "SnowLuma WebUI 登录失败"));
+            }
+            token = login.optString("token", "");
+            if (token.isEmpty()) throw new IllegalStateException("SnowLuma 登录响应缺少 session token");
+            cachedSessionToken = token;
+            cachedSessionPort = port;
+        }
 
         JSONObject agreements = request(base, "/api/agreements", "GET", token, null);
         if (agreements.optBoolean("consentRequired")) {
@@ -77,7 +97,7 @@ public final class SnowLumaWebUiClient {
             return pending;
         }
 
-        boolean mustChange = login.optBoolean("mustChangePassword");
+        boolean mustChange = login != null && login.optBoolean("mustChangePassword");
         if (mustChange) {
             String nextPassword = randomPassword();
             JSONObject changed = request(base, "/api/auth/change-password", "POST", token,
@@ -93,6 +113,8 @@ public final class SnowLumaWebUiClient {
                 throw new IllegalStateException("SnowLuma 密码已轮换，但重新登录失败；请重新启动后重试");
             }
             token = relogin.optString("token", "");
+            cachedSessionToken = token;
+            cachedSessionPort = port;
         } else {
             savePassword(context, password);
         }
