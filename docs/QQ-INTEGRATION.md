@@ -8,14 +8,14 @@ API Hub manages AstrBot and can launch a user-provided local personal QQ protoco
 This is a personal QQ account integration, not QQ Open Platform / Official Bot.
 
 ## Windows Robot Center
-1. Obtain and extract a Windows distribution of a protocol client that supports OneBot v11 reverse WebSocket and provides a `launcher.bat` or `launcher.cmd`.
-2. In API Hub Robot Center, select that extracted folder. API Hub stores the selected path in its per-user app data; it does not copy the protocol client or its account database into API Hub.
-3. Set the protocol client's own WebUI port in the Robot Center (default `5099`). The selected distribution must be configured to use the same port.
-4. Click **启动个人 QQ 协议端**, then **打开个人 QQ 登录窗口** and complete QR/login inside the protocol client's own WebUI.
+1. Click **一键下载并安装 SnowLuma（Windows）**. API Hub downloads the archived v2.4.2 Windows x64 release to the current Windows user's private app-data directory, verifies the published SHA-256 (`0912926c…bad81a`), extracts it locally, and locates `launcher.bat` / `launcher.cmd` automatically.
+2. Alternatively, select an existing compatible protocol-client folder.
+3. Set the protocol client's own WebUI port in the Robot Center (default `5099`).
+4. Click **启动个人 QQ 协议端**, then **打开个人 QQ 登录窗口** and complete the protocol client's own QR/login flow.
 5. The Robot Center can stop the process it started, inspect its captured launcher output and open its local WebUI.
 6. Start AstrBot and open its WebUI at `http://127.0.0.1:6185/`.
 
-The API Hub desktop manager only launches the user-selected local distribution. It does not silently download or redistribute third-party QQ protocol binaries. SnowLuma's currently published source-available license restricts commercial use and public distribution of derivatives, while its native add-on is separately proprietary; API Hub therefore does not bundle or republish those files.
+The installer is opt-in and does not run until the user confirms the non-commercial use notice. It downloads the original third-party release at runtime; no SnowLuma binary or native add-on is committed to or redistributed by the API Hub repository. The archive is checked against the GitHub release asset SHA-256 before extraction. SnowLuma source-available license: https://github.com/XingYunStar/snowluma/blob/main/LICENSE . The native add-on remains proprietary and is used only as included in the original package.
 
 ## AstrBot OneBot configuration
 1. Open AstrBot **机器人 → 创建机器人** and select **OneBot v11**.
