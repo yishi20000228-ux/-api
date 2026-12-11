@@ -597,10 +597,20 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
           let linked = false;
           for (let attempt = 0; attempt < 180; attempt++) {
             await wait(2000);
-            const sync = await plugin.syncSnowLumaOneBot({
-              port: current.webUiPort || 5099,
-              wsUrl: "ws://127.0.0.1:6199/ws"
-            });
+            let sync;
+            try {
+              sync = await plugin.syncSnowLumaOneBot({
+                port: current.webUiPort || 5099,
+                wsUrl: "ws://127.0.0.1:6199/ws"
+              });
+            } catch (error) {
+              const detail = error?.message || "";
+              if (detail.includes("初始 WebUI 密码") || detail.includes("启动日志发现")) {
+                if (attempt % 5 === 0) message.textContent = "SnowLuma WebUI 已启动，正在等待初始凭据写入本机日志…";
+                continue;
+              }
+              throw error;
+            }
             if (sync.consentRequired) {
               $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
               $("#qq-snowluma-consent").hidden = false;
