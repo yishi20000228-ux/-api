@@ -8,10 +8,14 @@ import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
+import android.content.res.AssetManager;
 
+import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.IOException;
+import java.security.MessageDigest;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -49,9 +53,9 @@ public final class AstrBotRuntimeService extends Service {
             stopProcess();
             File files = getFilesDir();
             File rootfs = new File(files, "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
-            File nativeDir = new File(getApplicationInfo().nativeLibraryDir);
-            File proot = new File(nativeDir, "libproot.so");
-            File loader = new File(nativeDir, "libproot-loader.so");
+            File nativeDir = ensureProotRuntimeAssets();
+            File proot = new File(nativeDir, "proot");
+            File loader = new File(nativeDir, "loader");
             File bash = new File(rootfs, "bin/bash");
             File uv = new File(rootfs, "root/.local/bin/uv");
             File project = new File(rootfs, "root/AstrBot/main.py");
@@ -70,7 +74,7 @@ public final class AstrBotRuntimeService extends Service {
                 "PROOT_NO_SECCOMP=1", "PROOT_TMP_DIR=/tmp",
                 "/bin/bash", "-lc", "cd /root/AstrBot && exec /root/.local/bin/uv run --no-sync main.py"
             );
-            builder.environment().put("LD_LIBRARY_PATH", nativeDir.getAbsolutePath());
+            builder.environment().put("LD_LIBRARY_PATH", new File(nativeDir, "lib").getAbsolutePath());
             builder.environment().put("PROOT_LOADER", loader.getAbsolutePath());
             builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
             builder.redirectErrorStream(true);
@@ -94,6 +98,81 @@ public final class AstrBotRuntimeService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+    }
+
+
+    private File ensureProotRuntimeAssets() throws Exception {
+        File root = new File(getFilesDir(), "proot-runtime");
+        File manifestFile = new File(root, "manifest.json");
+        if (!manifestFile.isFile()) {
+            if (!root.exists() && !root.mkdirs()) throw new IOException("无法创建 PRoot 运行目录");
+            AssetManager assets = getAssets();
+            try (InputStream input = assets.open("proot-arm64/manifest.json");
+                 FileOutputStream output = new FileOutputStream(manifestFile)) {
+                byte[] buffer = new byte[32768];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            }
+        }
+        String manifestText;
+        try (InputStream input = new java.io.FileInputStream(manifestFile)) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[32768];
+            int count;
+            while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            manifestText = bytes.toString("UTF-8");
+        }
+        JSONObject manifest = new JSONObject(manifestText);
+        if (!"api-hub-proot-runtime-v1".equals(manifest.optString("format"))
+                || !"aarch64".equals(manifest.optString("architecture"))) {
+            throw new IOException("PRoot 运行包清单格式或架构不匹配");
+        }
+        JSONObject files = manifest.getJSONObject("files");
+        java.util.Iterator<String> names = files.keys();
+        while (names.hasNext()) {
+            String relative = names.next();
+            if (relative.startsWith("/") || relative.contains("..") || relative.contains("\\")) {
+                throw new IOException("PRoot 运行包包含非法路径");
+            }
+            File target = new File(root, relative);
+            File parent = target.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IOException("无法创建 PRoot 依赖目录");
+            String expected = files.getString(relative);
+            if (!target.isFile() || !expected.equals(sha256(target))) {
+                File staged = new File(target.getAbsolutePath() + ".part");
+                try (InputStream input = getAssets().open("proot-arm64/" + relative);
+                     FileOutputStream output = new FileOutputStream(staged)) {
+                    byte[] buffer = new byte[32768];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    output.getFD().sync();
+                }
+                if (!expected.equals(sha256(staged))) {
+                    staged.delete();
+                    throw new IOException("PRoot 运行文件 SHA-256 校验失败：" + relative);
+                }
+                if (target.exists() && !target.delete()) throw new IOException("无法替换损坏的 PRoot 运行文件");
+                if (!staged.renameTo(target)) throw new IOException("无法安装 PRoot 运行文件");
+            }
+        }
+        File proot = new File(root, "proot");
+        File loader = new File(root, "loader");
+        if (!proot.setExecutable(true, true) || !loader.setReadable(true, true)) {
+            throw new IOException("无法设置 PRoot 运行文件权限");
+        }
+        return root;
+    }
+
+    private String sha256(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new java.io.FileInputStream(file)) {
+            byte[] buffer = new byte[65536];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        StringBuilder value = new StringBuilder();
+        for (byte item : digest.digest()) value.append(String.format(java.util.Locale.ROOT, "%02x", item & 0xff));
+        return value.toString();
     }
 
     private Notification notification(String message) {
