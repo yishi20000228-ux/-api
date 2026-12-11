@@ -77,7 +77,7 @@ The provider website owns the active conversation context. The runtime reuses th
 
 The dashboard's **清理上下文并删除旧会话** action attempts to delete the active website conversation and create a verified blank one. The operation is irreversible. It only reports success after deletion and blank-state verification. If the page cannot uniquely identify or verify the conversation, the reset fails closed and blocks subsequent requests rather than reusing uncertain context.
 
-Windows currently supports reset for ChatGPT, DeepSeek and Claude. Android uses its visible WebView reset flow and fails closed if the provider UI cannot be verified.
+Windows attempts reset for ChatGPT, DeepSeek, Claude, Doubao, Gemini, Kimi and Qwen. Android uses its visible WebView reset flow. Both fail closed if the provider UI cannot uniquely identify the conversation or verify deletion and a blank new conversation.
 
 ## Local access and security
 
