@@ -226,6 +226,7 @@ async function handleChat(req, res) {
   const id = "chatcmpl-" + crypto.randomBytes(12).toString("hex");
   const controller = new AbortController();
   activeAbort = controller;
+  res.on("close", () => { if (!res.writableEnded) controller.abort(); });
 
   if (body.stream === true) {
     res.writeHead(200, {
@@ -235,7 +236,6 @@ async function handleChat(req, res) {
       "X-Accel-Buffering": "no"
     });
     sse(res, chunk(id, { role: "assistant" }));
-    res.on("close", () => { if (!res.writableEnded) controller.abort(); });
     try {
       await sendPrompt(prompt, text => sse(res, chunk(id, { content: text })), controller.signal);
       sse(res, chunk(id, {}, "stop"));
