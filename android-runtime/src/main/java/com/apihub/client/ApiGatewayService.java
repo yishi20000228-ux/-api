@@ -59,11 +59,15 @@ public final class ApiGatewayService extends Service {
 
         try {
             stopServerOnly();
-            server = new ApiGatewayServer(PORT, key, session);
+            boolean lanAccess = getSharedPreferences("api_hub", MODE_PRIVATE).getBoolean("lan_access", false);
+            String bindHost = lanAccess ? "0.0.0.0" : "127.0.0.1";
+            server = new ApiGatewayServer(bindHost, PORT, key, session);
             server.start(5000, false);
             RUNNING.set(true);
             NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            manager.notify(NOTIFICATION_ID, buildNotification("本机 API 已运行 · 127.0.0.1:" + PORT));
+            manager.notify(NOTIFICATION_ID, buildNotification(lanAccess
+                ? "API 已运行 · 局域网访问已开启 · 端口 " + PORT
+                : "本机 API 已运行 · 127.0.0.1:" + PORT));
         } catch (Exception error) {
             stopGateway();
             stopSelf();
