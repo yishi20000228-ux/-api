@@ -125,10 +125,14 @@ public final class ApiGatewayServer extends NanoHTTPD {
 
         JSONArray messages = request.optJSONArray("messages");
         String prompt = buildPrompt(messages);
+        if (prompt == null) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
+                "Only plain-text system, user and assistant messages are supported");
+        }
         if (prompt.isEmpty()) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "messages must contain text");
         }
-        if (request.optJSONArray("tools") != null || request.optJSONArray("functions") != null) {
+        if (request.optJSONArray("tools") != null || request.has("functions")) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
                 "Tool calling is not supported by the current website UI adapter");
         }
@@ -237,7 +241,9 @@ public final class ApiGatewayServer extends NanoHTTPD {
             JSONObject message = messages.optJSONObject(i);
             if (message == null) continue;
             String role = message.optString("role", "user");
+            if (!"system".equals(role) && !"user".equals(role) && !"assistant".equals(role)) return null;
             Object content = message.opt("content");
+            if (content != null && !(content instanceof String)) return null;
             String text = content instanceof String ? (String) content : "";
             if (text.isEmpty()) continue;
             if (prompt.length() > 0) prompt.append("\n\n");
