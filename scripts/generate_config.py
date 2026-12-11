@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -76,8 +77,13 @@ def main() -> int:
         headers = {"Accept": "application/json"}
         if tfg_api_key:
             headers["Authorization"] = f"Bearer {tfg_api_key}"
+        parsed_tfg_url = urllib.parse.urlparse(tfg_base_url)
+        if parsed_tfg_url.scheme not in {"http", "https"} or not parsed_tfg_url.netloc:
+            print("TFG_BASE_URL must be an absolute http:// or https:// URL.", file=sys.stderr)
+            return 5
         request = urllib.request.Request(f"{tfg_base_url}/models", headers=headers)
         try:
+            # nosec B310: TFG_BASE_URL is explicitly restricted to HTTP(S) above.
             with urllib.request.urlopen(request, timeout=8) as response:
                 model_payload = json.loads(response.read().decode("utf-8"))
             discovered = model_payload.get("data", []) if isinstance(model_payload, dict) else []
