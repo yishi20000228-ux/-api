@@ -618,6 +618,7 @@ $("#qq-install-snowluma")?.addEventListener("click", async () => {
     message.textContent = "SnowLuma 一键安装目前仅在 Windows 桌面版提供。";
     return;
   }
+  if (!window.confirm("将从第三方 GitHub 归档下载 SnowLuma v2.4.2（Windows x64），校验 SHA-256 后安装到本机 API Hub 数据目录。该软件仅供个人非商业使用，且与腾讯/QQ 无隶属关系。继续吗？")) return;
   button.disabled = true;
   message.textContent = "正在下载 SnowLuma 并校验 SHA-256，请稍候…";
   try {
