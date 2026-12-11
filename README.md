@@ -15,7 +15,7 @@
 - 可选记忆中间件：外部 API 请求默认不注入记忆；调用方显式传入 `X-Memory-Recall: true` 才会检索并注入。记忆捕获也必须由调用方单独 opt-in。
 - API 网关控制台 / PWA：只保留 API 概览、网关连接设置、真实模型列表、Base URL / API Key / cURL 一键复制、JSON/SSE 原始请求调试和连接诊断。没有聊天窗口、聊天记录或聊天导航。Windows 可通过 Edge 安装。
 - 本机 JSON 备份与恢复：单个 versioned JSON 文件，包含记忆和普通设置；API Key、Token、密钥不进入备份；导入前校验，网关记忆恢复使用 SQLite 原子事务。
-- Android 当前 APK 是 API 网关控制台客户端，可连接用户自己的 Windows/API Hub 网关；API Hub client key 通过 Android Keystore 的 AES-GCM 加密存储。**Android 本机运行网页会话转换服务并对外提供 /v1 API 尚未实现**，不能把 Windows 网关能力视为已移植到 Android。
+- Android 当前 APK 是 API 网关控制台客户端，可连接用户自己的 Windows/API Hub 网关；API Hub client key 通过 Android Keystore 的 AES-GCM 加密存储。Android 原生本机服务运行时已开始落地：当前分支加入了前台服务和仅监听 `127.0.0.1:4010` 的 API 路由骨架；但网页服务商登录态接入、模型发现、真实请求转换和 SSE 尚未完成，因此目前不能当作可用的 Android 网关。
 - Windows 独立模式：保留 Docker Compose 本地服务（LiteLLM、API 网关、SQLite 记忆、UI），电脑关闭后不影响手机端；手机关闭也不影响电脑端。跨设备同步默认关闭。
 
 - Web 浏览器中的 API 密钥仅保存在当前会话；Android 使用系统 Keystore。控制台不保存 API 请求历史或聊天内容。记忆服务密钥仍留在 Docker 内部，不暴露给客户端。
