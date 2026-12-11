@@ -11,6 +11,15 @@ if not source_root.is_dir():
 target_root = Path("android/app/src/main/java/com/apihub/client")
 target_root.mkdir(parents=True, exist_ok=True)
 
+# Copy the generated, hash-pinned Android ARM64 PRoot runtime into the APK assets.
+runtime_assets = Path("android-runtime/src/main/assets/proot-arm64")
+if not (runtime_assets / "manifest.json").is_file():
+    raise SystemExit("Android ARM64 PRoot assets are missing. Run scripts/build_android_proot_runtime.py first.")
+target_assets = Path("android/app/src/main/assets/proot-arm64")
+if target_assets.exists():
+    shutil.rmtree(target_assets)
+shutil.copytree(runtime_assets, target_assets)
+
 sources = sorted(source_root.glob("*.java"))
 if not sources:
     raise SystemExit("No Android runtime Java sources were found.")
