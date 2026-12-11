@@ -32,6 +32,9 @@ jobs:
           Copy-Item "ui" (Join-Path $out "ui") -Recurse
           Copy-Item "windows-runtime/launcher.ps1" (Join-Path $out "launcher.ps1")
           Copy-Item "windows-runtime/start.cmd" (Join-Path $out "start.cmd")
+          Copy-Item "windows-runtime/stop.ps1" (Join-Path $out "stop.ps1")
+          Copy-Item "windows-runtime/stop.cmd" (Join-Path $out "stop.cmd")
+          Copy-Item "windows-runtime/README.md" (Join-Path $out "README.md")
           Compress-Archive -Path (Join-Path $out "*") -DestinationPath "dist/API-Hub-Windows.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
