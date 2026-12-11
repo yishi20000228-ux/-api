@@ -716,3 +716,16 @@ $("#qq-snowluma-stop")?.addEventListener("click", async () => {
     await refreshSnowLumaRuntimeStatus();
   } catch (error) { $("#qq-message").textContent = error.message || "停止 SnowLuma 失败"; }
 });
+
+$("#qq-read-astrbot-log")?.addEventListener("click", async () => {
+  try {
+    const result = await providerPlugin().readAstrBotRuntimeLog();
+    $("#qq-runtime-log").textContent = result.text || "暂无 AstrBot 日志";
+  } catch (error) { $("#qq-runtime-log").textContent = error.message || "读取 AstrBot 日志失败"; }
+});
+$("#qq-read-snowluma-log")?.addEventListener("click", async () => {
+  try {
+    const result = await providerPlugin().readSnowLumaRuntimeLog();
+    $("#qq-runtime-log").textContent = result.text || "暂无 SnowLuma 日志";
+  } catch (error) { $("#qq-runtime-log").textContent = error.message || "读取 SnowLuma 日志失败"; }
+});
