@@ -7,6 +7,7 @@ const loadMessages = () => {
 };
 const state = { messages: loadMessages(), models: [], memories: [], busy: false, abortController: null };
 let editingMemoryId = null;
+let gatewayKeyVerified = false;
 const KEY_NAME = "api-hub-key";
 const SERVER_NAME = "api-hub-server";
 const MODE_NAME = "api-hub-mode";
@@ -173,6 +174,8 @@ async function copyText(value, button) {
   catch { alert("复制失败，请手动选择并复制。"); }
 }
 async function loadGatewayDashboard() {
+  gatewayKeyVerified = false;
+  $("#copy-api-key").disabled = true;
   if (connectionMode() === "standalone") {
     $("#api-base-url").textContent = "此设备未运行 API 网关";
     $("#api-key-state").textContent = "当前密钥属于上游服务商，不是 API Hub 网关密钥";
@@ -197,13 +200,13 @@ async function loadGatewayDashboard() {
     $("#api-model-list").innerHTML = '<div class="empty-state">请到“连接设置”选择 API Hub 网关模式，填写 API Hub client key 后再读取模型。密钥可从 Windows 启动脚本输出中复制。</div>';
     return;
   }
-  try { const data = await api("/api/v1/models"); renderGatewayModels(data.data || data.models || []); }
-  catch (error) { $("#api-model-count").textContent = "—"; $("#api-model-list").innerHTML = '<div class="empty-state">' + esc(error.message || "读取模型列表失败") + '</div>'; }
+  try { const data = await api("/api/v1/models"); gatewayKeyVerified = true; $("#copy-api-key").disabled = false; renderGatewayModels(data.data || data.models || []); }
+  catch (error) { gatewayKeyVerified = false; $("#copy-api-key").disabled = true; $("#api-model-count").textContent = "—"; $("#api-model-list").innerHTML = '<div class="empty-state">' + esc(error.message || "读取模型列表失败") + '</div>'; }
 }
 $("#refresh-api-dashboard").addEventListener("click", loadGatewayDashboard);
 $("#reload-api-models").addEventListener("click", loadGatewayDashboard);
 $("#copy-api-base").addEventListener("click", (event) => { if (connectionMode() !== "gateway") { alert("当前设备未运行 API 网关，没有可复制的本机 API 地址。"); return; } copyText(gatewayApiBase(), event.currentTarget); });
-$("#copy-api-key").addEventListener("click", (event) => { if (connectionMode() !== "gateway") { alert("当前是直连客户端模式，没有 API Hub 网关密钥。"); return; } if (!key()) { alert("请先在连接设置中配置 API Hub client key。"); return; } copyText(key(), event.currentTarget); });
+$("#copy-api-key").addEventListener("click", (event) => { if (connectionMode() !== "gateway") { alert("当前是直连客户端模式，没有 API Hub 网关密钥。"); return; } if (!key() || !gatewayKeyVerified) { alert("请先在连接设置中输入并验证 API Hub client key。"); return; } copyText(key(), event.currentTarget); });
 
 function updateConnectionModeFields() {
   const gateway = $("#connection-mode").value === "gateway";
@@ -223,6 +226,7 @@ async function testConnection() {
   const modelList = await loadModels();
   if(connectionMode()==="gateway") await api("/memory/v1/memories?limit=1");
   await checkHealth();
+  if (connectionMode() === "gateway") { gatewayKeyVerified = true; $("#copy-api-key").disabled = false; }
   return modelList;
 }
 $("#save-settings").addEventListener("click",async()=>{
