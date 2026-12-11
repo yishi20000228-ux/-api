@@ -100,11 +100,15 @@ public final class ProviderSessionWebView extends WebView {
         CookieManager.getInstance().setAcceptCookie(true);
         // Some official federated sign-in flows require third-party cookies; they remain app-scoped.
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true);
-        addJavascriptInterface(new NativeCallbacks(), "ApiHubNative");
         setWebViewClient(new WebViewClient() {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 pageOrigin = "";
+                android.net.Uri uri = android.net.Uri.parse(url == null ? "" : url);
+                String host = uri.getHost();
+                if (host == null || !host.equals(PROVIDER_HOSTS.get(providerId))) {
+                    view.removeJavascriptInterface("ApiHubNative");
+                }
                 super.onPageStarted(view, url, favicon);
             }
 
@@ -116,8 +120,10 @@ public final class ProviderSessionWebView extends WebView {
                 if (uri.getScheme() != null && uri.getScheme().equals("https")
                         && host != null && host.equals(PROVIDER_HOSTS.get(providerId))) {
                     pageOrigin = uri.getScheme() + "://" + host;
+                    view.addJavascriptInterface(new NativeCallbacks(), "ApiHubNative");
                 } else {
                     pageOrigin = "";
+                    view.removeJavascriptInterface("ApiHubNative");
                 }
             }
 
