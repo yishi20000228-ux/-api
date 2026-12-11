@@ -28,4 +28,28 @@ public final class ApiRuntimePlugin extends Plugin {
             call.reject("Could not read the encrypted local API key", error);
         }
     }
+
+    @PluginMethod
+    public void connectProvider(PluginCall call) {
+        String provider = call.getString("provider", "chatgpt");
+        if (!"chatgpt".equals(provider)) { call.reject("This build currently supports ChatGPT web login only."); return; }
+        try {
+            ProviderWebViewController.get().openLogin();
+            JSObject result = new JSObject();
+            result.put("opened", true);
+            call.resolve(result);
+        } catch (Exception error) { call.reject("Could not open provider login", error); }
+    }
+
+    @PluginMethod
+    public void closeProviderLogin(PluginCall call) {
+        ProviderWebViewController.get().closeLogin();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void disconnectProvider(PluginCall call) {
+        ProviderWebViewController.get().clearSession();
+        call.resolve();
+    }
 }
