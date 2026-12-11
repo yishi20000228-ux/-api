@@ -218,7 +218,7 @@ async function resetProviderConversation() {
         const stillListed = [...document.querySelectorAll("a[href]")].some(a => {
           try { return new URL(a.href, location.href).pathname.includes(oldId); } catch { return false; }
         });
-        if (!stillListed || location.href !== oldUrl) return { ok: true };
+        if (!stillListed) return { ok: true };
         await new Promise(resolve => setTimeout(resolve, 200));
       }
       return { ok: false, error: "服务商未确认旧会话已删除；为避免污染新上下文，已停止重置" };
