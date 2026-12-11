@@ -639,10 +639,12 @@ $("#qq-stop-protocol")?.addEventListener("click", async () => {
   }
   button.disabled = true;
   try {
-    await window.apiHubDesktop.stopPersonalQQ();
+    const result = await window.apiHubDesktop.stopPersonalQQ();
     await window.apiHubDesktop.hidePersonalQQ?.();
     personalQQConsoleOpened = false;
-    message.textContent = "已停止 API Hub 启动的个人 QQ 协议端。";
+    message.textContent = result?.available
+      ? "协议端仍可访问；它可能由其他程序启动，API Hub 不会强制结束外部进程。"
+      : "个人 QQ 协议端已停止。";
     await refreshPersonalQQStatus();
   } catch (error) {
     message.textContent = error.message || "停止个人 QQ 协议端失败";
