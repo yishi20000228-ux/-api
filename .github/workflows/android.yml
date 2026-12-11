@@ -45,6 +45,8 @@ jobs:
           grep -F 'completeImageChat' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'extractImages' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'DataTransfer' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'toolResults.length() == 0' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '20 * 1024 * 1024' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
       - name: Verify npm dependency advisories
         run: |
           npm ls tar --all
