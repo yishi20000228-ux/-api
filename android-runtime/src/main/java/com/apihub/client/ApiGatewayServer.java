@@ -149,22 +149,29 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
 
         JSONArray messages = request.optJSONArray("messages");
-        String prompt = buildPrompt(messages);
+        JSONArray tools = request.optJSONArray("tools");
+        if (tools == null) tools = new JSONArray();
+        if (tools.length() > 32) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "'tools' may contain at most 32 functions");
+        String prompt = buildPrompt(messages, tools);
         if (prompt == null) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
-                "Only plain-text system, user and assistant messages are supported");
+                "Only supported system, user, assistant and tool messages are accepted; image input requires an image-capable provider upload adapter");
         }
-        if (prompt.isEmpty()) {
-            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "messages must contain text");
-        }
+        if (prompt.isEmpty()) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "messages must contain text");
         java.util.Iterator<String> fields = request.keys();
         while (fields.hasNext()) {
             String field = fields.next();
-            if (!"model".equals(field) && !"messages".equals(field) && !"stream".equals(field)) {
+            if (!"model".equals(field) && !"messages".equals(field) && !"stream".equals(field)
+                    && !"tools".equals(field) && !"tool_choice".equals(field)) {
                 return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter",
                     "Parameter '" + field + "' is not supported by the current website UI adapter");
             }
         }
+        String toolChoice = request.optString("tool_choice", "auto");
+        if (!"auto".equals(toolChoice) && !"none".equals(toolChoice) && !"required".equals(toolChoice)) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Only tool_choice auto, none and required are supported");
+        }
+        if ("none".equals(toolChoice)) tools = new JSONArray();
         if (request.has("stream") && !(request.opt("stream") instanceof Boolean)) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "'stream' must be a boolean");
         }
@@ -179,6 +186,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             Thread.currentThread().interrupt();
             return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Request interrupted while waiting in queue");
         }
+        if (tools.length() > 0) return completeToolChat(requestId, prompt, tools, request.optBoolean("stream", false));
         if (request.optBoolean("stream", false)) return streamChat(requestId, prompt);
         return completeChat(requestId, prompt);
     }
@@ -276,31 +284,147 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
     }
 
-    private String buildPrompt(JSONArray messages) {
+    private String buildPrompt(JSONArray messages, JSONArray tools) {
         if (messages == null || messages.length() == 0) return "";
         StringBuilder system = new StringBuilder();
+        StringBuilder toolResults = new StringBuilder();
         String latestUser = "";
         for (int i = 0; i < messages.length(); i++) {
             JSONObject message = messages.optJSONObject(i);
             if (message == null) continue;
             String role = message.optString("role", "user");
-            if (!"system".equals(role) && !"user".equals(role) && !"assistant".equals(role)) return null;
+            if (!"system".equals(role) && !"user".equals(role) && !"assistant".equals(role) && !"tool".equals(role)) return null;
             Object content = message.opt("content");
-            if (content != null && !(content instanceof String)) return null;
+            if ("user".equals(role) && !(content instanceof String)) return null;
             String text = content instanceof String ? (String) content : "";
             if ("system".equals(role) && !text.isEmpty()) {
-                if (system.length() > 0) system.append("\n\n");
+                if (system.length() > 0) system.append("\\n\\n");
                 system.append("System instructions: ").append(text);
             } else if ("user".equals(role)) {
                 latestUser = text;
+            } else if ("tool".equals(role)) {
+                if (toolResults.length() > 0) toolResults.append("\\n\\n");
+                toolResults.append("Tool result (").append(message.optString("name", message.optString("tool_call_id", "tool")))
+                    .append("):\\n").append(text);
             }
         }
-        if (latestUser.trim().isEmpty()) return "";
-        if (system.length() > 0) system.append("\n\n");
-        system.append("User: ").append(latestUser);
+        if (latestUser.trim().isEmpty() && toolResults.length() == 0) return "";
+        if (toolResults.length() > 0) {
+            if (system.length() > 0) system.append("\\n\\n");
+            system.append("Results returned by tools executed by the API client:\\n").append(toolResults);
+        }
+        if (tools != null && tools.length() > 0) {
+            JSONArray valid = new JSONArray();
+            for (int i = 0; i < tools.length(); i++) {
+                JSONObject tool = tools.optJSONObject(i);
+                if (tool == null || !"function".equals(tool.optString("type")) || tool.optJSONObject("function") == null
+                        || tool.optJSONObject("function").optString("name").isEmpty()) return null;
+                valid.put(tool);
+            }
+            if (system.length() > 0) system.append("\\n\\n");
+            system.append("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\\\"tool_calls\\\":[{\\\"id\\\":\\\"call_unique_id\\\",\\\"type\\\":\\\"function\\\",\\\"function\\\":{\\\"name\\\":\\\"tool_name\\\",\\\"arguments\\\":\\\"JSON string\\\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: ")
+                .append(valid.toString());
+        }
+        if (!latestUser.trim().isEmpty()) {
+            if (system.length() > 0) system.append("\\n\\n");
+            system.append("User: ").append(latestUser);
+        }
         // The provider page itself stores the pinned conversation history.
-        // Do not append old turns again when OpenAI clients send the full transcript.
         return system.toString();
+    }
+
+    private JSONArray extractToolCalls(String answer, JSONArray tools) throws Exception {
+        java.util.HashSet<String> allowed = new java.util.HashSet<>();
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject fn = tools.optJSONObject(i) == null ? null : tools.optJSONObject(i).optJSONObject("function");
+            if (fn != null) allowed.add(fn.optString("name"));
+        }
+        String candidate = answer == null ? "" : answer.trim();
+        if (candidate.startsWith("```")) {
+            int first = candidate.indexOf('\\n');
+            int last = candidate.lastIndexOf("```");
+            if (first >= 0 && last > first) candidate = candidate.substring(first + 1, last).trim();
+        }
+        int start = candidate.indexOf('{'), end = candidate.lastIndexOf('}');
+        if (start < 0 || end <= start) return null;
+        JSONObject parsed;
+        try { parsed = new JSONObject(candidate.substring(start, end + 1)); } catch (Exception ignored) { return null; }
+        JSONArray raw = parsed.optJSONArray("tool_calls");
+        if (raw == null || raw.length() == 0) return null;
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < raw.length(); i++) {
+            JSONObject call = raw.optJSONObject(i);
+            if (call == null) throw new Exception("Invalid tool call returned by model");
+            JSONObject fn = call.optJSONObject("function");
+            String name = fn == null ? call.optString("name") : fn.optString("name");
+            if (!allowed.contains(name)) throw new Exception("Model returned an undeclared tool: " + name);
+            Object argsValue = fn == null ? call.opt("arguments") : fn.opt("arguments");
+            JSONObject args = argsValue instanceof JSONObject ? (JSONObject) argsValue
+                : new JSONObject(argsValue == null ? "{}" : String.valueOf(argsValue));
+            JSONObject normalizedFn = new JSONObject();
+            normalizedFn.put("name", name);
+            normalizedFn.put("arguments", args.toString());
+            JSONObject normalized = new JSONObject();
+            normalized.put("id", call.optString("id", "call_" + UUID.randomUUID().toString().replace("-", "")));
+            normalized.put("type", "function");
+            normalized.put("function", normalizedFn);
+            result.put(normalized);
+        }
+        return result;
+    }
+
+    private Response completeToolChat(String requestId, String prompt, JSONArray tools, boolean stream) {
+        try {
+            CountDownLatch done = new CountDownLatch(1);
+            StringBuilder text = new StringBuilder();
+            AtomicReference<String> error = new AtomicReference<>("");
+            sendPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
+                @Override public void onResponse(int status) { if (status < 200 || status >= 300) error.set("Provider request failed: HTTP " + status); }
+                @Override public void onChunk(String chunk) { synchronized (text) { text.append(chunk); } }
+                @Override public void onComplete(String message) { if (message != null && !message.isEmpty()) error.set(message); done.countDown(); }
+            });
+            if (!done.await(190, TimeUnit.SECONDS)) {
+                providerSession.cancel(requestId);
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Provider response timed out");
+            }
+            if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
+            String answer;
+            synchronized (text) { answer = text.toString(); }
+            JSONArray calls = extractToolCalls(answer, tools);
+            JSONObject message = new JSONObject();
+            JSONObject choice = new JSONObject();
+            JSONArray choices = new JSONArray();
+            JSONObject root = new JSONObject();
+            message.put("role", "assistant");
+            if (calls == null) message.put("content", answer);
+            else { message.put("content", JSONObject.NULL); message.put("tool_calls", calls); }
+            choice.put("index", 0); choice.put("message", message);
+            choice.put("finish_reason", calls == null ? "stop" : "tool_calls");
+            choices.put(choice);
+            root.put("id", requestId); root.put("object", "chat.completion");
+            root.put("created", System.currentTimeMillis() / 1000L); root.put("model", modelId()); root.put("choices", choices);
+            if (!stream) return json(Response.Status.OK, root);
+            StringBuilder events = new StringBuilder();
+            events.append(sseEvent(chunkJson(requestId, "assistant", null)));
+            if (calls == null) {
+                events.append(sseEvent(chunkJson(requestId, null, answer)));
+                events.append(sseEvent(chunkJson(requestId, null, "", "stop")));
+            } else {
+                JSONObject delta = new JSONObject(); delta.put("tool_calls", calls);
+                JSONObject chunk = chunkJson(requestId, null, null);
+                chunk.getJSONArray("choices").getJSONObject(0).getJSONObject("delta").put("tool_calls", calls);
+                events.append(sseEvent(chunk));
+                events.append(sseEvent(chunkJson(requestId, null, null, "tool_calls")));
+            }
+            events.append("data: [DONE]\\n\\n");
+            Response response = newFixedLengthResponse(Response.Status.OK, "text/event-stream; charset=utf-8", events.toString());
+            response.addHeader("Cache-Control", "no-cache, no-transform"); addCors(response);
+            return response;
+        } catch (Exception error) {
+            return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.getMessage() == null ? "Tool adapter failed" : error.getMessage());
+        } finally {
+            chatSemaphore.release();
+        }
     }
 
     private JSONObject completionJson(String id, String answer) {
