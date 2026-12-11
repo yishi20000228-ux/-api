@@ -496,6 +496,36 @@ public class ProviderSessionPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void readAstrBotRuntimeLog(PluginCall call) {
+        call.resolve(logResult(new java.io.File(getContext().getFilesDir(), "astrbot-runtime.log")));
+    }
+
+    @PluginMethod
+    public void readSnowLumaRuntimeLog(PluginCall call) {
+        call.resolve(logResult(new java.io.File(getContext().getFilesDir(), "snowluma-runtime.log")));
+    }
+
+    private JSObject logResult(java.io.File file) {
+        JSObject result = new JSObject();
+        java.util.ArrayDeque<String> lines = new java.util.ArrayDeque<>();
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                lines.addLast(line);
+                while (lines.size() > 200) lines.removeFirst();
+            }
+        } catch (Exception error) {
+            result.put("text", "日志暂不可用：" + error.getMessage());
+            return result;
+        }
+        StringBuilder text = new StringBuilder();
+        for (String line : lines) text.append(line).append('\n');
+        result.put("text", text.toString());
+        result.put("path", file.getAbsolutePath());
+        return result;
+    }
+
+    @PluginMethod
     public void snowLumaRuntimeStatus(PluginCall call) {
         JSObject result = new JSObject();
         result.put("running", SnowLumaRuntimeService.isRunning());
@@ -503,6 +533,7 @@ public class ProviderSessionPlugin extends Plugin {
         java.io.File rootfs = new java.io.File(getContext().getFilesDir(), "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
         result.put("installed", new java.io.File(rootfs, "root/SnowLuma/launcher.sh").isFile());
         result.put("webUiUrl", "http://127.0.0.1:5099");
+        result.put("logPath", new java.io.File(getContext().getFilesDir(), "snowluma-runtime.log").getAbsolutePath());
         call.resolve(result);
     }
 
