@@ -65,6 +65,8 @@ public final class ProviderSessionWebView extends WebView {
 
         Set<String> hosts = new HashSet<>(providerHosts.values());
         hosts.add("auth.openai.com");
+        hosts.add("auth.anthropic.com");
+        hosts.add("accounts.anthropic.com");
         hosts.add("auth0.openai.com");
         hosts.add("accounts.google.com");
         hosts.add("google.com");
@@ -336,6 +338,49 @@ public final class ProviderSessionWebView extends WebView {
             + "observer=new MutationObserver(update);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});"
             + "window.__apiHubDomAborters[id]=()=>{const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
             + "timer=setTimeout(()=>finish('DeepSeek response timed out after 180 seconds'),180000);update();"
+            + "}catch(e){finish(String(e&&e.message||e));}})();";
+        main.post(() -> evaluateJavascript(script, null));
+    }
+
+    /** Send through Claude's normal website UI, preserving the app-owned browser session. */
+    public void sendClaudePrompt(String requestId, String prompt, StreamCallback callback) {
+        if (!"claude".equals(providerId) || !isProviderPageReady()) {
+            callback.onComplete("Claude provider page is not ready");
+            return;
+        }
+        streams.put(requestId, callback);
+        callback.onResponse(200);
+        String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
+            + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
+            + "let observer=null,timer=null,stableTimer=null,lastText='',finished=false;"
+            + "const visible=el=>!!el&&el.getClientRects().length>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';"
+            + "const messages=()=>[...document.querySelectorAll('div.font-claude-response,[data-is-streaming]')]"
+            + ".filter(el=>!el.parentElement.closest('div.font-claude-response,[data-is-streaming]'));"
+            + "const stopButton=()=>[...document.querySelectorAll('button[data-testid=stop-button],button[aria-label*=Stop i]')].find(visible);"
+            + "const finish=error=>{if(finished)return;finished=true;if(error){const stop=stopButton();if(stop)stop.click();}"
+            + "if(observer)observer.disconnect();clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
+            + "ApiHubNative.onStreamDone(id,error||'');};"
+            + "try{const fresh=[...document.querySelectorAll('a[href=/new],button[aria-label*=\'New chat\' i]')].find(visible);"
+            + "if(fresh)fresh.click();await new Promise(resolve=>setTimeout(resolve,600));"
+            + "const before=messages();const previous=before.length?before[before.length-1]:null;"
+            + "const input=[...document.querySelectorAll('div[data-testid=chat-input] [contenteditable=true],[contenteditable=true],textarea')].find(el=>el.getClientRects().length>0);"
+            + "if(!input){finish('Claude message input is unavailable. Sign in or complete verification.');return;}"
+            + "input.focus();const value=" + JSONObject.quote(prompt) + ";"
+            + "if(input instanceof HTMLTextAreaElement){const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
+            + "setter.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}"
+            + "else{input.textContent='';document.execCommand('insertText',false,value);"
+            + "input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));}"
+            + "const send=[...document.querySelectorAll('button[aria-label*=Send i],button[data-testid=send-button]')].find(visible);"
+            + "if(send)send.click();else input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));"
+            + "const readNew=()=>{const nodes=messages();if(!nodes.length||nodes[nodes.length-1]===previous)return '';return String(nodes[nodes.length-1].innerText||'').trim();};"
+            + "const update=()=>{if(finished)return;const text=readNew();if(text&&text.length>=lastText.length){"
+            + "if(!text.startsWith(lastText)){finish('Claude revised previously streamed text');return;}"
+            + "const delta=text.slice(lastText.length);if(delta){lastText=text;if(lastText.length>16777216){finish('Provider response exceeds 16 MiB');return;}"
+            + "ApiHubNative.onStreamChunk(id,delta);}"
+            + "if(!stopButton()){clearTimeout(stableTimer);stableTimer=setTimeout(()=>finish(''),1800);}else clearTimeout(stableTimer);}};"
+            + "observer=new MutationObserver(update);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});"
+            + "window.__apiHubDomAborters[id]=()=>{const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
+            + "timer=setTimeout(()=>finish('Claude response timed out after 180 seconds'),180000);update();"
             + "}catch(e){finish(String(e&&e.message||e));}})();";
         main.post(() -> evaluateJavascript(script, null));
     }
