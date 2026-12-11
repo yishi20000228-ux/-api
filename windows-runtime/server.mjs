@@ -403,7 +403,7 @@ async function sendChatGPTPrompt(prompt, onChunk, signal, images = []) {
 
   // Reuse the provider's pinned conversation; do not create a new chat per API request.
   await current.waitForTimeout(300);
-  if (images.length) await attachChatGPTImages(current, images);
+  if (images.length) await attachChatGPTImages(current, images, signal);
 
   const input = current.locator("#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible").first();
   await input.waitFor({ state: "visible", timeout: 30000 });
