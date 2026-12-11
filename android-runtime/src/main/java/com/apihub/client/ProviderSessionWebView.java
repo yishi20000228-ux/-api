@@ -38,6 +38,10 @@ public final class ProviderSessionWebView extends WebView {
         void onComplete(String error);
     }
 
+    public interface ResetCallback {
+        void onComplete(boolean success, String message, String url);
+    }
+
     private static final Map<String, String> PROVIDER_START_URLS;
     private static final Set<String> ALLOWED_NAVIGATION_HOSTS;
     private static final Map<String, String> PROVIDER_HOSTS;
@@ -86,6 +90,7 @@ public final class ProviderSessionWebView extends WebView {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, ResultCallback> requests = new ConcurrentHashMap<>();
     private final Map<String, StreamCallback> streams = new ConcurrentHashMap<>();
+    private final Map<String, ResetCallback> resets = new ConcurrentHashMap<>();
     private volatile String providerId = "";
     private volatile String pageOrigin = "";
 
@@ -471,6 +476,55 @@ public final class ProviderSessionWebView extends WebView {
         main.post(() -> evaluateJavascript(script, null));
     }
 
+
+    /**
+     * Delete the currently selected provider conversation through its visible UI,
+     * then open and verify a clean conversation. No private provider endpoint is used.
+     */
+    public void resetConversation(ResetCallback callback) {
+        if (!isProviderPageReady()) {
+            callback.onComplete(false, "服务商网页尚未准备好，请先完成登录", "");
+            return;
+        }
+        final String id = java.util.UUID.randomUUID().toString();
+        resets.put(id, callback);
+        String provider = JSONObject.quote(providerId);
+        String script = "(async()=>{const id=" + JSONObject.quote(id) + ";const provider=" + provider + ";"
+            + "const visible=el=>!!el&&el.getClientRects().length>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';"
+            + "const label=el=>[el.getAttribute('aria-label'),el.getAttribute('title'),el.innerText].filter(Boolean).join(' ');"
+            + "const oldUrl=location.href;const path=location.pathname;"
+            + "let oldId='';"
+            + "if(provider==='chatgpt')oldId=path.match(/\\\\/c\\\\/([^/?#]+)/)?.[1]||'';"
+            + "else if(provider==='deepseek')oldId=path.match(/\\\\/(?:a\\\\/)?chat\\\\/s\\\\/([^/?#]+)/)?.[1]||'';"
+            + "else if(provider==='claude')oldId=path.match(/\\\\/chat\\\\/([^/?#]+)/)?.[1]||'';"
+            + "else oldId=path.match(/\\\\/(?:chat|conversation)\\\\/([^/?#]+)/)?.[1]||'';"
+            + "const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));"
+            + "const fail=message=>ApiHubNative.onResetDone(id,false,message,location.href);"
+            + "try{if(oldId){const links=[...document.querySelectorAll('a[href]')].filter(a=>{try{return new URL(a.href,location.href).pathname.includes(oldId);}catch(e){return false;}});"
+            + "const link=links.find(visible);if(!link){fail('找不到当前会话的侧边栏记录，已停止以避免误删其他会话');return;}"
+            + "let row=link;for(let depth=0;depth<6&&row.parentElement;depth++){if(row.querySelectorAll('button,[role=button]').length)break;row=row.parentElement;}"
+            + "let menu=[...row.querySelectorAll('button,[role=button]')].find(el=>visible(el)&&/(more|option|menu|更多|选项|菜单)/i.test(label(el)));"
+            + "if(!menu){row.dispatchEvent(new MouseEvent('mouseenter',{bubbles:true}));await wait(350);menu=[...row.querySelectorAll('button,[role=button]')].find(el=>visible(el)&&/(more|option|menu|更多|选项|菜单)/i.test(label(el)));}"
+            + "if(!menu){fail('找不到当前会话菜单按钮，未执行删除');return;}menu.click();await wait(350);"
+            + "const del=[...document.querySelectorAll('[role=menuitem],button,[role=button]')].find(el=>visible(el)&&/^(delete|删除|移除|remove)(\\\\s|$)/i.test((el.innerText||el.getAttribute('aria-label')||'').trim()));"
+            + "if(!del){fail('会话菜单中没有识别到删除操作，未执行删除');return;}del.click();await wait(300);"
+            + "const dialogs=[...document.querySelectorAll('[role=dialog],dialog,[aria-modal=true]')].filter(visible);const scope=dialogs[dialogs.length-1]||document;"
+            + "const confirm=[...scope.querySelectorAll('button,[role=button]')].find(el=>visible(el)&&/^(delete|删除|confirm|确认|移除)$/i.test((el.innerText||el.getAttribute('aria-label')||'').trim()));"
+            + "if(!confirm){fail('未出现删除确认框，未确认删除');return;}confirm.click();"
+            + "let gone=false;for(let n=0;n<50;n++){const still=[...document.querySelectorAll('a[href]')].some(a=>{try{return new URL(a.href,location.href).pathname.includes(oldId);}catch(e){return false;}});"
+            + "if(!still||location.href!==oldUrl){gone=true;break;}await wait(200);}if(!gone){fail('服务商未确认旧会话已删除，已停止重置');return;}}"
+            + "const composer=()=>{const selectors=provider==='chatgpt'?'#prompt-textarea,[contenteditable=true][data-placeholder],textarea[placeholder]':"
+            + "provider==='deepseek'?'#chat-input,textarea,[contenteditable=true]':provider==='claude'?'[data-testid=chat-input] [contenteditable=true],[contenteditable=true],textarea':'[role=textbox],textarea,[contenteditable=true]';"
+            + "return [...document.querySelectorAll(selectors)].find(visible);};"
+            + "if(oldId&&location.href===oldUrl){const fresh=[...document.querySelectorAll('a,button,[role=button]')].find(el=>visible(el)&&"
+            + "/(new chat|new conversation|start new|新建聊天|新对话|开始新对话)/i.test(label(el)));if(fresh)fresh.click();}"
+            + "let ready=false;for(let n=0;n<100;n++){if((!oldId||!location.pathname.includes(oldId))&&composer()){ready=true;break;}await wait(200);}"
+            + "if(!ready){fail('旧会话已删除，但新空白会话未能确认；请检查网页后再发送 API 请求');return;}"
+            + "ApiHubNative.onResetDone(id,true,oldId?'旧会话已删除，新会话已创建':'当前已是空白会话，新会话已确认',location.href);"
+            + "}catch(e){fail(String(e&&e.message||e));}})();";
+        main.post(() -> evaluateJavascript(script, null));
+    }
+
     public void cancel(String requestId) {
         main.post(() -> evaluateJavascript(
             "window.__apiHubAborters&&window.__apiHubAborters[" + JSONObject.quote(requestId) + "]"
@@ -508,6 +562,12 @@ public final class ProviderSessionWebView extends WebView {
         public void onResult(String id, int status, String body, String error) {
             ResultCallback callback = requests.remove(id);
             if (callback != null) main.post(() -> callback.onResult(status, body, error));
+        }
+
+        @JavascriptInterface
+        public void onResetDone(String id, boolean success, String message, String url) {
+            ResetCallback callback = resets.remove(id);
+            if (callback != null) main.post(() -> callback.onComplete(success, message, url));
         }
 
         @JavascriptInterface
