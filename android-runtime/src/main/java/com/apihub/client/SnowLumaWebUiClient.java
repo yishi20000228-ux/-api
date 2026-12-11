@@ -1,7 +1,6 @@
 package com.apihub.client;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -9,13 +8,11 @@ import android.util.Base64;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -39,6 +36,7 @@ public final class SnowLumaWebUiClient {
     private static final String KEY_ALIAS = "api-hub-snowluma-webui-password-v1";
     private static final String PREFS = "snowluma_private_credentials";
     private static final String PASSWORD_KEY = "webui_password_enc";
+    private static final String PASSWORD_LOG_OFFSET = "webui_password_log_offset";
     private static volatile String cachedSessionToken = "";
     private static volatile int cachedSessionPort = -1;
     private static final Pattern INITIAL_PASSWORD = Pattern.compile(
@@ -53,12 +51,10 @@ public final class SnowLumaWebUiClient {
             throw new IllegalArgumentException("OneBot 地址必须指向本机回环接口");
         }
 
-        String password = loadPassword(context);
+        String password = findFreshBootstrapPassword(context);
+        if (password.isEmpty()) password = loadPassword(context);
         if (password.isEmpty()) {
-            password = findBootstrapPassword(context);
-            if (password.isEmpty()) {
-                throw new IllegalStateException("尚未从 SnowLuma 启动日志发现初始 WebUI 密码。请确认 SnowLuma 已启动并查看本机日志。");
-            }
+            throw new IllegalStateException("尚未从 SnowLuma 本次启动日志发现初始 WebUI 密码。请确认 SnowLuma 已启动并查看本机日志。");
         }
 
         String base = "http://127.0.0.1:" + port;
@@ -252,14 +248,26 @@ public final class SnowLumaWebUiClient {
         }
     }
 
-    private static String findBootstrapPassword(Context context) throws Exception {
+    private static String findFreshBootstrapPassword(Context context) throws Exception {
         File log = new File(context.getFilesDir(), "snowluma-runtime.log");
         if (!log.isFile()) return "";
-        String content = readAll(new FileInputStream(log));
-        Matcher matcher = INITIAL_PASSWORD.matcher(content);
-        String password = "";
-        while (matcher.find()) password = matcher.group(1);
-        return password;
+        long offset = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(PASSWORD_LOG_OFFSET, 0L);
+        long length = log.length();
+        if (length <= offset) return "";
+        try (FileInputStream input = new FileInputStream(log)) {
+            long skipped = 0;
+            while (skipped < offset) {
+                long count = input.skip(offset - skipped);
+                if (count <= 0) break;
+                skipped += count;
+            }
+            String tail = readAll(input);
+            Matcher matcher = INITIAL_PASSWORD.matcher(tail);
+            String password = "";
+            while (matcher.find()) password = matcher.group(1);
+            return password;
+        }
     }
 
     private static String randomPassword() {
@@ -276,7 +284,11 @@ public final class SnowLumaWebUiClient {
         byte[] iv = cipher.getIV();
         byte[] encrypted = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
         String value = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP);
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PASSWORD_KEY, value).commit();
+        File log = new File(context.getFilesDir(), "snowluma-runtime.log");
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(PASSWORD_KEY, value)
+            .putLong(PASSWORD_LOG_OFFSET, log.isFile() ? log.length() : 0L)
+            .commit();
     }
 
     private static String loadPassword(Context context) throws Exception {
