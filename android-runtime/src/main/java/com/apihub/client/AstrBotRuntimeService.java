@@ -61,6 +61,7 @@ public final class AstrBotRuntimeService extends Service {
         try {
             if (installing) throw new IOException("AstrBot 正在安装，请等待安装结束");
             stopProcess();
+            cancelRequested = false;
             File files = getFilesDir();
             File rootfs = new File(files, "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
             File nativeDir = ensureProotRuntimeAssets();
