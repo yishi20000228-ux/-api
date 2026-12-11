@@ -96,38 +96,34 @@ public final class UbuntuRootfsInstaller {
     }
 
     private static void extract(File archive, File root) throws Exception {
+        java.util.Map<String, String> symlinks = new java.util.LinkedHashMap<>();
+        java.util.Map<String, String> hardlinks = new java.util.LinkedHashMap<>();
         try (InputStream file = new FileInputStream(archive);
              XZInputStream xz = new XZInputStream(file);
              TarArchiveInputStream tar = new TarArchiveInputStream(xz)) {
             TarArchiveEntry entry;
             byte[] buffer = new byte[65536];
             while ((entry = tar.getNextTarEntry()) != null) {
-                String name = entry.getName().replace('\\', '/');
-                if (name.startsWith("ubuntu-noble-aarch64/")) name = name.substring("ubuntu-noble-aarch64/".length());
-                while (name.startsWith("./")) name = name.substring(2);
-                if (name.isEmpty() || name.equals(".")) continue;
-                if (name.startsWith("/") || name.matches("^[A-Za-z]:.*")) throw new IOException("Ubuntu 压缩包包含绝对路径");
-                for (String part : name.split("/")) if (part.equals("..")) throw new IOException("Ubuntu 压缩包包含路径穿越");
-                File output = new File(root, name);
-                String canonicalRoot = root.getCanonicalPath() + File.separator;
-                if (!output.getCanonicalPath().startsWith(canonicalRoot) && !output.getCanonicalPath().equals(root.getCanonicalPath())) {
-                    throw new IOException("Ubuntu 压缩包路径越界");
+                String name = normalizeArchiveName(entry.getName());
+                if (name.isEmpty()) continue;
+                if (entry.isSymbolicLink()) {
+                    String link = entry.getLinkName();
+                    if (link == null || link.isEmpty()) throw new IOException("Ubuntu 压缩包包含空符号链接");
+                    symlinks.put(name, normalizeLinkTarget(name, link));
+                    continue;
                 }
+                if (entry.isLink()) {
+                    String link = entry.getLinkName();
+                    if (link == null || link.isEmpty()) throw new IOException("Ubuntu 压缩包包含空硬链接");
+                    hardlinks.put(name, normalizeArchiveName(link));
+                    continue;
+                }
+                String actualName = remapThroughSymlinks(name, symlinks);
+                File output = new File(root, actualName);
                 File parent = output.getParentFile();
                 if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IOException("无法创建 Ubuntu 目录");
                 if (entry.isDirectory()) {
-                    if (!output.exists() && !output.mkdirs()) throw new IOException("无法创建 Ubuntu 目录：" + name);
-                } else if (entry.isSymbolicLink()) {
-                    if (output.exists()) output.delete();
-                    String link = entry.getLinkName();
-                    if (link == null || link.contains("..")) throw new IOException("Ubuntu 压缩包包含不安全符号链接");
-                    Os.symlink(link, output.getAbsolutePath());
-                } else if (entry.isLink()) {
-                    String link = entry.getLinkName();
-                    if (link == null || link.startsWith("/") || link.contains("..")) throw new IOException("Ubuntu 压缩包包含不安全硬链接");
-                    File source = new File(root, link);
-                    if (!source.isFile()) throw new IOException("Ubuntu 硬链接目标不存在：" + link);
-                    Os.link(source.getAbsolutePath(), output.getAbsolutePath());
+                    if (!output.exists() && !output.mkdirs()) throw new IOException("无法创建 Ubuntu 目录：" + actualName);
                 } else if (entry.isFile()) {
                     try (FileOutputStream stream = new FileOutputStream(output)) {
                         int count;
@@ -137,6 +133,89 @@ public final class UbuntuRootfsInstaller {
                 }
             }
         }
+        // Create links only after regular files have been extracted. This prevents
+        // archive symlinks such as /lib -> /usr/lib from redirecting host writes.
+        for (java.util.Map.Entry<String, String> item : symlinks.entrySet()) {
+            String name = item.getKey();
+            String parent = parentOf(name);
+            String actualParent = parent.isEmpty() ? "" : remapThroughSymlinks(parent, symlinks);
+            String actualName = actualParent.isEmpty() ? leafOf(name) : actualParent + "/" + leafOf(name);
+            File link = new File(root, actualName);
+            File directory = link.getParentFile();
+            if (directory != null && !directory.exists() && !directory.mkdirs()) throw new IOException("无法创建 Ubuntu 符号链接目录");
+            if (link.exists()) throw new IOException("Ubuntu 符号链接目标路径已存在：" + name);
+            String rawTarget = item.getValue();
+            String originalTarget = symlinkOriginalTargets.get(name);
+            Os.symlink(originalTarget, link.getAbsolutePath());
+        }
+        for (java.util.Map.Entry<String, String> item : hardlinks.entrySet()) {
+            String name = item.getKey();
+            String actualName = remapThroughSymlinks(name, symlinks);
+            String actualTarget = remapThroughSymlinks(item.getValue(), symlinks);
+            File link = new File(root, actualName);
+            File target = new File(root, actualTarget);
+            File parent = link.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IOException("无法创建 Ubuntu 硬链接目录");
+            if (!target.isFile()) throw new IOException("Ubuntu 硬链接目标不存在：" + item.getValue());
+            Os.link(target.getAbsolutePath(), link.getAbsolutePath());
+        }
+    }
+
+    private static final java.util.Map<String, String> symlinkOriginalTargets = new java.util.LinkedHashMap<>();
+
+    private static String normalizeArchiveName(String raw) throws IOException {
+        String name = raw.replace('\\\\', '/');
+        if (name.startsWith("ubuntu-noble-aarch64/")) name = name.substring("ubuntu-noble-aarch64/".length());
+        while (name.startsWith("./")) name = name.substring(2);
+        if (name.startsWith("/") || name.matches("^[A-Za-z]:.*")) throw new IOException("Ubuntu 压缩包包含绝对路径");
+        java.util.ArrayDeque<String> parts = new java.util.ArrayDeque<>();
+        for (String part : name.split("/")) {
+            if (part.isEmpty() || part.equals(".")) continue;
+            if (part.equals("..")) throw new IOException("Ubuntu 压缩包包含路径穿越");
+            parts.addLast(part);
+        }
+        return String.join("/", parts);
+    }
+
+    private static String normalizeLinkTarget(String name, String target) throws IOException {
+        String combined = target.startsWith("/") ? target.substring(1) : parentOf(name) + "/" + target;
+        java.util.ArrayDeque<String> parts = new java.util.ArrayDeque<>();
+        for (String part : combined.split("/")) {
+            if (part.isEmpty() || part.equals(".")) continue;
+            if (part.equals("..")) {
+                if (parts.isEmpty()) throw new IOException("Ubuntu 符号链接越过 rootfs");
+                parts.removeLast();
+            } else parts.addLast(part);
+        }
+        symlinkOriginalTargets.put(name, target);
+        return String.join("/", parts);
+    }
+
+    private static String remapThroughSymlinks(String name, java.util.Map<String, String> links) throws IOException {
+        String value = name;
+        for (int pass = 0; pass < 16; pass++) {
+            boolean changed = false;
+            for (java.util.Map.Entry<String, String> link : links.entrySet()) {
+                String prefix = link.getKey();
+                if (value.startsWith(prefix + "/")) {
+                    value = link.getValue() + value.substring(prefix.length());
+                    changed = true;
+                    break;
+                }
+            }
+            if (!changed) return value;
+        }
+        throw new IOException("Ubuntu rootfs 符号链接循环");
+    }
+
+    private static String parentOf(String path) {
+        int slash = path.lastIndexOf('/');
+        return slash < 0 ? "" : path.substring(0, slash);
+    }
+
+    private static String leafOf(String path) {
+        int slash = path.lastIndexOf('/');
+        return slash < 0 ? path : path.substring(slash + 1);
     }
 
     private static String sha256(File file) throws Exception {
