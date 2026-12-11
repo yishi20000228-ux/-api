@@ -646,20 +646,53 @@ async function attachChatGPTImages(current, images, signal) {
 }
 
 async function attachDoubaoImages(current, files, signal) {
-  const evidence = 'img[src^="blob:" i],[class*="file-preview" i],[class*="uploaded-file" i],[class*="attachment" i],[data-testid*="file" i]';
+  const evidence = 'img[src^="blob:" i],[class*="image-preview" i],[class*="file-preview" i],[class*="uploaded-file" i],[class*="attachment" i],[data-testid*="file" i],[data-testid*="image" i]';
+  const ensureActive = () => { if (signal?.aborted) throw new Error("Request cancelled"); };
   const baseline = await current.locator(evidence).count().catch(() => 0);
-  const upload = current.locator('button:has(svg path[d*="M17.3977"]):visible').first();
-  if (!await upload.count().catch(() => 0)) throw new Error("Doubao attachment button is unavailable");
-  if (signal?.aborted) throw new Error("Request cancelled");
-  const [chooser] = await Promise.all([
-    current.waitForEvent("filechooser", { timeout: 10000 }),
-    upload.click()
-  ]);
-  if (signal?.aborted) throw new Error("Request cancelled");
-  await chooser.setFiles(files);
-  if (!await waitForAttachmentGrowth(current, evidence, baseline, 12000, signal)) {
-    throw new Error("Doubao accepted the file chooser but no new attachment preview appeared; refusing to send text-only");
+  const selectors = [
+    'button:has(svg path[d*="M17.3977"]):visible',
+    'button[data-testid*="upload" i]:visible',
+    'button[data-testid*="attach" i]:visible',
+    'button[aria-label*="上传" i]:visible',
+    'button[aria-label*="图片" i]:visible',
+    'button[aria-label*="附件" i]:visible',
+    'button[aria-label*="upload" i]:visible',
+    'button[aria-label*="attach" i]:visible',
+    '[role="button"][aria-label*="上传" i]:visible',
+    '[role="button"][aria-label*="附件" i]:visible'
+  ];
+  let trigger = null;
+  for (let attempt = 0; attempt < 12 && !trigger; attempt++) {
+    ensureActive();
+    for (const selector of selectors) {
+      const candidate = current.locator(selector).first();
+      if (await candidate.isVisible().catch(() => false)) { trigger = candidate; break; }
+    }
+    if (!trigger) await waitWithCancellation(current, 250, signal);
   }
+  if (!trigger) throw new Error("Doubao attachment control is unavailable; no upload was attempted");
+  ensureActive();
+  let chooser = null;
+  try {
+    [chooser] = await Promise.all([
+      current.waitForEvent("filechooser", { timeout: 8000 }),
+      trigger.click()
+    ]);
+  } catch (error) {
+    ensureActive();
+    const input = current.locator('input[type="file"]').first();
+    if (!await input.count().catch(() => 0)) throw new Error("Doubao upload control did not open a file chooser or expose a file input");
+    await input.setInputFiles(files);
+  }
+  if (chooser) {
+    ensureActive();
+    await chooser.setFiles(files);
+  }
+  ensureActive();
+  if (!await waitForAttachmentGrowth(current, evidence, baseline, 18000, signal)) {
+    throw new Error("Doubao accepted the file input but no new image attachment preview appeared; refusing to send text-only");
+  }
+  await waitWithCancellation(current, 500, signal);
 }
 
 async function attachGeminiFiles(current, files, signal) {
@@ -1001,13 +1034,16 @@ async function generateWebsiteSpeech(provider, input, signal) {
     return await new Promise((resolve, reject) => {
       const originalConnect = AudioNode.prototype.connect;
       const originalStart = window.AudioBufferSourceNode?.prototype.start;
-      let recorder = null, timer = null, endTimer = null, context = null, chunks = [], settled = false, activeSources = 0;
+      const originalPlay = window.HTMLMediaElement?.prototype.play;
+      let recorder = null, timer = null, endTimer = null, context = null, ownedContext = null, chunks = [], settled = false, activeSources = 0;
       const cleanup = () => {
         if (timer) clearTimeout(timer);
         if (endTimer) clearTimeout(endTimer);
         try { if (recorder && recorder.state !== "inactive") recorder.stop(); } catch {}
         try { AudioNode.prototype.connect = originalConnect; } catch {}
         try { if (originalStart) AudioBufferSourceNode.prototype.start = originalStart; } catch {}
+        try { if (originalPlay) HTMLMediaElement.prototype.play = originalPlay; } catch {}
+        try { if (ownedContext && ownedContext.state !== "closed") ownedContext.close(); } catch {}
         window.__apiHubSpeechCaptureActive = false;
         delete window.__apiHubSpeechCancel;
       };
@@ -1026,6 +1062,23 @@ async function generateWebsiteSpeech(provider, input, signal) {
         activeSources++;
         this.addEventListener("ended", () => { activeSources = Math.max(0, activeSources - 1); scheduleFinish(); }, { once: true });
         return originalStart.apply(this, args);
+      };
+      // Doubao may render read-aloud through an HTML audio element rather than a new AudioBufferSourceNode.
+      if (originalPlay) HTMLMediaElement.prototype.play = function(...args) {
+        const result = originalPlay.apply(this, args);
+        try {
+          this.addEventListener("ended", scheduleFinish, { once: true });
+          if (!recorder && !ownedContext) {
+            const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextCtor) {
+              ownedContext = new AudioContextCtor();
+              const source = ownedContext.createMediaElementSource(this);
+              source.connect(ownedContext.destination);
+              ownedContext.resume().catch(() => {});
+            }
+          }
+        } catch {}
+        return result;
       };
       const toBase64 = bytes => {
         let binary = "";
