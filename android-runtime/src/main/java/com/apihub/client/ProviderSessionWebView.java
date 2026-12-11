@@ -457,6 +457,10 @@ public final class ProviderSessionWebView extends WebView {
             return;
         }
 
+        if (images != null && images.length() > 0 && !"gemini".equals(providerId)) {
+            callback.onComplete("Image upload is not implemented for this provider");
+            return;
+        }
         streams.put(requestId, callback);
         callback.onResponse(200);
         String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
@@ -478,7 +482,7 @@ public final class ProviderSessionWebView extends WebView {
             + "try{await new Promise(resolve=>setTimeout(resolve,300));"
             + "const before=nodes();const previous=before.length?before[before.length-1]:null;"
             + "const imageSpecs=" + images.toString() + ";"
-            + "if(imageSpecs.length){if(provider!=='gemini'){finish('Image upload is not implemented for this provider');return;}"
+            + "if(imageSpecs.length){"
             + "const evidence='img[src^=\\\"blob:\\\" i],[data-test-id*=\\\"file-preview\\\" i],[class*=\\\"file-preview\\\" i],[class*=\\\"uploaded-file\\\" i],[class*=\\\"attachment-chip\\\" i]';"
             + "const baseline=document.querySelectorAll(evidence).length;"
             + "const menu=[...document.querySelectorAll('gem-icon-button[aria-label=\\\"Upload & tools\\\"],button[aria-label=\\\"Upload & tools\\\"],[aria-label=\\\"Open upload file menu\\\"]')].find(visible);"
