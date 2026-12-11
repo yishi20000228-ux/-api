@@ -86,7 +86,7 @@ jobs:
           grep -F 'Gemini transcription was interrupted and cancelled' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'if (acquired) chatSemaphore.release()' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'public void resetConversation(ResetCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
-          grep -F "provider==='gemini')oldId=path.match(/\\/app\\/" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F "else if(provider==='gemini')oldId=path.match" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F '旧会话已删除，新会话已创建' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
       - name: Verify npm dependency advisories
         run: |
