@@ -676,9 +676,20 @@ $("#qq-snowluma-start")?.addEventListener("click", async () => {
   try {
     await providerPlugin().startSnowLumaRuntime();
     $("#qq-message").textContent = "已请求启动 SnowLuma，正在等待 5099 WebUI。";
-    await new Promise(resolve => setTimeout(resolve, 1800));
+    await new Promise(resolve => setTimeout(resolve, 1000));
     await refreshSnowLumaRuntimeStatus();
-    await providerPlugin().openPersonalQQConsole({ port: Number($("#qq-protocol-port")?.value || 5099) });
+    let opened = false;
+    let lastError = null;
+    for (let attempt = 0; attempt < 12 && !opened; attempt++) {
+      try {
+        await providerPlugin().openPersonalQQConsole({ port: Number($("#qq-protocol-port")?.value || 5099) });
+        opened = true;
+      } catch (error) {
+        lastError = error;
+        await new Promise(resolve => setTimeout(resolve, 700));
+      }
+    }
+    if (!opened) throw lastError || new Error("SnowLuma WebUI 尚未就绪");
     $("#qq-protocol-area")?.classList.add("active");
   } catch (error) { $("#qq-message").textContent = error.message || "SnowLuma 启动失败"; }
   finally { button.disabled = false; }
