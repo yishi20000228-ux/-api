@@ -566,7 +566,12 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
         for (let i = 0; i < 45; i++) {
           await wait(1000);
           const current = await plugin.snowLumaRuntimeStatus();
-          if (current.running) { protocolReady = true; break; }
+          if (current.running) {
+            try {
+              const webui = await plugin.personalQQStatus({ port: current.webUiPort || 5099 });
+              if (webui.available) { protocolReady = true; break; }
+            } catch {}
+          }
         }
         if (!protocolReady) throw new Error("SnowLuma 未能在 45 秒内启动。请查看协议端日志。");
         message.textContent = "QQ 扫码桌面已打开，SnowLuma 已启动，OneBot 客户端已自动配置。请用手机 QQ 扫码；扫码后点击“检查连接”确认 AstrBot 已接入。";
