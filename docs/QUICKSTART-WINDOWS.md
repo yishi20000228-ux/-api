@@ -26,10 +26,9 @@ The local service keys do not need manual setup. On first start, `start.ps1` gen
 
 1. Run `.\scripts\setup-web-gateway.ps1` once. It installs the official Token-Free Gateway package.
 2. Run `token-free-gateway webauth` and sign into the AI websites you own in the visible browser. No cookies need to be copied into API Hub.
-3. Start the adapter with `token-free-gateway start`.
-4. Open `http://127.0.0.1:3456/v1/models` and copy the exact model IDs you want to expose.
-5. In `%APPDATA%\APIHub\.env`, set `TFG_API_KEY` to a strong local secret, and set `TFG_MODELS` to a comma-separated list of those exact IDs. Keep `TFG_BASE_URL=http://host.docker.internal:3456/v1`.
-6. Run `.\scripts\start.ps1` again. API Hub creates `web-<model-id>` aliases. External clients call the usual API Hub endpoint on port 4010; they do not call the browser UI.
+3. In `%APPDATA%\APIHub\.env`, set `TFG_ENABLED=true`. Leave `TFG_MODELS` empty to expose all models returned by the adapter, or set a comma-separated allow-list.
+4. Run `.\scripts\start.ps1`. It starts Token-Free Gateway, waits for its health endpoint, fetches the real `/v1/models` response, and generates a route for each available model. The local adapter key is generated and stored automatically.
+5. External clients call API Hub's port 4010 endpoint; they do not call the browser UI or need to know the internal adapter address.
 
 The adapter requires Chrome/Chromium and a logged-in session. Keep ports 3456 and 9222 bound to loopback. Web-service automation may be affected by provider changes, account restrictions and service terms; no quota or access-control bypass is provided. Android can call the Windows API Hub over trusted LAN, but standalone Android-side browser-session conversion is not yet implemented.
 
@@ -56,6 +55,24 @@ Open:
 
 Use the printed `API_HUB_KEY` in the UI, Android app, and clients connecting to port 4010. `LITELLM_MASTER_KEY` stays inside Docker; port 4000 is bound to localhost for local administration/testing only. The UI's memory operations are proxied through the gateway; port 8010 directly requires `MEMORY_API_KEY` and remains localhost-only.
 
+### Test the real API from another application
+
+After startup, verify the live model catalogue:
+
+```powershell
+$headers = @{ Authorization = "Bearer YOUR_API_HUB_KEY" }
+Invoke-RestMethod -Uri "http://127.0.0.1:4010/v1/models" -Headers $headers
+```
+
+Then send an actual model request (replace the model with an ID returned above):
+
+```powershell
+$headers = @{ Authorization = "Bearer YOUR_API_HUB_KEY"; "Content-Type" = "application/json" }
+$body = @{ model = "web-deepseek-chat"; messages = @(@{ role = "user"; content = "Reply with: API OK" }); stream = $false } | ConvertTo-Json -Depth 10
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:4010/v1/chat/completions" -Headers $headers -Body $body
+```
+
+For any OpenAI SDK client, set the base URL to `http://127.0.0.1:4010/v1`, the API key to the printed API Hub key, and the model to an ID returned by `/v1/models`. API Hub forwards the request to the selected upstream; it does not generate the model response itself.
 ## 4. Android client
 
 A native Android debug APK is built by the **Android APK** GitHub Actions workflow. It is a client, not a Docker backend; the API Hub backend continues running on your Windows PC or another server.
