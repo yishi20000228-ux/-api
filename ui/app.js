@@ -11,8 +11,8 @@ const apiKey = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || "";
 const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
 const apiOrigin = () => serverBase() || (isNative() ? "" : window.location.origin);
 const apiEndpoint = (path) => {
-  const localAndroidRuntime = isNative() && /^https?:\\/\\/127\\.0\\.0\\.1:4010$/i.test(serverBase());
-  const route = localAndroidRuntime ? path.replace(/^\\/api(?=\\/v1\\/)/, "") : path;
+  const localAndroidRuntime = isNative() && /^https?:\/\/127\.0\.0\.1:4010$/i.test(serverBase());
+  const route = localAndroidRuntime ? path.replace(/^\/api(?=\/v1\/)/, "") : path;
   return apiOrigin() + route;
 };
 const publicBase = () => {
@@ -158,7 +158,7 @@ async function loadModels() {
     $("#model-list").querySelectorAll("[data-copy-model]").forEach((button) => button.addEventListener("click", () => copyText(button.dataset.copyModel, button)));
     const previous = $("#test-model").value;
     setRequestModel(previous);
-    const localRuntime = isNative() && /^https?:\\/\\/127\\.0\\.0\\.1:4010$/i.test(serverBase());
+    const localRuntime = isNative() && /^https?:\/\/127\.0\.0\.1:4010$/i.test(serverBase());
     status(models.length ? "已连接 · " + models.length + " 个模型" : (localRuntime ? "本机服务运行中 · 等待服务商适配" : "已连接 · 暂无模型"), true);
     return models;
   } catch (error) {
