@@ -43,7 +43,7 @@ public final class SnowLumaWebUiClient {
 
     private SnowLumaWebUiClient() {}
 
-    public static JSONObject syncAccounts(Context context, int port, String wsUrl) throws Exception {
+    public static synchronized JSONObject syncAccounts(Context context, int port, String wsUrl) throws Exception {
         if (port < 1024 || port > 65535) throw new IllegalArgumentException("SnowLuma WebUI 端口无效");
         if (wsUrl == null || !(wsUrl.startsWith("ws://127.0.0.1:") || wsUrl.startsWith("wss://127.0.0.1:"))) {
             throw new IllegalArgumentException("OneBot 地址必须指向本机回环接口");
@@ -195,7 +195,7 @@ public final class SnowLumaWebUiClient {
         return result;
     }
 
-    public static JSONObject acceptAgreements(Context context, int port) throws Exception {
+    public static synchronized JSONObject acceptAgreements(Context context, int port) throws Exception {
         if (cachedSessionPort != port || cachedSessionToken.isEmpty()) {
             throw new IllegalStateException("SnowLuma 登录会话已失效，请重新点击检查连接。");
         }
