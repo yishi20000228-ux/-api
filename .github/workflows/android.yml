@@ -7,7 +7,7 @@ concurrency:
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main, ui/wenku8-inspired-clean]
+    branches: [main, ui/wenku8-inspired-clean, feat/unified-web-to-api-gateway]
   push:
     branches: [main, feat/unified-web-to-api-gateway]
 
