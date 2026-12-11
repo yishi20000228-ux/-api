@@ -143,7 +143,9 @@ public final class UbuntuRootfsInstaller {
             File link = new File(root, actualName);
             File directory = link.getParentFile();
             if (directory != null && !directory.exists() && !directory.mkdirs()) throw new IOException("无法创建 Ubuntu 符号链接目录");
-            if (link.exists()) throw new IOException("Ubuntu 符号链接目标路径已存在：" + name);
+            boolean pathExists = false;
+            try { Os.lstat(link.getAbsolutePath()); pathExists = true; } catch (Exception ignored) {}
+            if (pathExists) throw new IOException("Ubuntu 符号链接路径已存在：" + name);
             String rawTarget = item.getValue();
             String originalTarget = symlinkOriginalTargets.get(name);
             Os.symlink(originalTarget, link.getAbsolutePath());
@@ -174,7 +176,7 @@ public final class UbuntuRootfsInstaller {
             if (part.equals("..")) throw new IOException("Ubuntu 压缩包包含路径穿越");
             parts.addLast(part);
         }
-        return String.join("/", parts);
+        return joinParts(parts);
     }
 
     private static String normalizeLinkTarget(String name, String target) throws IOException {
@@ -188,7 +190,7 @@ public final class UbuntuRootfsInstaller {
             } else parts.addLast(part);
         }
         symlinkOriginalTargets.put(name, target);
-        return String.join("/", parts);
+        return joinParts(parts);
     }
 
     private static String remapThroughSymlinks(String name, java.util.Map<String, String> links) throws IOException {
@@ -206,6 +208,15 @@ public final class UbuntuRootfsInstaller {
             if (!changed) return value;
         }
         throw new IOException("Ubuntu rootfs 符号链接循环");
+    }
+
+    private static String joinParts(java.util.ArrayDeque<String> parts) {
+        StringBuilder value = new StringBuilder();
+        for (String part : parts) {
+            if (value.length() > 0) value.append('/');
+            value.append(part);
+        }
+        return value.toString();
     }
 
     private static String parentOf(String path) {
