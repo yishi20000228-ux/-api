@@ -564,6 +564,14 @@ $("#qq-linux-desktop-install")?.addEventListener("click", async () => {
     message.textContent = "已开始安装桌面依赖与腾讯官方 Linux QQ。请稍后查看状态或日志。";
   } catch (error) { message.textContent = error.message || "安装失败"; }
 });
+$("#qq-linux-desktop-log")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  try {
+    const result = await plugin.readLinuxQQDesktopLog();
+    $("#qq-runtime-log").textContent = result.log || "暂无 Linux QQ 桌面日志。";
+    $("#qq-message").textContent = "已读取本机 Linux QQ 桌面日志。";
+  } catch (error) { $("#qq-message").textContent = error.message || "读取日志失败"; }
+});
 $("#qq-linux-desktop-stop")?.addEventListener("click", async () => {
   const plugin = providerPlugin();
   try {
