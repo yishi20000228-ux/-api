@@ -56,3 +56,9 @@ Unsupported parameters and modalities must return a clear HTTP 400 response. Do 
 ## Architecture gate
 
 Do not ship an Android APK as standalone until the native server, provider-session bridge, one real provider adapter, JSON completion, SSE completion, lifecycle handling, and the acceptance tests above are implemented. A Capacitor screen that calls a remote Windows URL does not satisfy this contract.
+
+## GitHub implementation research
+
+Reviewed [ranet1487-svg/AIBridge](https://github.com/ranet1487-svg/AIBridge) as an Android-native reference. Its Java implementation demonstrates an embedded NanoHTTPD listener, a foreground service for process lifetime, and WebView-to-JavaScript callbacks for manually authorized website sessions. Those are useful Android building blocks.
+
+It is not a drop-in API Hub implementation: its exposed interface is a small `/ask` endpoint rather than OpenAI Chat Completions, it does not provide the required `/v1/models` contract or SSE streaming, and its login detection relies on cookie-name heuristics. API Hub must use provider-specific authenticated-state checks, explicit request/response adapters, API-key authentication, bounded execution, cancellation, and real JSON/SSE protocol tests rather than copying those shortcuts.
