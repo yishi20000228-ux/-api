@@ -278,7 +278,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
 
     private String buildPrompt(JSONArray messages) {
         if (messages == null || messages.length() == 0) return "";
-        StringBuilder prompt = new StringBuilder();
+        StringBuilder system = new StringBuilder();
+        String latestUser = "";
         for (int i = 0; i < messages.length(); i++) {
             JSONObject message = messages.optJSONObject(i);
             if (message == null) continue;
@@ -287,14 +288,19 @@ public final class ApiGatewayServer extends NanoHTTPD {
             Object content = message.opt("content");
             if (content != null && !(content instanceof String)) return null;
             String text = content instanceof String ? (String) content : "";
-            if (text.isEmpty()) continue;
-            if (prompt.length() > 0) prompt.append("\n\n");
-            if ("system".equals(role)) prompt.append("System instructions: ");
-            else if ("assistant".equals(role)) prompt.append("Previous assistant response: ");
-            else prompt.append("User: ");
-            prompt.append(text);
+            if ("system".equals(role) && !text.isEmpty()) {
+                if (system.length() > 0) system.append("\\n\\n");
+                system.append("System instructions: ").append(text);
+            } else if ("user".equals(role)) {
+                latestUser = text;
+            }
         }
-        return prompt.toString();
+        if (latestUser.trim().isEmpty()) return "";
+        if (system.length() > 0) system.append("\\n\\n");
+        system.append("User: ").append(latestUser);
+        // The provider page itself stores the pinned conversation history.
+        // Do not append old turns again when OpenAI clients send the full transcript.
+        return system.toString();
     }
 
     private JSONObject completionJson(String id, String answer) {
