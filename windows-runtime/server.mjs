@@ -839,6 +839,23 @@ async function handle(req, res) {
     try { return sendJson(res, 200, await sessionStatus()); }
     catch (error) { return sendJson(res, 503, { error: error.message || "Browser session unavailable" }); }
   }
+  if (req.method === "GET" && route === "/v1/capabilities") {
+    if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+    return sendJson(res, 200, {
+      object: "api_capabilities",
+      provider: selectedProvider,
+      text: { supported: true, transport: "visible_web_ui" },
+      tools: { supported: true, mode: "prompt_emulated", native: false, execution: "api_client" },
+      image_input: { supported: selectedProvider === "deepseek", formats: selectedProvider === "deepseek" ? ["png", "jpeg", "webp", "gif"] : [], max_images: selectedProvider === "deepseek" ? 4 : 0 },
+      audio_input: { supported: false },
+      audio_output: { supported: false },
+      streaming: { supported: true, transport: "server_sent_events" }
+    });
+  }
+  if (req.method === "POST" && route.startsWith("/v1/audio/")) {
+    if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+    return apiError(res, 501, "unsupported_parameter", "Audio input and speech generation are not implemented for this website adapter");
+  }
   if (req.method === "GET" && route === "/v1/models") {
     if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
     if (conversationResetBlocked) return apiError(res, 503, "server_error", "Conversation reset is incomplete. Reset the provider conversation before using this session.");
