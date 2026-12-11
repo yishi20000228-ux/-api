@@ -15,6 +15,7 @@ let quitting = false;
 let starting = null;
 let qqView = null;
 let personalQQView = null;
+let personalQQViewPort = null;
 const personalQQManager = createPersonalQQManager(app.getPath("userData"));
 
 const resource = (...parts) => path.join(process.resourcesPath, ...parts);
@@ -110,9 +111,16 @@ async function openPersonalQQView(bounds) {
     width: Math.max(320, Math.round(bounds?.width || 640)),
     height: Math.max(240, Math.round(bounds?.height || 480))
   };
+  if (personalQQView && personalQQViewPort !== health.port) {
+    try { mainWindow.contentView.removeChildView(personalQQView); } catch {}
+    try { personalQQView.webContents.close(); } catch {}
+    personalQQView = null;
+    personalQQViewPort = null;
+  }
   if (!personalQQView) {
     personalQQView = new WebContentsView({ webPreferences: { partition: "persist:apihub-personal-qq", contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
     mainWindow.contentView.addChildView(personalQQView);
+    personalQQViewPort = health.port;
     const isProtocolConsoleUrl = (value) => {
       try {
         const parsed = new URL(value);
