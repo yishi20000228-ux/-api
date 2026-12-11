@@ -480,7 +480,7 @@ function qqConsoleBounds() {
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
 }
 function positionQQConsole() {
-  if (!qqConsoleOpened || !isDesktopRuntime()) return;
+  if (!qqConsoleOpened || !isDesktopRuntime() || !$("#page-qq").classList.contains("active")) return;
   const bounds = qqConsoleBounds();
   if (bounds) window.apiHubDesktop?.resizeQQ?.(bounds);
 }
@@ -490,15 +490,10 @@ $("#qq-open-console")?.addEventListener("click", async () => {
   const message = $("#qq-message");
   message.textContent = "正在连接本机 QQ 控制台…";
   try {
-    if (isNative()) {
-      const result = await window.Capacitor?.Plugins?.ProviderSession?.openQQConsole?.();
-      if (!result) throw new Error("Android QQ 控制台插件不可用");
-      $("#qq-status").textContent = "控制台已打开";
-      message.textContent = "已在 API Hub 内打开本机 QQ 控制台。请在其中完成登录。";
-      return;
-    }
     if (!isDesktopRuntime() || !window.apiHubDesktop?.openQQ) {
-      throw new Error("请在 API Hub Windows 桌面版或 Android App 中使用内嵌 QQ 控制台。");
+      throw new Error(isNative()
+        ? "Android 版的内嵌 QQ WebView 尚未接入；当前版本不会伪装成已登录。"
+        : "请在 API Hub Windows 桌面版中使用内嵌 QQ 控制台。");
     }
     const bounds = qqConsoleBounds();
     const result = await window.apiHubDesktop.openQQ(bounds);
@@ -515,9 +510,7 @@ $("#qq-open-console")?.addEventListener("click", async () => {
 $("#qq-check-status")?.addEventListener("click", async () => {
   const message = $("#qq-message");
   try {
-    const result = isNative()
-      ? await window.Capacitor?.Plugins?.ProviderSession?.qqConsoleStatus?.()
-      : await window.apiHubDesktop?.qqStatus?.();
+    const result = await window.apiHubDesktop?.qqStatus?.();
     if (!result) throw new Error("当前运行环境尚未提供 QQ 状态检测");
     message.textContent = result.available ? "本机 QQ 控制台可访问，请确认账号登录状态。" : "未检测到本机 QQ 控制台。请先单独安装并启动接入端。";
     $("#qq-status").textContent = result.available ? "服务可访问" : "未启动";
