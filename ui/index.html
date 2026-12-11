@@ -89,7 +89,7 @@
       <article class="card">
         <div class="card-head"><div><h2>机器人与控制台</h2><p>接入个人 QQ OneBot v11 反向 WebSocket；AstrBot 负责消息处理和模型回复。</p></div><span class="status-chip" id="qq-status">尚未连接</span></div>
         <div class="qq-account-row"><div class="qq-avatar" >QQ</div><div class="qq-account-copy"><b id="qq-account-name">尚未连接机器人</b><small id="qq-account-detail">连接后显示机器人状态</small></div></div>
-        <div class="quick-actions"><label class="inline-field">协议端 WebUI 端口 <input id="qq-protocol-port" type="number" min="1024" max="65535" value="5099" /></label><button class="button primary" id="qq-snowluma-install">安装个人 QQ 协议端</button><button class="button secondary" id="qq-snowluma-start">启动个人 QQ 协议端</button><button class="button secondary" id="qq-snowluma-stop">停止协议端</button><button class="button primary" id="qq-open-personal">打开个人 QQ 登录窗口</button><button class="button secondary" id="qq-open-console">打开 AstrBot 控制台</button><button class="button secondary" id="qq-check-status">检查连接</button></div>
+        <div class="quick-actions"><button class="button primary" id="qq-one-click-start">一键启动并打开扫码窗口</button><label class="inline-field">协议端 WebUI 端口 <input id="qq-protocol-port" type="number" min="1024" max="65535" value="5099" /></label><button class="button primary" id="qq-snowluma-install">安装个人 QQ 协议端</button><button class="button secondary" id="qq-snowluma-start">启动个人 QQ 协议端</button><button class="button secondary" id="qq-snowluma-stop">停止协议端</button><button class="button primary" id="qq-open-personal">打开个人 QQ 登录窗口</button><button class="button secondary" id="qq-open-console">打开 AstrBot 控制台</button><button class="button secondary" id="qq-check-status">检查连接</button></div>
         <div id="qq-protocol-area" class="qq-console-area"><div class="qq-console-placeholder">点击“打开个人 QQ 登录窗口”后，会在 API Hub 内弹出本机协议端 WebView（127.0.0.1:5099）。</div></div>
         <div class="onebot-setup">
           <b>个人 QQ · OneBot v11 连接参数</b>
@@ -97,7 +97,7 @@
           <div class="onebot-endpoint"><code id="onebot-ws-url">ws://127.0.0.1:6199/ws</code><button class="button secondary" id="onebot-copy-url" type="button">复制地址</button></div>
           <p class="hint">个人 QQ 扫码登录由兼容 OneBot v11 的协议端完成。第三方协议存在封号风险，API Hub 不读取 QQ 密码或登录凭据。</p>
         </div>
-        <p class="hint" id="qq-message" role="status">这里接入的是个人 QQ，不是 QQ 开放平台机器人。Android 的 AstrBot PRoot 运行环境仍需移植完成后，才能在本机提供完整服务；Android 可在此安装并管理 SnowLuma ARM64 协议端；安装后启动并打开内嵌 WebUI。QQ 原生客户端接入仍需按 SnowLuma 自身引导完成。</p>
+        <p class="hint" id="qq-message" role="status">这里接入的是个人 QQ，不是 QQ 开放平台机器人。首次使用仍需分别安装 Ubuntu、AstrBot 和经确认兼容的个人 QQ 协议端；准备完成后可一键启动服务并打开扫码窗口。</p>
         
       </article>
       <article class="card"><h2>安全说明</h2><ul class="safety-list"><li>个人 QQ 协议端的登录态由协议端本机管理，API Hub 不读取或上传登录凭据。</li><li>不在 API Hub 中保存 QQ 明文密码。</li><li>默认只允许本机访问，不开放公网端口。</li><li>个人 QQ 第三方协议存在封号与账号安全风险，不要使用主力账号；只连接可信、可审计的协议端。</li></ul></article>
