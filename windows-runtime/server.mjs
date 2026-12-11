@@ -155,9 +155,8 @@ async function sendChatGPTPrompt(prompt, onChunk, signal) {
   const current = await ensureBrowser(false);
   if (signal?.aborted) throw new Error("Request cancelled");
 
-  const newChat = current.locator('button[data-testid="create-new-chat-button"]:visible,a[data-testid="create-new-chat-button"]:visible,button[aria-label*="New chat"]:visible,a[aria-label*="New chat"]:visible').first();
-  if (await newChat.count().catch(() => 0)) await newChat.click().catch(() => {});
-  await current.waitForTimeout(600);
+  // Reuse the provider's pinned conversation; do not create a new chat per API request.
+  await current.waitForTimeout(300);
 
   const input = current.locator("#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible").first();
   await input.waitFor({ state: "visible", timeout: 30000 });
@@ -210,9 +209,8 @@ async function sendDeepSeekPrompt(prompt, onChunk, signal) {
   const current = await ensureBrowser(false, "deepseek");
   if (signal?.aborted) throw new Error("Request cancelled");
 
-  const fresh = current.locator('[aria-label*="New chat" i]:visible,[title*="New chat" i]:visible,div._5a8ac7a:visible').first();
-  if (await fresh.count().catch(() => 0)) await fresh.click().catch(() => {});
-  await current.waitForTimeout(600);
+  // Reuse the provider's pinned conversation; do not create a new chat per API request.
+  await current.waitForTimeout(300);
 
   const messages = () => current.locator(".ds-markdown");
   const before = await messages().count().catch(() => 0);
@@ -271,9 +269,8 @@ async function sendClaudePrompt(prompt, onChunk, signal) {
   const current = await ensureBrowser(false, "claude");
   if (signal?.aborted) throw new Error("Request cancelled");
 
-  const fresh = current.locator('a[href="/new"]:visible,button[aria-label*="New chat" i]:visible').first();
-  if (await fresh.count().catch(() => 0)) await fresh.click().catch(() => {});
-  await current.waitForTimeout(500);
+  // Reuse the provider's pinned conversation; do not create a new chat per API request.
+  await current.waitForTimeout(300);
 
   const messages = () => current.locator("div.font-claude-response,[data-is-streaming]");
   const before = await messages().count().catch(() => 0);
