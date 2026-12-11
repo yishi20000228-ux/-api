@@ -302,10 +302,11 @@ $("#provider-login").addEventListener("click", async () => {
   if (isDesktopRuntime()) {
     $("#provider-status").textContent = "正在打开独立浏览器登录页…";
     try {
-      const response = await fetch("/api/session/open");
+      const provider = $("#provider-select").value;
+      const response = await fetch("/api/session/open?provider=" + encodeURIComponent(provider));
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "无法打开浏览器");
-      $("#provider-status").textContent = "已打开 ChatGPT 官方页面。请在 Chrome 或 Edge 中完成登录。";
+      $("#provider-status").textContent = "已打开 " + provider + " 官方页面。请在 Chrome 或 Edge 中完成登录。";
       return;
     } catch (error) {
       $("#provider-status").textContent = error.message || "打开登录页失败";
@@ -322,8 +323,8 @@ $("#provider-check").addEventListener("click", async () => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "无法检查浏览器状态");
       $("#provider-status").textContent = data.page_ready
-        ? "ChatGPT 页面已加载。账号授权将在首次模型请求时验证。"
-        : "ChatGPT 页面尚未准备好，请在浏览器中完成官方登录。";
+        ? data.provider + " 页面已加载。账号授权将在首次模型请求时验证。"
+        : data.provider + " 页面尚未准备好，请在浏览器中完成官方登录。";
       $("#provider-status").className = "form-status" + (data.page_ready ? " good-text" : "");
     } catch (error) {
       $("#provider-status").textContent = error.message || "检查登录状态失败";
