@@ -487,7 +487,7 @@ public final class ProviderSessionWebView extends WebView {
             + "const before=nodes();const previous=before.length?before[before.length-1]:null;"
             + "const imageSpecs=" + images.toString() + ";"
             + "if(imageSpecs.length){"
-            + "const evidence=provider==='kimi'?'.image-thumbnail.success':'img[src^=\\\"blob:\\\" i],[data-test-id*=\\\"file-preview\\\" i],[class*=\\\"file-preview\\\" i],[class*=\\\"uploaded-file\\\" i],[class*=\\\"attachment-chip\\\" i],[data-test-id*=\\\"attachment\\\" i],[class*=\\\"attachment\\\" i]';"
+            + "const evidence=" + JSONObject.quote("kimi".equals(providerId) ? ".image-thumbnail.success" : "img[src^=\\\"blob:\\\" i],[data-test-id*=\\\"file-preview\\\" i],[class*=\\\"file-preview\\\" i],[class*=\\\"uploaded-file\\\" i],[class*=\\\"attachment-chip\\\" i],[data-test-id*=\\\"attachment\\\" i],[class*=\\\"attachment\\\" i]") + ";"
             + "const baseline=document.querySelectorAll(evidence).length;"
             + ("doubao".equals(providerId)
                 ? "const upload=document.querySelector('button:has(svg path[d*=\\\"M17.3977\\\"])');if(!visible(upload)){finish('Doubao attachment button is unavailable');return;}upload.click();await new Promise(resolve=>setTimeout(resolve,350));"
@@ -499,7 +499,7 @@ public final class ProviderSessionWebView extends WebView {
             + "const transfer=new DataTransfer();for(let n=0;n<imageSpecs.length;n++){const spec=imageSpecs[n];const binary=atob(spec.data);const bytes=new Uint8Array(binary.length);for(let k=0;k<binary.length;k++)bytes[k]=binary.charCodeAt(k);"
             + "const extMap={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','audio/wav':'wav','audio/x-wav':'wav','audio/mpeg':'mp3','audio/mp3':'mp3','audio/ogg':'ogg','audio/flac':'flac','audio/mp4':'m4a','audio/aac':'aac','audio/webm':'webm'};const ext=extMap[spec.mime];if(!ext)throw new Error('Unsupported provider attachment MIME: '+spec.mime);const filename=String(spec.name||((spec.mime.startsWith('audio/')?'api-audio-':'api-image-')+n+'.'+ext)).replace(/[^A-Za-z0-9._-]/g,'_');transfer.items.add(new File([bytes],filename,{type:spec.mime}));}"
             + "fileInput.files=transfer.files;fileInput.dispatchEvent(new Event('input',{bubbles:true}));fileInput.dispatchEvent(new Event('change',{bubbles:true}));"
-            + "let attached=false;const attachWait=provider==='kimi'?120:48;for(let n=0;n<attachWait;n++){if(cancelled)return;if(document.querySelectorAll(evidence).length>baseline){attached=true;break;}await new Promise(r=>setTimeout(r,250));}"
+            + "let attached=false;const attachWait=" + ("kimi".equals(providerId) ? "120" : "48") + ";for(let n=0;n<attachWait;n++){if(cancelled)return;if(document.querySelectorAll(evidence).length>baseline){attached=true;break;}await new Promise(r=>setTimeout(r,250));}"
             + "if(!attached){finish('Provider accepted the file input but no new attachment preview appeared; refusing to send text-only');return;}}"
             + "const input=[...document.querySelectorAll(inputSelector)].find(visible);"
             + "if(!input){finish('Provider composer is unavailable. Sign in or complete verification.');return;}"
