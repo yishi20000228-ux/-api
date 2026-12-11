@@ -121,7 +121,7 @@ function createPersonalQQManager(userDataDir) {
         windowsHide: true,
         detached: true,
         stdio: ["ignore", "pipe", "pipe"],
-        env: { ...process.env, SNOWLUMA_WEBUI_PORT: String(config.port) }
+        env: { ...process.env }
       });
       child = proc;
       fs.writeFileSync(pidFile, String(proc.pid), "utf8");
