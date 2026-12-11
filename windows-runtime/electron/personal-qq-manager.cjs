@@ -3,6 +3,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
+const https = require("node:https");
+const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 
 function createPersonalQQManager(userDataDir) {
@@ -179,6 +181,74 @@ function createPersonalQQManager(userDataDir) {
     log("已请求停止由 API Hub 启动的个人 QQ 协议端。");
     return status();
   }
+
+  async function installSnowLuma() {
+    ensureRoot();
+    const version = "2.4.2";
+    const url = "https://github.com/XingYunStar/snowluma/releases/download/v2.4.2/SnowLuma-v2.4.2-win-x64.zip";
+    const expectedSha256 = "0912926c5e73260f35b000278a8658493fc9452f36782c32fa86f0e825bad81a";
+    const archive = path.join(root, "SnowLuma-v" + version + "-win-x64.zip");
+    const installRoot = path.join(root, "runtime", "snowluma-v" + version);
+    const download = (target, redirects = 0) => new Promise((resolve, reject) => {
+      const request = https.get(url, { headers: { "User-Agent": "API-Hub-Personal-Installer" } }, response => {
+        if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
+          response.resume();
+          if (redirects >= 5) return reject(new Error("下载重定向次数过多。"));
+          const nextUrl = new URL(response.headers.location, url);
+          if (nextUrl.protocol !== "https:") return reject(new Error("下载地址不是 HTTPS。"));
+          url = nextUrl.href;
+          return resolve(download(target, redirects + 1));
+        }
+        if (response.statusCode !== 200) { response.resume(); return reject(new Error("下载失败，HTTP " + response.statusCode)); }
+        const hash = crypto.createHash("sha256");
+        const output = fs.createWriteStream(target);
+        let bytes = 0;
+        response.on("data", chunk => { bytes += chunk.length; if (bytes > 100 * 1024 * 1024) request.destroy(new Error("安装包超过 100 MB 限制。")); else hash.update(chunk); });
+        response.pipe(output);
+        output.on("finish", () => { output.close(() => {
+          const actual = hash.digest("hex");
+          if (actual !== expectedSha256) return reject(new Error("SnowLuma 安装包 SHA-256 校验失败，已拒绝安装。"));
+          resolve({ bytes, sha256: actual });
+        }); });
+        output.on("error", reject);
+      });
+      request.setTimeout(120000, () => request.destroy(new Error("下载超时。")));
+      request.on("error", reject);
+    });
+    try {
+      log("开始下载 SnowLuma v" + version + " Windows x64 官方归档副本。");
+      const result = await download(archive);
+      log("下载完成，SHA-256 校验通过：" + result.sha256);
+      fs.rmSync(installRoot, { recursive: true, force: true });
+      fs.mkdirSync(installRoot, { recursive: true });
+      const { execFileSync } = require("node:child_process");
+      execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+        "Expand-Archive -LiteralPath '" + archive.replace(/'/g, "''") + "' -DestinationPath '" + installRoot.replace(/'/g, "''") + "' -Force"],
+        { windowsHide: true, timeout: 120000, stdio: "ignore" });
+      const findLauncher = (dir, depth = 0) => {
+        if (depth > 5) return null;
+        for (const name of ["launcher.bat", "launcher.cmd"]) {
+          const candidate = path.join(dir, name);
+          if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return dir;
+        }
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (entry.isDirectory()) { const found = findLauncher(path.join(dir, entry.name), depth + 1); if (found) return found; }
+        }
+        return null;
+      };
+      const directory = findLauncher(installRoot);
+      if (!directory) throw new Error("安装包已解压，但没有找到 launcher.bat / launcher.cmd；为避免启动错误，未自动配置。");
+      const configured = configure(directory, 5099);
+      log("SnowLuma v" + version + " 已安装并配置。首次启动后请在 WebUI 中按其引导登录 QQ。");
+      return { installed: true, version, directory, ...configured };
+    } catch (error) {
+      log("SnowLuma 安装失败：" + error.message);
+      throw error;
+    } finally {
+      try { fs.rmSync(archive, { force: true }); } catch {}
+    }
+  }
+
   function logs() {
     ensureRoot();
     try {
@@ -186,7 +256,7 @@ function createPersonalQQManager(userDataDir) {
       return value.slice(-24000);
     } catch { return ""; }
   }
-  return { configure, setPort, start, stop, status, logs };
+  return { configure, setPort, start, stop, status, logs, installSnowLuma };
 }
 
 module.exports = { createPersonalQQManager };
