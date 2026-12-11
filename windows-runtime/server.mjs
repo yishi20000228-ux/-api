@@ -776,7 +776,7 @@ async function handleAudioTranscription(req, res) {
   try { upload = await readMultipartForm(req); }
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid audio upload"); }
   const fields = upload.fields;
-  if (fields.model && fields.model !== modelId()) return apiError(res, 400, "invalid_request_error", "Available model: " + modelId());
+  if (!fields.model || fields.model !== modelId()) return apiError(res, 400, "invalid_request_error", "Required model: " + modelId());
   const responseFormat = fields.response_format || "json";
   if (!["json", "text"].includes(responseFormat)) return apiError(res, 400, "unsupported_parameter", "Only response_format=json and response_format=text are supported");
   const extensions = {
@@ -1028,7 +1028,7 @@ async function handle(req, res) {
       text: { supported: true, transport: "visible_web_ui" },
       tools: { supported: true, mode: "prompt_emulated", native: false, execution: "api_client" },
       image_input: { supported: ["deepseek", "chatgpt", "gemini"].includes(selectedProvider), status: ["chatgpt", "gemini"].includes(selectedProvider) ? "experimental" : "implemented", formats: ["deepseek", "chatgpt", "gemini"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "gemini"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
-      audio_input: { supported: false },
+      audio_input: { supported: selectedProvider === "gemini", status: selectedProvider === "gemini" ? "experimental" : "unsupported", modes: selectedProvider === "gemini" ? ["transcription"] : [], formats: selectedProvider === "gemini" ? ["wav", "mp3", "ogg", "flac", "m4a", "aac", "webm"] : [], max_bytes: selectedProvider === "gemini" ? 20971520 : 0, live_e2e_verified: false },
       audio_output: { supported: false },
       streaming: { supported: true, transport: "server_sent_events" }
     });
