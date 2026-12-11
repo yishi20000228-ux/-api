@@ -125,7 +125,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
                     .put("status", experimentalImage ? "experimental" : image ? "implemented" : "unsupported")
                     .put("formats", image ? new JSONArray().put("png").put("jpeg").put("webp").put("gif") : new JSONArray())
                     .put("max_images", image ? 4 : 0).put("live_e2e_verified", false));
-                boolean audio = "gemini".equals(provider);
+                boolean audio = "gemini".equals(provider) || "doubao".equals(provider);
                 capabilities.put("audio_input", new JSONObject().put("supported", audio)
                     .put("status", audio ? "experimental" : "unsupported")
                     .put("mode", audio ? "prompt_mediated_transcription" : "none").put("native", false)
@@ -139,9 +139,9 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
 
         if ("POST".equals(method) && "/v1/audio/transcriptions".equals(path)) {
-            if (!"gemini".equals(providerSession == null ? "" : providerSession.getProviderId())) {
+            if (!"gemini".equals(providerSession == null ? "" : providerSession.getProviderId()) && !"doubao".equals(providerSession == null ? "" : providerSession.getProviderId())) {
                 return jsonError(Response.Status.NOT_IMPLEMENTED, "unsupported_parameter",
-                    "Prompt-mediated audio transcription is currently available only for the Gemini website adapter");
+                    "Prompt-mediated audio transcription is currently available only for the experimental Gemini and Doubao website adapters");
             }
             return handleAudioTranscription(session);
         }
@@ -254,19 +254,19 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 StringBuilder text = new StringBuilder();
                 AtomicReference<String> error = new AtomicReference<>("");
                 providerSession.sendDomesticProviderPrompt(requestId, prompt, attachments, new ProviderSessionWebView.StreamCallback() {
-                    @Override public void onResponse(int status) { if (status < 200 || status >= 300) error.set("Gemini upload failed: HTTP " + status); }
+                    @Override public void onResponse(int status) { if (status < 200 || status >= 300) error.set(providerSession.getProviderId() + " audio upload failed: HTTP " + status); }
                     @Override public void onChunk(String chunk) { synchronized (text) { text.append(chunk); } }
                     @Override public void onComplete(String message) { if (message != null && !message.isEmpty()) error.set(message); done.countDown(); }
                 });
                 try {
                     if (!done.await(190, TimeUnit.SECONDS)) {
                         providerSession.cancel(requestId);
-                        return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Gemini transcription timed out");
+                        return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", providerSession.getProviderId() + " transcription timed out");
                     }
                 } catch (InterruptedException interrupted) {
                     providerSession.cancel(requestId);
                     Thread.currentThread().interrupt();
-                    return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Gemini transcription was interrupted and cancelled");
+                    return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", providerSession.getProviderId() + " transcription was interrupted and cancelled");
                 }
                 if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
                 String transcript;
@@ -283,7 +283,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         } catch (InterruptedException interrupted) {
             if (requestId != null) providerSession.cancel(requestId);
             Thread.currentThread().interrupt();
-            return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Gemini transcription was interrupted and cancelled");
+            return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", providerSession.getProviderId() + " transcription was interrupted and cancelled");
         } catch (Exception error) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Could not read multipart audio upload: " + String.valueOf(error.getMessage()));
         } finally {
