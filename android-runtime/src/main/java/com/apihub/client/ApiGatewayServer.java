@@ -32,7 +32,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
     private boolean supportedProvider() {
         if (providerSession == null || !providerSession.isProviderPageReady()) return false;
         String provider = providerSession.getProviderId();
-        return "chatgpt".equals(provider) || "deepseek".equals(provider) || "claude".equals(provider);
+        return "chatgpt".equals(provider) || "deepseek".equals(provider) || "claude".equals(provider)
+            || "doubao".equals(provider) || "kimi".equals(provider) || "qwen".equals(provider);
     }
 
     private void sendPrompt(String requestId, String prompt, ProviderSessionWebView.StreamCallback callback) {
@@ -40,6 +41,9 @@ public final class ApiGatewayServer extends NanoHTTPD {
             providerSession.sendDeepSeekPrompt(requestId, prompt, callback);
         } else if ("claude".equals(providerSession.getProviderId())) {
             providerSession.sendClaudePrompt(requestId, prompt, callback);
+        } else if ("doubao".equals(providerSession.getProviderId()) || "kimi".equals(providerSession.getProviderId())
+                || "qwen".equals(providerSession.getProviderId())) {
+            providerSession.sendDomesticProviderPrompt(requestId, prompt, callback);
         } else {
             providerSession.sendChatGPTPrompt(requestId, prompt, callback);
         }
@@ -87,7 +91,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         if ("GET".equals(method) && "/v1/models".equals(path)) {
             if (!supportedProvider()) {
                 return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error",
-                    "No supported provider session is ready. Sign in to ChatGPT, DeepSeek or Claude in the app first.");
+                    "No supported provider session is ready. Sign in to a supported provider in the app first.");
             }
             JSONObject model = new JSONObject();
             JSONObject data = new JSONObject();
