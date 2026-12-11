@@ -50,7 +50,7 @@ try {
     throw new Error("Windows API key was not stored as a DPAPI-protected value");
   }
   if (!isPlatformSupported) throw new Error("Prebuilt Windows DPAPI binding is unavailable");
-  const recoveredKey = Dpapi.unprotectData(Buffer.from(storedConfig.apiKeyProtected, "base64"), null, "CurrentUser").toString("utf8");
+  const recoveredKey = Buffer.from(Dpapi.unprotectData(Buffer.from(storedConfig.apiKeyProtected, "base64"), null, "CurrentUser")).toString("utf8");
   if (recoveredKey !== config.api_key) throw new Error("DPAPI could not recover the local API key for the current Windows user");
 
   const unauthorized = await fetch(origin + "/v1/models");
