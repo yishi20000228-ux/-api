@@ -80,8 +80,9 @@
       <article class="card">
         <div class="card-head"><div><h2>账号与控制台</h2><p>登录完成后，在控制台查看账号状态、连接和运行日志。</p></div><span class="status-chip" id="qq-status">尚未连接</span></div>
         <div class="qq-account-row"><div class="qq-avatar">QQ</div><div class="qq-account-copy"><b id="qq-account-name">尚未添加账号</b><small id="qq-account-detail">登录后显示账号状态</small></div></div>
-        <div class="quick-actions"><button class="button primary" id="qq-open-console">打开 QQ 控制台</button><button class="button secondary" id="qq-check-status">检查连接</button></div>
-        <p class="hint" id="qq-message" role="status">需要单独安装并启动兼容的 QQ 接入端。API Hub 不会静默安装第三方协议组件。</p>
+        <div class="quick-actions"><button class="button primary" id="qq-open-console">连接并显示控制台</button><button class="button secondary" id="qq-check-status">检查连接</button></div>
+        <p class="hint" id="qq-message" role="status">登录控制台由本机 QQ 接入端提供。API Hub 不会读取 QQ 密码或自动安装第三方组件。</p>
+        <div id="qq-console-area" class="qq-console-area"><div class="qq-console-placeholder">尚未连接 QQ 控制台。点击上方按钮后，这里会显示本机控制台。</div></div>
       </article>
       <article class="card"><h2>安全说明</h2><ul class="safety-list"><li>QQ 登录和会话保留在本机独立运行环境。</li><li>不在 API Hub 中保存 QQ 明文密码。</li><li>默认只允许本机访问，不开放公网端口。</li><li>第三方非官方协议存在账号限制风险；优先选择 QQ 官方机器人接入方式。</li></ul></article>
     </section>
