@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f7f6f3">
-  <meta name="description" content="简洁、私密的 AI 对话与长期记忆工作空间">
+  <meta name="description" content="本机运行的统一 AI API 网关控制台">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/app.css">
-  <title>API Hub · AI Workspace</title>
+  <title>API Hub · Gateway Console</title>
 </head>
 <body>
   <div class="shell">
     <aside class="sidebar">
-      <div class="brand"><img class="brand-mark" src="/icon.svg" alt="" aria-hidden="true"><span>API Hub<small>AI WORKSPACE</small></span></div>
+      <div class="brand"><img class="brand-mark" src="/icon.svg" alt="" aria-hidden="true"><span>API Hub<small>API GATEWAY</small></span></div>
       <nav aria-label="主导航">
-        <button class="nav active" data-page="chat" aria-current="page"><span aria-hidden="true">◉</span> 对话</button>
+        <button class="nav active" data-page="api" aria-current="page"><span aria-hidden="true">⌘</span> API 控制台</button>
         <button class="nav" data-page="memories"><span aria-hidden="true">◇</span> 长期记忆</button>
         <button class="nav" data-page="settings"><span aria-hidden="true">⚙</span> 连接设置</button>
       </nav>
@@ -23,10 +23,33 @@
     </aside>
     <main class="main">
       <header class="topbar">
-        <div><div class="eyebrow">PERSONAL AI WORKSPACE</div><h1 id="page-title">对话</h1></div>
+        <div><div class="eyebrow">LOCAL AI API GATEWAY</div><h1 id="page-title">API 控制台</h1></div>
         <button id="mobile-settings" class="icon-btn" aria-label="连接设置">⚙</button>
       </header>
-      <section id="page-chat" class="page active">
+      <section id="page-api" class="page active">
+        <div class="api-intro"><div><h2>统一 API 网关</h2><p>把已配置的官方 API 与本机授权的网页会话统一成 OpenAI 兼容接口，供 DSH、OCS、OpenAI SDK 等客户端调用。</p></div><button id="refresh-api-dashboard" class="quiet">刷新状态</button></div>
+        <div class="api-stats">
+          <article class="panel api-stat"><span class="muted">网关状态</span><strong id="api-health-state">检测中…</strong><small id="api-health-detail">正在检查本机服务</small></article>
+          <article class="panel api-stat"><span class="muted">可用模型</span><strong id="api-model-count">—</strong><small>来自当前网关的 /v1/models</small></article>
+          <article class="panel api-stat"><span class="muted">运行方式</span><strong>本机优先</strong><small>网页登录会话保留在本机</small></article>
+        </div>
+        <article class="panel api-endpoint-panel">
+          <div class="panel-heading"><div><h2>第三方客户端接入</h2><p class="muted">将下面地址填入客户端的 OpenAI Base URL。</p></div></div>
+          <label>API Base URL</label><div class="copy-field"><code id="api-base-url">http://127.0.0.1:4010/v1</code><button id="copy-api-base" class="quiet">复制地址</button></div>
+          <label>API Key</label><div class="copy-field"><code id="api-key-state">未在本页面解锁</code><button id="copy-api-key" class="quiet">复制当前密钥</button></div>
+          <p class="muted">API Key 使用启动脚本显示的 API Hub client key。不要把密钥发给他人，也不要将网关端口暴露到公网。</p>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><h2>已发布模型</h2><p class="muted">模型 ID 必须来自真实上游发现结果，不会在控制台里猜测或伪造。</p></div><button id="reload-api-models" class="quiet">读取模型列表</button></div>
+          <div id="api-model-list" class="api-model-list"><div class="empty-state">配置 API Hub Key 后读取模型列表。</div></div>
+        </article>
+        <article class="panel">
+          <h2>标准接口</h2>
+          <div class="api-route-list"><div><code>GET /v1/models</code><span>读取当前可用模型</span></div><div><code>POST /v1/chat/completions</code><span>非流式与 SSE 流式对话</span></div></div>
+          <p class="muted">网页会话转换模型与官方 API 的能力并不完全相同。当前不支持的参数和图片输入会明确返回 400，不会静默丢弃。</p>
+        </article>
+      </section>
+      <section id="page-chat" class="page">
         <div class="chat-toolbar">
           <label for="model-select">模型</label>
           <select id="model-select" aria-label="选择模型"><option value="">先配置 API 连接</option></select>
