@@ -231,10 +231,57 @@ public final class ProviderSessionWebView extends WebView {
         }
     }
 
+    /**
+     * Send a prompt through the visible ChatGPT website UI. This deliberately
+     * uses normal page interaction rather than private backend endpoints.
+     * The provider's own UI remains responsible for login, challenges and limits.
+     */
+    public void sendChatGPTPrompt(String requestId, String prompt, StreamCallback callback) {
+        if (!"chatgpt".equals(providerId) || !isProviderPageReady()) {
+            callback.onComplete("ChatGPT provider page is not ready");
+            return;
+        }
+        streams.put(requestId, callback);
+        String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
+            + "let observer=null,timer=null,stableTimer=null,lastText='',started=false,finished=false;"
+            + "const finish=(error)=>{if(finished)return;finished=true;if(observer)observer.disconnect();"
+            + "clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
+            + "ApiHubNative.onStreamDone(id,error||'');};"
+            + "const readText=()=>{const nodes=[...document.querySelectorAll('[data-message-author-role=assistant]')];"
+            + "return nodes.length?String(nodes[nodes.length-1].innerText||'').trim():'';};"
+            + "const stopButton=()=>document.querySelector('button[data-testid=stop-button],button[aria-label*=Stop]');"
+            + "const check=()=>{if(finished)return;const text=readText();"
+            + "if(text&&text.length>=lastText.length){const delta=text.slice(lastText.length);"
+            + "if(delta){lastText=text;ApiHubNative.onStreamChunk(id,delta);}"
+            + "if(started&&!stopButton()){clearTimeout(stableTimer);stableTimer=setTimeout(()=>finish(''),1800);}"
+            + "else clearTimeout(stableTimer);}"
+            + "};"
+            + "try{const input=document.querySelector('#prompt-textarea,[contenteditable=true][data-placeholder],textarea[placeholder]');"
+            + "if(!input){finish('ChatGPT message input was not found');return;}"
+            + "input.focus();"
+            + "if(input instanceof HTMLTextAreaElement){const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
+            + "setter.call(input," + JSONObject.quote(prompt) + ");"
+            + "input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + JSONObject.quote(prompt) + "}));}"
+            + "else{input.textContent='';document.execCommand('insertText',false," + JSONObject.quote(prompt) + ");"
+            + "input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + JSONObject.quote(prompt) + "}));}"
+            + "const send=document.querySelector('button[data-testid=send-button],button[aria-label*=Send],form button[type=submit]');"
+            + "if(!send){finish('ChatGPT send button was not found');return;}"
+            + "send.click();started=true;"
+            + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
+            + "window.__apiHubDomAborters[id]=()=>{const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
+            + "observer=new MutationObserver(check);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});"
+            + "timer=setTimeout(()=>finish('ChatGPT response timed out after 180 seconds'),180000);"
+            + "check();"
+            + "}catch(e){finish(String(e&&e.message||e));}})();";
+        main.post(() -> evaluateJavascript(script, null));
+    }
+
     public void cancel(String requestId) {
         main.post(() -> evaluateJavascript(
             "window.__apiHubAborters&&window.__apiHubAborters[" + JSONObject.quote(requestId) + "]"
-            + "&&window.__apiHubAborters[" + JSONObject.quote(requestId) + "].abort()", null));
+            + "&&window.__apiHubAborters[" + JSONObject.quote(requestId) + "].abort();"
+            + "window.__apiHubDomAborters&&window.__apiHubDomAborters[" + JSONObject.quote(requestId) + "]"
+            + "&&window.__apiHubDomAborters[" + JSONObject.quote(requestId) + "]()", null));
         ResultCallback result = requests.remove(requestId);
         if (result != null) result.onResult(0, "", "Request cancelled");
         StreamCallback stream = streams.remove(requestId);
