@@ -134,3 +134,25 @@ def test_generator_rejects_tfg_when_not_ready(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(generate_config.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))
     assert generate_config.main() == 5
+
+
+def test_generator_rejects_non_http_tfg_url(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "LITELLM_MASTER_KEY=local-test-master-key\\n"
+        "TFG_ENABLED=true\\n"
+        "TFG_API_KEY=local-tfg-key\\n"
+        "TFG_BASE_URL=file:///tmp/unsafe\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(generate_config, "ROOT", tmp_path)
+    monkeypatch.setattr(generate_config, "ENV_FILE", env_file)
+    monkeypatch.setattr(generate_config, "OUTPUT", tmp_path / "config" / "generated.yaml")
+    for name in ("LITELLM_MASTER_KEY", "TFG_ENABLED", "TFG_API_KEY", "TFG_BASE_URL", "TFG_MODELS"):
+        monkeypatch.delenv(name, raising=False)
+
+    def unexpected_urlopen(*args, **kwargs):
+        raise AssertionError("URL open must not be called for a non-HTTP scheme")
+
+    monkeypatch.setattr(generate_config.urllib.request, "urlopen", unexpected_urlopen)
+    assert generate_config.main() == 5
