@@ -1,0 +1,128 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Dpapi, isPlatformSupported } from "@primno/dpapi";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const serverPath = path.join(root, "server.mjs");
+const serverSource = await fs.readFile(serverPath, "utf8");
+if (serverSource.includes("create-new-chat-button") || serverSource.includes("aria-label*=\\\"New chat")) {
+  throw new Error("Windows adapter must reuse the pinned provider conversation");
+}
+if (!serverSource.includes("resetProviderConversation") || !serverSource.includes("/api/session/reset") || !serverSource.includes("conversationResetBlocked")) {
+  throw new Error("Windows adapter must expose the verified conversation reset flow");
+}
+if (!serverSource.includes("pinned conversation history")) {
+  throw new Error("Windows adapter must avoid replaying the full API transcript into the pinned chat");
+}
+if (!serverSource.includes("extractToolCalls") || !serverSource.includes("tool_calls")) {
+  throw new Error("Windows adapter must expose the OpenAI-compatible function tool bridge");
+}
+if (!serverSource.includes("collectImageInputs") || !serverSource.includes("attachDeepSeekImages") || !serverSource.includes("setInputFiles")) {
+  throw new Error("Windows adapter must implement DeepSeek Vision image upload");
+}
+const tempLocalAppData = await fs.mkdtemp(path.join(os.tmpdir(), "api-hub-smoke-"));
+const origin = "http://127.0.0.1:3456";
+const legacyKey = "sk-local-" + "L".repeat(43);
+await fs.mkdir(path.join(tempLocalAppData, "APIHub"), { recursive: true });
+await fs.writeFile(path.join(tempLocalAppData, "APIHub", "config.json"), JSON.stringify({ apiKey: legacyKey }), "utf8");
+const child = spawn(process.execPath, [serverPath], {
+  cwd: root,
+  env: { ...process.env, LOCALAPPDATA: tempLocalAppData, API_HUB_SKIP_BROWSER: "1" },
+  stdio: ["ignore", "pipe", "pipe"],
+  windowsHide: true
+});
+
+let childOutput = "";
+child.stdout.on("data", chunk => { childOutput += chunk.toString("utf8"); });
+child.stderr.on("data", chunk => { childOutput += chunk.toString("utf8"); });
+
+async function waitForHealth() {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(origin + "/health");
+      if (response.ok) return await response.json();
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error("Windows local runtime did not start within 20 seconds. Child output: " + childOutput);
+}
+
+try {
+  const health = await waitForHealth();
+  if (health.runtime !== "windows-local" || health.status !== "ok") throw new Error("Unexpected health response");
+
+  const configResponse = await fetch(origin + "/api/runtime/config");
+  if (!configResponse.ok) throw new Error("Runtime config endpoint failed");
+  const config = await configResponse.json();
+  if (config.api_key !== legacyKey) {
+    throw new Error("Existing local API key was not preserved during DPAPI migration");
+  }
+  const storedConfig = JSON.parse(await fs.readFile(path.join(tempLocalAppData, "APIHub", "config.json"), "utf8"));
+  if (storedConfig.apiKey || typeof storedConfig.apiKeyProtected !== "string") {
+    throw new Error("Windows API key was not stored as a DPAPI-protected value");
+  }
+  if (!isPlatformSupported) throw new Error("Prebuilt Windows DPAPI binding is unavailable");
+  const recoveredKey = Buffer.from(Dpapi.unprotectData(Buffer.from(storedConfig.apiKeyProtected, "base64"), null, "CurrentUser")).toString("utf8");
+  if (recoveredKey !== config.api_key) throw new Error("DPAPI could not recover the local API key for the current Windows user");
+
+  const unauthorized = await fetch(origin + "/v1/models");
+  if (unauthorized.status !== 401) throw new Error("Unauthenticated model request was not rejected");
+
+  const unauthenticatedReset = await fetch(origin + "/api/session/reset", { method: "POST" });
+  if (unauthenticatedReset.status !== 401) throw new Error("Unauthenticated conversation reset was not rejected");
+
+  const unsupported = await fetch(origin + "/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "chatgpt-web",
+      messages: [{ role: "user", content: "smoke test" }],
+      temperature: 0.2
+    })
+  });
+  const unsupportedBody = await unsupported.json();
+  if (unsupported.status !== 400 || !String(unsupportedBody.error?.message || "").includes("temperature")) {
+    throw new Error("Unsupported chat parameters were not rejected explicitly");
+  }
+
+  const enableLan = await fetch(origin + "/api/runtime/network", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
+    body: JSON.stringify({ lan_access: true })
+  });
+  if (!enableLan.ok || !(await enableLan.json()).lan_access) throw new Error("LAN access could not be enabled");
+  await new Promise(resolve => setTimeout(resolve, 600));
+  const lanStateResponse = await fetch(origin + "/api/runtime/network");
+  const lanState = await lanStateResponse.json();
+  if (!lanStateResponse.ok || lanState.lan_access !== true) throw new Error("LAN access state was not persisted");
+
+  const disableLan = await fetch(origin + "/api/runtime/network", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
+    body: JSON.stringify({ lan_access: false })
+  });
+  if (!disableLan.ok || (await disableLan.json()).lan_access !== false) throw new Error("LAN access could not be disabled");
+  await new Promise(resolve => setTimeout(resolve, 600));
+  const localConfigResponse = await fetch(origin + "/api/runtime/config");
+  if (!localConfigResponse.ok) throw new Error("Loopback runtime configuration was unavailable after LAN disable");
+
+  const exited = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Runtime process did not stop")), 10000);
+    child.once("exit", () => { clearTimeout(timer); resolve(); });
+    child.once("error", error => { clearTimeout(timer); reject(error); });
+  });
+  const stopResponse = await fetch(origin + "/api/runtime/shutdown", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key }
+  });
+  if (!stopResponse.ok) throw new Error("Authenticated shutdown endpoint failed");
+  await exited;
+  process.stdout.write("Windows runtime smoke test passed: health, DPAPI-protected local key, auth rejection, unsupported-parameter rejection and shutdown.\\n");
+} finally {
+  if (child.exitCode === null) child.kill();
+  await fs.rm(tempLocalAppData, { recursive: true, force: true });
+}

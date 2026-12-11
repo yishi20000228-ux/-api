@@ -1,0 +1,69 @@
+name: Windows Standalone Package
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [feat/dual-standalone-api-runtime]
+  push:
+    branches: [feat/windows-standalone-browser-runtime]
+
+jobs:
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout SHA-256 repository
+        shell: pwsh
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "$env:GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate Windows runtime and dashboard JavaScript
+        run: |
+          node --check windows-runtime/server.mjs
+          node --check ui/app.js
+          node --check windows-runtime/smoke-test.mjs
+          Select-String -Path windows-runtime/server.mjs -Pattern 'resetProviderConversation','/api/session/reset'
+          Select-String -Path ui/index.html -Pattern '清理上下文并删除旧会话'
+      - name: Validate PowerShell launchers
+        shell: pwsh
+        run: |
+          [scriptblock]::Create((Get-Content windows-runtime/launcher.ps1 -Raw)) | Out-Null
+          [scriptblock]::Create((Get-Content windows-runtime/stop.ps1 -Raw)) | Out-Null
+          [scriptblock]::Create((Get-Content windows-runtime/install.ps1 -Raw)) | Out-Null
+          [scriptblock]::Create((Get-Content windows-runtime/uninstall.ps1 -Raw)) | Out-Null
+      - name: Install runtime dependencies
+        run: npm install --prefix windows-runtime --omit=dev
+      - name: Audit runtime dependencies
+        run: npm audit --prefix windows-runtime --omit=dev --audit-level=high
+      - name: Smoke test local API service
+        run: node windows-runtime/smoke-test.mjs
+      - name: Assemble portable Windows package
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD "dist/API-Hub-Windows"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $out "runtime") | Out-Null
+          Copy-Item (Get-Command node.exe).Source (Join-Path $out "runtime/node.exe")
+          Copy-Item "windows-runtime" (Join-Path $out "windows-runtime") -Recurse
+          Copy-Item "ui" (Join-Path $out "ui") -Recurse
+          Copy-Item "windows-runtime/launcher.ps1" (Join-Path $out "launcher.ps1")
+          Copy-Item "windows-runtime/start.cmd" (Join-Path $out "start.cmd")
+          Copy-Item "windows-runtime/install.ps1" (Join-Path $out "install.ps1")
+          Copy-Item "windows-runtime/install.cmd" (Join-Path $out "install.cmd")
+          Copy-Item "windows-runtime/uninstall.ps1" (Join-Path $out "uninstall.ps1")
+          Copy-Item "windows-runtime/uninstall.cmd" (Join-Path $out "uninstall.cmd")
+          Copy-Item "windows-runtime/smoke-test.mjs" (Join-Path $out "smoke-test.mjs")
+          Copy-Item "windows-runtime/stop.ps1" (Join-Path $out "stop.ps1")
+          Copy-Item "windows-runtime/stop.cmd" (Join-Path $out "stop.cmd")
+          Copy-Item "windows-runtime/README.md" (Join-Path $out "README.md")
+          Compress-Archive -Path (Join-Path $out "*") -DestinationPath "dist/API-Hub-Windows.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-hub-windows-standalone
+          path: dist/API-Hub-Windows.zip
+          if-no-files-found: error
+          retention-days: 14
