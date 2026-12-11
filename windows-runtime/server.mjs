@@ -99,6 +99,7 @@ let context = null;
 let page = null;
 let browserInitPromise = null;
 let busy = false;
+let conversationResetBlocked = false;
 let activeAbort = null;
 let requestQueue = Promise.resolve();
 async function acquireRequestSlot() {
@@ -566,6 +567,7 @@ function chunk(id, delta, finishReason = null) {
 
 async function handleChat(req, res) {
   if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+  if (conversationResetBlocked) return apiError(res, 503, "server_error", "Conversation reset is incomplete. Reset the provider conversation before sending more requests.");
   let body;
   try { body = await readJson(req); }
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid JSON"); }
@@ -720,10 +722,12 @@ async function handle(req, res) {
   if (req.method === "POST" && url.pathname === "/api/session/reset") {
     if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Conversation reset is available only on this device");
     if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+    conversationResetBlocked = true;
     const releaseSlot = await acquireRequestSlot();
     busy = true;
     try {
       const result = await resetProviderConversation();
+      conversationResetBlocked = false;
       return sendJson(res, 200, result);
     } catch (error) {
       return sendJson(res, 409, { error: error.message || "Conversation reset failed", reset: false });
@@ -739,6 +743,7 @@ async function handle(req, res) {
   }
   if (req.method === "GET" && route === "/v1/models") {
     if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+    if (conversationResetBlocked) return apiError(res, 503, "server_error", "Conversation reset is incomplete. Reset the provider conversation before using this session.");
     let ready = false;
     if (process.env.API_HUB_SKIP_BROWSER !== "1") {
       try { ready = (await sessionStatus()).page_ready; } catch {}
