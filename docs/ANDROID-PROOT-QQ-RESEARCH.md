@@ -47,7 +47,7 @@ Official release: https://nodejs.org/dist/v24.24.0/
 - API Hub installs official `node-v24.24.0-linux-arm64.tar.xz` (31,173,808 bytes), SHA-256 `1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31`.
 - Node is installed into the Ubuntu guest at `/opt/node-v24.24.0`; `node`, `npm` and `npx` are linked into `/usr/local/bin`.
 
-### 4. SnowLuma Android ARM64 release asset
+### 6. SnowLuma Android ARM64 release asset
 
 Archived release source: https://github.com/XingYunStar/snowluma/releases/tag/v2.4.2
 
