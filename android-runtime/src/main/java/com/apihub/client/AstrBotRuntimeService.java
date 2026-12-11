@@ -157,7 +157,7 @@ public final class AstrBotRuntimeService extends Service {
         }
         File proot = new File(root, "proot");
         File loader = new File(root, "loader");
-        if (!proot.setExecutable(true, true) || !loader.setReadable(true, true)) {
+        if (!proot.setExecutable(true, true) || !loader.setExecutable(true, true)) {
             throw new IOException("无法设置 PRoot 运行文件权限");
         }
         return root;
