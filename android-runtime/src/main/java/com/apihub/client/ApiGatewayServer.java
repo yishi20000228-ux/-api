@@ -132,17 +132,17 @@ public final class ApiGatewayServer extends NanoHTTPD {
                     .put("operations", audio ? new JSONArray().put("transcriptions") : new JSONArray())
                     .put("formats", audio ? new JSONArray().put("wav").put("mp3").put("ogg").put("flac").put("mp4").put("aac").put("webm") : new JSONArray())
                     .put("max_bytes", audio ? 20 * 1024 * 1024 : 0).put("live_e2e_verified", false));
-                capabilities.put("audio_output", new JSONObject().put("supported", "doubao".equals(provider))
-                    .put("status", "doubao".equals(provider) ? "experimental" : "unsupported")
-                    .put("mode", "doubao".equals(provider) ? "visible_ui_read_aloud_capture" : "none")
-                    .put("formats", "doubao".equals(provider) ? new JSONArray().put("wav") : new JSONArray())
+                capabilities.put("audio_output", new JSONObject().put("supported", "doubao".equals(provider) || "gemini".equals(provider))
+                    .put("status", ("doubao".equals(provider) || "gemini".equals(provider)) ? "experimental" : "unsupported")
+                    .put("mode", ("doubao".equals(provider) || "gemini".equals(provider)) ? "visible_ui_read_aloud_capture" : "none")
+                    .put("formats", ("doubao".equals(provider) || "gemini".equals(provider)) ? new JSONArray().put("wav") : new JSONArray())
                     .put("live_e2e_verified", false));
                 capabilities.put("streaming", new JSONObject().put("supported", true).put("transport", "server_sent_events"));
             } catch (Exception ignored) {}
             return json(Response.Status.OK, capabilities);
         }
 
-        if ("POST".equals(method) && "/v1/audio/speech".equals(path)) return handleDoubaoSpeech(session);
+        if ("POST".equals(method) && "/v1/audio/speech".equals(path)) return handleWebsiteSpeech(session);
 
         if ("POST".equals(method) && "/v1/audio/transcriptions".equals(path)) {
             if (!"gemini".equals(providerSession == null ? "" : providerSession.getProviderId()) && !"doubao".equals(providerSession == null ? "" : providerSession.getProviderId())) {
@@ -183,10 +183,10 @@ public final class ApiGatewayServer extends NanoHTTPD {
         return jsonError(Response.Status.NOT_FOUND, "not_found", "Route not found");
     }
 
-    private Response handleDoubaoSpeech(IHTTPSession session) {
-        if (!"doubao".equals(providerSession == null ? "" : providerSession.getProviderId())) {
+    private Response handleWebsiteSpeech(IHTTPSession session) {
+        if (!"doubao".equals(providerSession == null ? "" : providerSession.getProviderId()) && !"gemini".equals(providerSession == null ? "" : providerSession.getProviderId())) {
             return jsonError(Response.Status.NOT_IMPLEMENTED, "unsupported_parameter",
-                "Speech generation is currently implemented only for the experimental Doubao website adapter");
+                "Speech generation is currently implemented only for the experimental Gemini and Doubao website adapters");
         }
         final JSONObject request;
         try {
@@ -237,39 +237,39 @@ public final class ApiGatewayServer extends NanoHTTPD {
             AtomicReference<String> textError = new AtomicReference<>("");
             providerSession.sendDomesticProviderPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
                 @Override public void onResponse(int status) {
-                    if (status < 200 || status >= 300) textError.set("Doubao text preparation failed: HTTP " + status);
+                    if (status < 200 || status >= 300) textError.set(providerSession.getProviderId() + " text preparation failed: HTTP " + status);
                 }
                 @Override public void onChunk(String chunk) { synchronized (answer) { answer.append(chunk); } }
                 @Override public void onComplete(String error) { if (error != null && !error.isEmpty()) textError.set(error); textDone.countDown(); }
             });
             if (!textDone.await(190, TimeUnit.SECONDS)) {
                 providerSession.cancel(requestId);
-                return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Doubao exact-text preparation timed out");
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", providerSession.getProviderId() + " exact-text preparation timed out");
             }
             if (!textError.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", textError.get());
             synchronized (answer) {
                 if (!input.trim().equals(answer.toString().trim())) {
                     return jsonError(Response.Status.BAD_REQUEST, "server_error",
-                        "Doubao did not reproduce the requested text exactly; refusing to generate altered speech");
+                        providerSession.getProviderId() + " did not reproduce the requested text exactly; refusing to generate altered speech");
                 }
             }
             final String captureId = requestId + "-audio";
             CountDownLatch audioDone = new CountDownLatch(1);
             AtomicReference<String> base64 = new AtomicReference<>("");
             AtomicReference<String> audioError = new AtomicReference<>("");
-            providerSession.captureDoubaoSpeech(captureId, (audio, error) -> {
+            providerSession.captureProviderSpeech(captureId, (audio, error) -> {
                 if (error != null && !error.isEmpty()) audioError.set(error);
                 else base64.set(audio == null ? "" : audio);
                 audioDone.countDown();
             });
             if (!audioDone.await(125, TimeUnit.SECONDS)) {
                 providerSession.cancel(captureId);
-                return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Doubao read-aloud capture timed out");
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", providerSession.getProviderId() + " read-aloud capture timed out");
             }
             if (!audioError.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", audioError.get());
             byte[] audio = android.util.Base64.decode(base64.get(), android.util.Base64.DEFAULT);
             if (audio.length < 44 || audio.length > 30 * 1024 * 1024) {
-                return jsonError(Response.Status.INTERNAL_ERROR, "server_error", "Doubao returned an empty or oversized audio capture");
+                return jsonError(Response.Status.INTERNAL_ERROR, "server_error", providerSession.getProviderId() + " returned an empty or oversized audio capture");
             }
             Response response = newFixedLengthResponse(Response.Status.OK, "audio/wav",
                 new java.io.ByteArrayInputStream(audio), audio.length);
@@ -278,10 +278,10 @@ public final class ApiGatewayServer extends NanoHTTPD {
             return response;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Doubao speech generation was interrupted");
+            return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", providerSession.getProviderId() + " speech generation was interrupted");
         } catch (Exception error) {
             return jsonError(Response.Status.INTERNAL_ERROR, "server_error",
-                error.getMessage() == null ? "Doubao speech generation failed" : error.getMessage());
+                error.getMessage() == null ? providerSession.getProviderId() + " speech generation failed" : error.getMessage());
         } finally {
             if (acquired) chatSemaphore.release();
         }
