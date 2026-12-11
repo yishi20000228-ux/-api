@@ -1,129 +1,95 @@
 # API surface
 
-The standalone stack exposes three public application ports by default on loopback. The UI reverse-proxies the model and memory-aware endpoints so the browser only needs one API Hub key.
+API Hub's standalone Windows and Android runtimes expose the same local OpenAI-compatible base URL:
 
-| Service | Default URL | Purpose |
+`http://127.0.0.1:3456/v1`
+
+Each device generates and stores its own API key. Authenticate with:
+
+`Authorization: Bearer <API_HUB_KEY>`
+
+The Windows and Android installations are independent. They do not synchronize provider cookies, conversations, API keys or settings.
+
+## Endpoints
+
+| Method | Path | Purpose |
 |---|---|---|
-| Web UI / PWA | http://127.0.0.1:8080 | API-only console, model discovery, Base URL / API Key copy, raw JSON/SSE request testing and gateway connection settings |
-| Direct model API | http://127.0.0.1:4000/v1 | Localhost-only LiteLLM endpoint for administration/debugging |
-| Memory-aware API | http://127.0.0.1:4010/v1 | Authenticated gateway with optional recall and opt-in capture |
-| Raw memory API | http://127.0.0.1:8010 | Internal memory service; UI should use the gateway proxy |
+| GET | `/v1/models` | List the currently selected provider model |
+| GET | `/v1/capabilities` | Report the selected provider's supported and experimental features |
+| POST | `/v1/chat/completions` | OpenAI-compatible text completion, JSON or SSE |
+| POST | `/v1/audio/transcriptions` | Experimental Gemini/Doubao prompt-mediated transcription |
+| POST | `/v1/audio/speech` | Experimental Gemini/Doubao visible-UI read-aloud capture; WAV only |
+| POST | `/v1/audio/translations` | Explicitly unsupported; returns HTTP 501 |
 
-The startup script generates three separate keys when placeholders remain: `API_HUB_KEY` for browser/mobile/client access to the gateway, `LITELLM_MASTER_KEY` for LiteLLM administration and internal upstream calls, and `MEMORY_API_KEY` for the private memory service. Keep the latter two inside Docker. The memory-service key is never exposed to the browser.
+Unknown routes return an OpenAI-style JSON error. Unsupported parameters are rejected instead of silently ignored.
 
-## Direct model API
-
-LiteLLM exposes the provider routes generated from `PROVIDER_1_*` through `PROVIDER_8_*` in `.env`. An optional local Ollama route is added when `ENABLE_LOCAL_MODEL=true`. Port 4000 is intentionally bound to localhost; use the API Hub gateway on port 4010 for browser, mobile, LAN and third-party clients.
-
-- `GET /v1/models`: list configured model aliases.
-- `POST /v1/chat/completions`: OpenAI-compatible chat completion, including SSE when `stream: true`.
-- Other LiteLLM-supported `/v1/*` endpoints are served directly by LiteLLM.
+## Chat Completions
 
 Example:
 
-    POST /v1/chat/completions
-    Content-Type: application/json
-    Authorization: Bearer <LITELLM_MASTER_KEY>
+```http
+POST /v1/chat/completions
+Authorization: Bearer <API_HUB_KEY>
+Content-Type: application/json
+```
 
-    {
-      "model": "deepseek-chat",
-      "messages": [{"role": "user", "content": "Hello"}],
-      "stream": true
-    }
+```json
+{
+  "model": "deepseek-web",
+  "messages": [
+    { "role": "user", "content": "Hello" }
+  ],
+  "stream": true
+}
+```
 
-Protocol compatibility does not guarantee every provider supports tools, vision, audio, JSON schema, or identical context limits.
+`GET /v1/capabilities` also reports `conversation_context`: the provider website owns the active conversation, and each runtime reuses one active website conversation between requests. The dashboard exposes a fail-closed delete-and-verify reset. Windows reports the local `/api/session/reset` endpoint; Android reports its native dashboard control. These are local administration controls, not OpenAI-standard endpoints.
 
-## Memory-aware gateway
+The model ID is the selected provider name plus `-web`, for example `chatgpt-web`, `claude-web`, `deepseek-web`, `doubao-web`, `gemini-web`, `kimi-web` or `qwen-web`. Only the currently selected provider is exposed by a runtime instance.
 
-Base URL: `http://localhost:4010/v1`
+Text responses support JSON and Server-Sent Events. Browser adapters observe the provider page and reconstruct response chunks; chunk timing and boundaries are not equivalent to official token streaming. Image and tool-call paths may be buffered until the provider finishes.
 
-The gateway requires:
+## Tool calling
 
-    Authorization: Bearer <API_HUB_KEY>
+The gateway supports OpenAI `tools`, `tool_choice` and `tool_calls` shapes with validation of a supported JSON Schema subset. This is prompt-mediated emulation, not native provider-side function calling.
 
-The gateway accepts the client bearer key and forwards supported OpenAI-compatible paths to LiteLLM. It also:
+The API client must execute the returned function and send the result back in a subsequent message with `role: "tool"`. API Hub does not execute arbitrary client code. Models may fail to follow the requested JSON format, so clients must handle malformed or missing tool calls.
 
-- Adds a request ID when the client does not supply a valid `X-Request-ID`, forwards it upstream, and returns it in the response.
-- Limits request bodies to 10 MiB by default (`MAX_REQUEST_BYTES`).
-- Passes SSE through without buffering, closes upstream resources on disconnect, and emits an in-band SSE error if no chunk arrives within `STREAM_IDLE_TIMEOUT_SECONDS`.
-- Preserves normal model API semantics by keeping memory recall **off by default**. A client must explicitly send `X-Memory-Recall: true` to inject local memories as untrusted context.
-- `X-Memory-Recall: false` (or omitting the header) guarantees no memory injection for that request.
-- Saves only the latest user text when `X-Memory-Capture: true` is set and the request succeeds with a non-streaming response. The memory write runs after the model response is sent, so optional capture latency is not added to the response path. Capture is opt-in in the UI and filters common secret-like patterns; this is a safety filter, not a complete DLP system.
-- Uses separate model and memory HTTP connection pools. Model calls are limited to `UPSTREAM_MAX_CONCURRENCY` in-flight requests per gateway worker (default 48); if the slot is not available within `UPSTREAM_QUEUE_TIMEOUT_SECONDS` (default 0.25s), the gateway returns an OpenAI-style `429` with `Retry-After: 1`. A streaming request holds its slot until the stream ends, times out, or is closed.
+## Images
 
-The UI does not inject memory or capture request content. Memory recall and capture are API-only opt-ins controlled by explicit request headers from the calling client.
+Image inputs are OpenAI-style `image_url` content parts containing base64 data URLs. Remote image URLs are not downloaded. Limits: four images per request, 10 MiB per image and 20 MiB combined.
 
-## Memory proxy endpoints
+- DeepSeek: implemented upload path.
+- ChatGPT, Claude, Gemini, Doubao and Kimi: experimental visible-UI upload paths. The adapter requires evidence of a newly attached preview before sending.
+- Qwen: experimental visible-UI upload with attachment-preview evidence; not live-account verified.
 
-The browser should call these same-origin paths through the gateway; it must not receive `MEMORY_API_KEY`:
+Experimental paths are not considered stable until verified with live authorized accounts on the target platform.
 
-- `GET /memory/v1/memories?query=...&limit=20`
-- `POST /memory/v1/memories`
-- `GET /memory/v1/memories/{id}`
-- `PUT /memory/v1/memories/{id}`
-- `GET /memory/v1/memories/export`
-- `DELETE /memory/v1/memories/{id}`
-- `DELETE /memory/v1/memories?confirm=true`
+## Audio
 
-The raw memory service at port 8010 uses `Authorization: Bearer <MEMORY_API_KEY>` and is bound to localhost by default. It supports authenticated CRUD, export, FTS5/CJK fallback, and optional Kurolace semantic recall/reranking. Semantic recall scans vector rows in bounded batches, computes each batch with NumPy, and fetches full memory records only for the final top results.
+Windows and Android expose experimental Gemini and Doubao `POST /v1/audio/transcriptions`. The client sends multipart form data with `model` and `file`; optional fields are `prompt`, `language` and `response_format=json|text`. The adapter uploads the file through the selected provider's visible website UI and asks the model to transcribe it. This is prompt-mediated transcription, not native ASR; Doubao's support for audio attachments is unverified against live accounts.
 
-## Health and metrics
+Supported audio formats: WAV, MP3, OGG, FLAC, M4A/MP4, AAC and WEBM. Maximum file size is 20 MiB.
 
-- `GET /health` on port 8080: gateway/UI-facing dependency health summary (LiteLLM, memory, and semantic-memory status).
-- `GET /health` on port 8010: memory database and semantic engine status.
-- The memory-aware gateway also exposes `GET /health` on port 4010.
-- Authenticated `GET /metrics` on port 4010 exports Prometheus counters and histograms for HTTP response-start latency, upstream response-start latency, stream duration, in-flight requests, admission rejections, memory recall latency, and background capture outcomes.
-- Metrics require `Authorization: Bearer <API_HUB_KEY>`. Labels are bounded route names and status/method values; prompts, keys, IDs, and raw URLs are never labels.
-- Responses from the memory-aware gateway include `X-Request-ID`.
+Gemini and Doubao additionally expose experimental `POST /v1/audio/speech` with JSON `model`, `input`, optional `voice=default` and `response_format=wav`. The adapter asks Doubao to reproduce the input exactly, clicks its visible read-aloud control, captures the rendered Web Audio output and converts it to WAV. It refuses to synthesize if Doubao changes the text. These paths are not live-account verified. Other providers, microphone capture, audio translation and generated-audio streaming remain unsupported and return HTTP 501. Browser/OS TTS is not presented as provider-generated audio.
 
-Local closed-loop benchmark (actual model requests may incur provider charges):
+## Conversation context and reset
 
-    $env:API_HUB_KEY = "your-api-hub-key"
-    python .\\scripts\\benchmark_gateway.py --model deepseek-chat --requests 10 --concurrency 2 --max-tokens 32 --output .\\benchmark-result.json
+The provider website owns the active conversation context. The runtime reuses the selected website conversation between API requests; it does not create a new provider conversation for every API call. Separate API clients using the same provider instance therefore share that active conversation.
 
-The script reports request latency percentiles, streaming TTFT, throughput and status counts. It deliberately uses a small default workload. It is a fixed-concurrency smoke/benchmark tool.
+The dashboard's **清理上下文并删除旧会话** action attempts to delete the active website conversation and create a verified blank one. The operation is irreversible. It only reports success after deletion and blank-state verification. If the page cannot uniquely identify or verify the conversation, the reset fails closed and blocks subsequent requests rather than reusing uncertain context.
 
-For open-loop arrival-rate testing (standard k6, no extension required):
+Windows attempts reset for ChatGPT, DeepSeek, Claude, Doubao, Gemini, Kimi and Qwen. Android uses its visible WebView reset flow. Both fail closed if the provider UI cannot uniquely identify the conversation or verify deletion and a blank new conversation.
 
-    $env:API_KEY = "your-api-hub-key"
-    $env:MODEL = "deepseek-chat"
-    $env:RATE = "2"
-    $env:DURATION = "30s"
-    k6 run .\\loadtest\\gateway-open-loop.js
+## Local access and security
 
-The k6 profile sends a fixed arrival rate instead of waiting for previous requests to finish. It counts 429 as an expected admission-control result, and reports dropped iterations and HTTP latency. Start at 1–2 requests/second and low `MAX_TOKENS`; real model calls may be billable. Set `MEMORY_RECALL=true` to include memory lookup. The standard k6 profile uses non-streaming responses; use the Python probe for streaming TTFT or xk6-llm for detailed ITL/token-throughput analysis.
+- Both runtimes bind to `127.0.0.1:3456` by default.
+- LAN access is an explicit opt-in. LAN mode uses HTTP without TLS and is intended only for a trusted private network.
+- Do not expose port 3456 through public port forwarding.
+- Windows protects its API key with DPAPI; Android protects its key with Android Keystore.
+- Provider cookies remain in the local browser profile or app-owned WebView cookie store.
+- The runtime does not bypass login, MFA, CAPTCHA, usage limits or provider access controls.
 
-## Browser origins and LAN use
+## Compatibility boundary
 
-The gateway CORS allowlist is configured by `CORS_ORIGINS`. Add exact origins only when browser clients call port 4010 directly. Nginx serves the PWA same-origin and allows only `http://localhost` for the Capacitor Android WebView; it does not reflect arbitrary Origin headers.
-
-Ports bind to 127.0.0.1 by default. For Android or other clients on a trusted private Wi-Fi, set `UI_BIND_ADDRESS=0.0.0.0` for the UI and/or `API_BIND_ADDRESS=0.0.0.0` for the gateway on port 4010. Port 4000 remains localhost-only. Restrict access with the Windows private-network firewall and use only a trusted LAN. HTTP sends the key unencrypted; never expose these ports to the public internet.
-
-
-## Web-session adapters (websites to API)
-
-API Hub can route model aliases through a local Token-Free Gateway instance. This is a protocol-conversion backend, not a chat UI. Configure the local adapter after authorizing the desired accounts:
-
-- `TFG_BASE_URL=http://host.docker.internal:3456/v1`
-- `TFG_API_KEY=<local gateway key>`
-- `TFG_MODELS=<comma-separated exact IDs from TFG /v1/models>`
-
-The config generator creates `web-<model-id>` aliases and routes them through LiteLLM. Clients continue to use the normal API Hub endpoint `http://127.0.0.1:4010/v1` with `API_HUB_KEY`. Never expose Chrome CDP (9222); keep TFG on loopback. Setup and platform limitations: [WEB-TO-API-GATEWAY.md](WEB-TO-API-GATEWAY.md).
-
-## Web-session conversion versus official model APIs
-
-The outer API contract is OpenAI-compatible, but the upstream execution method is different. An official provider API is a first-party machine interface; a web-session adapter drives the provider's signed-in website and translates the result. The adapter is therefore a compatibility layer, not a way to turn a website into the provider's full official API.
-
-| Capability | Official provider API | Browser-session conversion |
-|---|---|---|
-| Chat Completions | Native, provider-documented | Normalized by the adapter; website changes can break it |
-| Streaming | Native token/event stream where supported | Reconstructed from browser response; timing and chunk boundaries vary |
-| Tool/function calling | Native structured tool protocol where supported | Converted into prompt instructions and parsed from generated text; less deterministic |
-| Images / vision | Available on supported models | Not guaranteed; current adapter extracts text parts and does not forward image payloads |
-| Token usage / billing | Provider-reported usage and official billing | Estimated from text; not authoritative billing data |
-| Embeddings, audio, video, fine-tuning, batch, Responses API | Depends on provider's documented endpoints | Not provided by the current web-session Chat Completions implementation |
-| Reliability / limits | Published API behavior, API credentials, documented quotas | Depends on browser session, website UI, account entitlements and website-side limits |
-
-**What API Hub normalizes:** API key authentication at the gateway, model aliases, `GET /v1/models`, `POST /v1/chat/completions`, JSON responses and SSE transport. The model's actual capabilities still depend on its upstream adapter.
-
-For broadest compatibility today, use `POST /v1/chat/completions`. API Hub now rejects unsupported web-session parameters (including temperature, token limits, top_p, stop sequences, penalties, JSON response format, logprobs and image inputs) with HTTP 400 instead of silently pretending to honor them. `web-*` responses carry `X-API-Hub-Upstream-Mode: web-session` and `X-API-Hub-Compatibility-Warnings: estimated-usage,emulated-tools`. Prefer an official provider API route when you need unsupported features. Protocol compatibility does not make upstream implementations identical.
+OpenAI compatibility describes the request/response envelope, not feature parity with official provider APIs. Model capabilities, account entitlements, website DOM, regional availability and service limits remain controlled by each provider. Query `GET /v1/capabilities` before using optional features.

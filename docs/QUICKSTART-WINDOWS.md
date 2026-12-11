@@ -1,113 +1,49 @@
-# Windows quick start
+# Windows standalone API Hub quick start
 
-API Hub is an API conversion gateway. It exposes configured AI upstreams through a unified OpenAI-compatible API. Optional web-session conversion uses Token-Free Gateway and your own visible Chrome/Chromium login session.
+This portable Windows build runs an independent local API service. It does not require Docker, LiteLLM, TFG, an upstream API key, a cloud relay, or the Android installation.
 
-## 1. Requirements
+## First use
 
-- Windows 10/11
-- Docker Desktop, running
-- Python 3.11+ on PATH
-- At least one official/compatible API provider, an authorized Token-Free Gateway web-session adapter, or the optional local Ollama model
+1. Extract the Windows ZIP package.
+2. Double-click `install.cmd` for a per-user installation without administrator rights, or run `start.cmd` for portable use.
+3. API Hub opens its dashboard at `http://127.0.0.1:3456` and launches a dedicated Chrome/Edge profile.
+4. Choose one of ChatGPT, Claude, DeepSeek, Doubao, Gemini, Kimi or Qwen, then click the official login button.
+5. Complete the provider's normal sign-in in the visible browser. CAPTCHA and MFA remain under the provider's normal flow.
+6. Return to the dashboard and check the provider page status.
 
-## 2. Configure providers
+The local API key is generated automatically and protected with Windows DPAPI for the current Windows user. No upstream API key is required.
 
-The first run copies `.env.example` to `%APPDATA%\APIHub\.env`. Provider secrets, generated LiteLLM config, model files and download cache are stored under `%APPDATA%\APIHub`, separately from the program folder. If upgrading from the previous layout, `start.ps1` migrates the existing `.env` and copies existing model files before starting. Edit that AppData `.env` and fill in at least one complete provider group:
+## API connection
 
-- `PROVIDER_1_ALIAS`: short name shown to API clients, such as `deepseek-chat`
-- `PROVIDER_1_BASE_URL`: provider's official OpenAI-compatible API base URL
-- `PROVIDER_1_API_KEY`: API key issued by that provider
-- `PROVIDER_1_MODEL`: exact model ID accepted by that provider
+- Base URL: `http://127.0.0.1:3456/v1`
+- Endpoints: `GET /v1/models`, `GET /v1/capabilities`, `POST /v1/chat/completions`
+- Text: JSON and SSE streaming.
+- Tools: OpenAI `tools` / `tool_calls` request and response shape with supported JSON Schema validation and `tool_choice`. This is prompt-mediated emulation, not native provider tool calling. The API client executes tools and sends results back as `tool` messages.
+- Images: DeepSeek implemented; ChatGPT, Claude, Gemini, Doubao and Kimi experimental. Qwen experimental. Send base64 `image_url` data URLs only; remote image URLs are not downloaded. Maximum four images, 10 MiB each and 20 MiB combined.
+- Audio transcription: experimental Gemini-only `POST /v1/audio/transcriptions`, multipart form-data, `response_format=json|text`. This is prompt-mediated transcription, not a native audio endpoint.
+- Audio speech generation, translation and generated-audio streaming: unsupported; endpoints return HTTP 501.
 
-You can configure up to eight providers with `PROVIDER_2_*` through `PROVIDER_8_*`. Keep provider keys in `%APPDATA%\APIHub\.env`; never commit them or paste them into chat.
+Tool-call and image requests are buffered until the website response finishes, even when the caller requests SSE. Do not assume website streaming has the same token timing as an official API.
 
-The local service keys do not need manual setup. On first start, `start.ps1` generates strong random `API_HUB_KEY`, `LITELLM_MASTER_KEY`, and `MEMORY_API_KEY` values if the placeholders remain, saves them to `%APPDATA%\APIHub\.env`, and prints only the API Hub client key to paste into the API console. The memory-service key stays inside the Docker network.
+## Session context
 
-### Convert AI websites into APIs (optional)
+The selected provider's website owns the active conversation context. API Hub reuses that conversation rather than creating a new one for every request. Use **清理上下文并删除旧会话** to delete the current website conversation and create a verified blank one. Windows now attempts this flow for ChatGPT, DeepSeek, Claude, Doubao, Gemini, Kimi and Qwen. It only reports success after the old conversation disappears and the new page is empty; if the provider URL or UI cannot be identified safely, the operation fails closed.
 
-1. Run `.\scripts\setup-web-gateway.ps1` once. It installs the official Token-Free Gateway package.
-2. Run `token-free-gateway webauth` and sign into the AI websites you own in the visible browser. No cookies need to be copied into API Hub.
-3. In `%APPDATA%\APIHub\.env`, set `TFG_ENABLED=true`. Leave `TFG_MODELS` empty to expose all models returned by the adapter, or set a comma-separated allow-list.
-4. Run `.\scripts\start.ps1`. It starts Token-Free Gateway, waits for its health endpoint, fetches the real `/v1/models` response, and generates a route for each available model. The local adapter key is generated and stored automatically.
-5. External clients call API Hub's port 4010 endpoint; they do not call the browser UI or need to know the internal adapter address.
+A reset is irreversible from API Hub. If the page structure prevents unique identification or verification, reset fails closed and the gateway blocks subsequent model requests until a successful reset.
 
-The adapter requires Chrome/Chromium and a logged-in session. The upstream Token-Free Gateway currently uses Bun's default `0.0.0.0` listener on port 3456, so do not assume it is loopback-only: API Hub generates a strong `TFG_API_KEY` before starting it, keep Windows Firewall enabled, and never add a public inbound allow rule. Chrome CDP 9222 must remain loopback-only and must never be exposed to the LAN or internet. Web-service automation may be affected by provider changes, account restrictions and service terms; no quota or access-control bypass is provided. Android can call the Windows API Hub over trusted LAN, but standalone Android-side browser-session conversion is not yet implemented.
+## Local data and privacy
 
-Authenticated Prometheus metrics are available at `http://127.0.0.1:4010/metrics` using the API Hub bearer key. A small fixed-concurrency streaming benchmark is included; run `python .\scripts\benchmark_gateway.py --model <configured-alias> --requests 10 --concurrency 2`. For open-loop arrival-rate tests, install k6 and run `k6 run .\loadtest\gateway-open-loop.js` after setting `API_KEY`, `MODEL`, `RATE=2`, and `DURATION=30s`. Real model calls may be billable.
+- Browser cookies stay in the dedicated profile under `%LOCALAPPDATA%\APIHub\ChromeProfile`.
+- The local API key is protected for the current Windows user with DPAPI.
+- Provider cookies and tokens are not sent to an API Hub cloud server.
+- LAN access is off by default. Enable it explicitly only on a trusted private network. LAN mode uses HTTP without TLS; never expose port 3456 to the public internet.
 
-Optional gateway tuning in `.env`: `UPSTREAM_MAX_CONCURRENCY=48` controls simultaneous model calls per gateway worker, and `UPSTREAM_QUEUE_TIMEOUT_SECONDS=0.25` controls how long a new request waits for a free slot before receiving 429. Keep the defaults unless you have measured a reason to change them. Memory pool timeout and recall context size can be tuned with `MEMORY_TIMEOUT_SECONDS`, `MEMORY_INJECTION_LIMIT`, and `MAX_MEMORY_CONTEXT_CHARS`.
+## Stop and support boundary
 
-## 3. Start
+- Use the dashboard stop control or double-click `stop.cmd`.
+- Run `uninstall.cmd` to remove the app; the local provider profile and API key are preserved.
+- Chrome or Edge must already be installed.
+- All seven text adapters depend on current provider website DOM and account eligibility. Image upload and Gemini transcription remain experimental until verified with live authorized accounts.
+- Unsupported parameters and capabilities are rejected explicitly instead of silently ignored.
 
-Open PowerShell in the repository folder and run:
-
-```powershell
-.\scripts\start.ps1
-```
-
-On first start, the script downloads the two Kurolace ONNX INT8 model archives from the upstream v1.0.0 GitHub Release, verifies their SHA-256 digests, and installs them. If GitHub is unreachable, the memory service still starts with SQLite FTS/keyword fallback. It then generates the LiteLLM configuration and starts the UI, API, memory service, and gateway.
-
-Open:
-
-- UI: `http://127.0.0.1:8080` (in Microsoft Edge, use **⋯ → Apps → Install this site as an app** to pin it as a Windows app)
-- Direct OpenAI-compatible API: `http://127.0.0.1:4000/v1`
-- Memory-aware OpenAI-compatible API: `http://127.0.0.1:4010/v1`
-- Raw memory API (advanced): `http://127.0.0.1:8010`
-
-Use the printed `API_HUB_KEY` in the API console, Android console, and clients connecting to port 4010. `LITELLM_MASTER_KEY` stays inside Docker; port 4000 is bound to localhost for local administration/testing only. The memory service is an optional API subsystem; port 8010 directly requires `MEMORY_API_KEY` and remains localhost-only.
-
-### Test the real API from another application
-
-After startup, verify the live model catalogue:
-
-```powershell
-$headers = @{ Authorization = "Bearer YOUR_API_HUB_KEY" }
-Invoke-RestMethod -Uri "http://127.0.0.1:4010/v1/models" -Headers $headers
-```
-
-Then send an actual model request (replace the model with an ID returned above):
-
-```powershell
-$headers = @{ Authorization = "Bearer YOUR_API_HUB_KEY"; "Content-Type" = "application/json" }
-$body = @{ model = "web-deepseek-chat"; messages = @(@{ role = "user"; content = "Reply with: API OK" }); stream = $false } | ConvertTo-Json -Depth 10
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:4010/v1/chat/completions" -Headers $headers -Body $body
-```
-
-For any OpenAI SDK client, set the base URL to `http://127.0.0.1:4010/v1`, the API key to the printed API Hub key, and the model to an ID returned by `/v1/models`. API Hub forwards the request to the selected upstream; it does not generate the model response itself.
-## 4. Android API console
-
-A native Android debug APK is built by the **Android APK** GitHub Actions workflow. It is a client, not a Docker backend; the API Hub backend continues running on your Windows PC or another server.
-
-1. Keep the PC and phone on the same trusted Wi-Fi.
-2. In `.env`, change `UI_BIND_ADDRESS=127.0.0.1` to `UI_BIND_ADDRESS=0.0.0.0`.
-3. In Windows Defender Firewall, allow TCP port 8080 only on the **Private** network profile.
-4. Run `.\scripts\start.ps1` again.
-5. Open the latest successful **Android APK** workflow run in GitHub Actions and download the `api-hub-android-debug-apk` artifact.
-6. Install the APK. In **网关连接**, enter `http://PC-LAN-IP:8080` as the server address and paste the API Hub key printed by `start.ps1`.
-
-The APK permits HTTP so it can reach a private-LAN server. The API key is not encrypted in transit in this mode: use only a trusted Wi-Fi network and never expose port 8080 to the public internet. If other Android apps (such as DSH/QQ companion clients) need to call the API directly, also set `API_BIND_ADDRESS=0.0.0.0` and allow TCP port 4010 only on the Windows **Private** firewall profile. Their base URL is `http://PC-LAN-IP:4010/v1` (the gateway, with optional memory recall). Use `API_HUB_KEY`; set `X-Memory-Recall: false` to disable recall. Port 4000 remains localhost-only and requires the private LiteLLM administrator key. These API ports also send the key over cleartext HTTP, so use only a trusted Wi-Fi network.
-
-### Connect DSH / OCS / other OpenAI-compatible clients
-
-- API base URL: `http://PC-LAN-IP:4010/v1` for all LAN clients. Use `X-Memory-Recall: false` to disable memory injection for a request.
-- API key: the `API_HUB_KEY` printed by `start.ps1`.
-- Model: use the configured alias from `PROVIDER_n_ALIAS` (or `local-qwen` when Ollama is enabled).
-- Keep the ports closed to public networks; allow them only on the Windows Private firewall profile. The debug APK is not a signed production release.
-
-You can also open `http://PC-LAN-IP:8080` in the Android browser. Full browser PWA installation and offline service-worker support require HTTPS (or localhost); the native APK avoids that browser limitation.
-
-## 5. Optional local model
-
-Set `ENABLE_LOCAL_MODEL=true` in `.env` and run the startup script again. The app starts its own Ollama container and exposes the `local-qwen` route. The default is the lighter `qwen2.5:3b`; set `LOCAL_MODEL_NAME=qwen2.5:7b` only if your PC has enough RAM. Pull the selected model:
-
-```powershell
-docker exec -it $(docker ps --filter "name=ollama" --format "{{.ID}}") ollama pull qwen2.5:3b
-```
-
-## 6. Privacy and capability boundaries
-
-- The browser console keeps the API key in the current session; the Android console uses Android Keystore. The API console does not store request history or chat content. The SQLite memory database is stored on the backend and is not encrypted at rest; use device disk encryption.
-- Memory recall and capture are API-only opt-ins. The console does not automatically inject memory or save request content.
-- Memory-enhanced requests send retrieved memory snippets to the selected model provider. Omit `X-Memory-Recall` or send `X-Memory-Recall: false` to use the gateway without memory injection. Port 4000 is localhost-only and requires the LiteLLM administrator key.
-- Secret-like patterns are filtered from automatic capture, but this is not a complete DLP system. Never intentionally store passwords, cookies, recovery codes, or API keys in memory.
-- OpenAI-compatible protocol does not guarantee every provider supports tools, vision, audio, JSON schema, or identical context limits. Capabilities depend on each provider.
-- Provider free tiers, quotas, pricing, availability and terms are controlled by the provider. This software does not bypass them.
+See [API surface](API.md) and [provider capability matrix](WEB-PROVIDER-CAPABILITIES.md).
