@@ -185,7 +185,7 @@ function createPersonalQQManager(userDataDir) {
   async function installSnowLuma() {
     ensureRoot();
     const version = "2.4.2";
-    const url = "https://github.com/XingYunStar/snowluma/releases/download/v2.4.2/SnowLuma-v2.4.2-win-x64.zip";
+    let url = "https://github.com/XingYunStar/snowluma/releases/download/v2.4.2/SnowLuma-v2.4.2-win-x64.zip";
     const expectedSha256 = "0912926c5e73260f35b000278a8658493fc9452f36782c32fa86f0e825bad81a";
     const archive = path.join(root, "SnowLuma-v" + version + "-win-x64.zip");
     const installRoot = path.join(root, "runtime", "snowluma-v" + version);
