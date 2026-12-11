@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import http from "node:http";
+import net from "node:net";
 import { spawn } from "node:child_process";
 
 const ROOT = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "APIHub", "AstrBot");
@@ -51,6 +52,22 @@ function probe() {
     req.on("timeout", () => { req.destroy(); resolve({ available: false, status: 0 }); });
   });
 }
+function probeOneBotListener() {
+  return new Promise(resolve => {
+    const socket = net.createConnection({ host: "127.0.0.1", port: 6199 });
+    let settled = false;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(value);
+    };
+    socket.setTimeout(800);
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+    socket.once("timeout", () => finish(false));
+  });
+}
 function readPid() {
   try {
     const value = Number(fs.readFileSync(PID, "utf8").trim());
@@ -71,7 +88,7 @@ function tail(file, maxBytes = 18000) {
 
 export async function astrbotStatus() {
   ensureDirs();
-  const web = await probe();
+  const [web, onebotListener] = await Promise.all([probe(), probeOneBotListener()]);
   const installed = fs.existsSync(UV) && fs.existsSync(ASTRBOT);
   const pid = readPid();
   let processRunning = false;
@@ -88,6 +105,8 @@ export async function astrbotStatus() {
     running: web.available || processRunning,
     webui: web.available,
     statusCode: web.status,
+    onebotListener,
+    onebotPort: 6199,
     pid: processRunning ? pid : null,
     installBusy: !!installJob,
     dataDirectory: DATA,
