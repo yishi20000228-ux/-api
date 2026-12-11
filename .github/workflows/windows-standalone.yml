@@ -21,8 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Validate Windows runtime JavaScript
-        run: node --check windows-runtime/server.mjs
+      - name: Validate Windows runtime and dashboard JavaScript
+        run: |
+          node --check windows-runtime/server.mjs
+          node --check ui/app.js
+          node --check windows-runtime/smoke-test.mjs
+          Select-String -Path windows-runtime/server.mjs -Pattern 'resetProviderConversation','/api/session/reset'
+          Select-String -Path ui/index.html -Pattern '清理上下文并删除旧会话'
       - name: Validate PowerShell launchers
         shell: pwsh
         run: |
