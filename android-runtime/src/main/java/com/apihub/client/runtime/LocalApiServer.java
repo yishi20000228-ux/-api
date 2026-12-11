@@ -1,8 +1,6 @@
 package com.apihub.client.runtime;
 
 import android.content.Context;
-import android.content.SharedPreferences;
-import android.util.Base64;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.BufferedInputStream;
@@ -12,15 +10,12 @@ import java.io.InputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Loopback-only OpenAI-compatible HTTP surface for the Android-owned runtime. */
 final class LocalApiServer {
     static final int PORT = 4010;
-    private static final String PREFS = "api_hub_local_runtime";
-    private static final String KEY = "client_key";
     private final Context context;
     private final ExecutorService clients = Executors.newCachedThreadPool();
     private volatile boolean running;
@@ -56,16 +51,12 @@ final class LocalApiServer {
 
     boolean isRunning() { return running && server != null && !server.isClosed(); }
 
-    String clientKey() {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "");
+    String clientKey() throws Exception {
+        return RuntimeKeyStore.getOrCreate(context);
     }
 
-    private void ensureKey() {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (!prefs.getString(KEY, "").isEmpty()) return;
-        byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
-        prefs.edit().putString(KEY, "sk-local-" + Base64.encodeToString(bytes, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING)).apply();
+    private void ensureKey() throws Exception {
+        RuntimeKeyStore.getOrCreate(context);
     }
 
     private void handle(Socket socket) {
