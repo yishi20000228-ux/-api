@@ -227,13 +227,13 @@ public final class SnowLumaRuntimeService extends Service {
             output.write((root.toString(2) + "\\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
             output.getFD().sync();
         }
-        if (file.exists() && !file.delete()) {
-            temporary.delete();
-            throw new IOException("无法替换 SnowLuma 配置：" + file.getName());
-        }
-        if (!temporary.renameTo(file)) {
-            temporary.delete();
-            throw new IOException("无法保存 SnowLuma 配置：" + file.getName());
+        try {
+            java.nio.file.Files.move(temporary.toPath(), file.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+            java.nio.file.Files.move(temporary.toPath(), file.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
