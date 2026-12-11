@@ -21,7 +21,8 @@
       "package.json"
     ],
     "extraResources": [
-      { "from": "../server.mjs", "to": "api-hub/windows-runtime/server.mjs" },\n      { "from": "../astrbot-manager.mjs", "to": "api-hub/windows-runtime/astrbot-manager.mjs" },
+      { "from": "../server.mjs", "to": "api-hub/windows-runtime/server.mjs" },
+      { "from": "../astrbot-manager.mjs", "to": "api-hub/windows-runtime/astrbot-manager.mjs" },
       { "from": "../node_modules", "to": "api-hub/windows-runtime/node_modules" },
       { "from": "../../ui", "to": "api-hub/ui" },
       { "from": "../../dist/runtime/node.exe", "to": "runtime/node.exe" }
