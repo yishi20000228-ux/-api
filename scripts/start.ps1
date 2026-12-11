@@ -72,6 +72,22 @@ if ($secretsChanged) {
 }
 Write-Host "API Hub client key (use this in UI, Android and port 4010): $($envValues['API_HUB_KEY'])" -ForegroundColor Cyan
 
+# Start the optional browser-session adapter only when at least one verified model is configured.
+if (-not [string]::IsNullOrWhiteSpace($envValues["TFG_MODELS"])) {
+    if (-not (Get-Command token-free-gateway -ErrorAction SilentlyContinue)) {
+        throw "TFG_MODELS is configured, but Token-Free Gateway is not installed. Run .\\scripts\\setup-web-gateway.ps1 first."
+    }
+    if ([string]::IsNullOrWhiteSpace($envValues["TFG_API_KEY"])) {
+        $envValues["TFG_API_KEY"] = New-LocalSecret
+        $envLines += "TFG_API_KEY=$($envValues['TFG_API_KEY'])"
+        $utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
+        [System.IO.File]::WriteAllLines($envFile, $envLines, $utf8NoBom)
+    }
+    $env:TFG_API_KEY = $envValues["TFG_API_KEY"]
+    token-free-gateway start
+    if ($LASTEXITCODE -ne 0) { throw "Token-Free Gateway failed to start. Check Chrome and its local logs." }
+}
+
 python "scripts/generate_config.py"
 if ($LASTEXITCODE -ne 0) {
     throw "Provider configuration failed. Edit $envFile and set provider URL, key and model, or enable the local model."
@@ -123,4 +139,4 @@ Write-Host "Web UI: http://127.0.0.1:8080"
 Write-Host "Model API (direct): http://127.0.0.1:4000/v1"
 Write-Host "Model API (with memory): http://127.0.0.1:4010/v1"
 Write-Host "Memory API: http://127.0.0.1:8010"
-Write-Host "No TFG, Edge CDP, OCS, or existing local adapters are required."
+Write-Host "Web-session API routes are enabled only when TFG_MODELS is configured."
