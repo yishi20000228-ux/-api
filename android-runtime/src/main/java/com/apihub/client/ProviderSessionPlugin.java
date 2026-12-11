@@ -29,6 +29,7 @@ public class ProviderSessionPlugin extends Plugin {
     private static volatile ProviderSessionWebView activeSession;
     private static volatile FrameLayout parkingHost;
     private Dialog qqConsoleDialog;
+    private Dialog personalQQDialog;
 
     public static ProviderSessionWebView getActiveSession() {
         return activeSession;
@@ -113,6 +114,79 @@ public class ProviderSessionPlugin extends Plugin {
                     (int) (getActivity().getResources().getDisplayMetrics().heightPixels * 0.88f));
             } catch (Exception error) {
                 call.reject("Could not open provider login", error);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void openPersonalQQConsole(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                java.net.HttpURLConnection connection = (java.net.HttpURLConnection)
+                    new java.net.URL("http://127.0.0.1:5099/").openConnection();
+                connection.setConnectTimeout(900);
+                connection.setReadTimeout(900);
+                connection.setInstanceFollowRedirects(false);
+                int status = connection.getResponseCode();
+                connection.disconnect();
+                if (status < 200 || status >= 400) {
+                    call.reject("未检测到本机个人 QQ 协议端控制台（127.0.0.1:5099）。请先启动 OneBot v11 兼容协议端。");
+                    return;
+                }
+                if (personalQQDialog != null && personalQQDialog.isShowing()) {
+                    personalQQDialog.show();
+                    call.resolve(new JSObject());
+                    return;
+                }
+                LinearLayout layout = new LinearLayout(getActivity());
+                layout.setOrientation(LinearLayout.VERTICAL);
+                layout.setBackgroundColor(android.graphics.Color.WHITE);
+                TextView title = new TextView(getActivity());
+                title.setText("个人 QQ 协议端登录");
+                title.setTextSize(17);
+                title.setPadding(18, 12, 18, 12);
+                layout.addView(title, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                WebView console = new WebView(getActivity());
+                console.getSettings().setJavaScriptEnabled(true);
+                console.getSettings().setDomStorageEnabled(true);
+                console.getSettings().setAllowFileAccess(false);
+                console.getSettings().setAllowContentAccess(false);
+                console.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+                console.setWebViewClient(new android.webkit.WebViewClient() {
+                    private boolean isLocal(String value) {
+                        android.net.Uri uri = android.net.Uri.parse(value);
+                        return "http".equalsIgnoreCase(uri.getScheme())
+                            && "127.0.0.1".equals(uri.getHost())
+                            && "5099".equals(uri.getPort() < 0 ? "" : String.valueOf(uri.getPort()));
+                    }
+                    @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                        return !isLocal(url);
+                    }
+                });
+                layout.addView(console, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                Button close = new Button(getActivity());
+                close.setText("关闭");
+                layout.addView(close, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                personalQQDialog = new Dialog(getActivity());
+                personalQQDialog.setContentView(layout);
+                personalQQDialog.setCancelable(true);
+                personalQQDialog.setOnDismissListener(ignored -> {
+                    console.stopLoading();
+                    console.destroy();
+                    personalQQDialog = null;
+                });
+                close.setOnClickListener(view -> personalQQDialog.dismiss());
+                personalQQDialog.show();
+                personalQQDialog.getWindow().setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (int) (getActivity().getResources().getDisplayMetrics().heightPixels * 0.92f));
+                console.loadUrl("http://127.0.0.1:5099/");
+                call.resolve(new JSObject());
+            } catch (Exception error) {
+                call.reject("无法打开个人 QQ 协议端控制台", error);
             }
         });
     }
