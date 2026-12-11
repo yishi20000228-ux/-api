@@ -31,6 +31,7 @@ AstrBot's OneBot v11 adapter documentation: https://github.com/AstrBotDevs/AstrB
 - The app can install a SHA-256-verified Ubuntu Noble ARM64 rootfs, install AstrBot with Python 3.12/uv, and manage its foreground process and local logs.
 - The app can download and verify the SnowLuma v2.4.2 full ARM64 archive, extract it inside Ubuntu, configure its WebUI to `5099`, preconfigure the OneBot reverse-WebSocket client to `ws://127.0.0.1:6199/ws`, and manage its foreground process.
 - The QQ page includes in-app runtime status and log viewing. Install order: Ubuntu → AstrBot → SnowLuma → start both services → open the embedded protocol WebUI.
+- After both services start, create an AstrBot OneBot v11 reverse-WebSocket adapter using host `127.0.0.1` and port `6199`; fresh SnowLuma installs already point their WS client to `ws://127.0.0.1:6199/ws`.
 - Automatic attachment to the QQ native client and QR login are not implemented. SnowLuma's own local QQ setup remains manual; API Hub does not deploy native process hooks or inject code into QQ.
 - The implementation details, package pins and SHA-256 values are documented in [Android PRoot and personal QQ runtime research](ANDROID-PROOT-QQ-RESEARCH.md). No APK build or real-device acceptance has been run for this branch yet.
 
