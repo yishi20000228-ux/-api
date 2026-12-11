@@ -15,7 +15,11 @@ const child = spawn(process.execPath, [serverPath], {
   windowsHide: true
 });
 
-let childOutput = "";\nchild.stdout.on("data", chunk => { childOutput += chunk.toString("utf8"); });\nchild.stderr.on("data", chunk => { childOutput += chunk.toString("utf8"); });\n\nasync function waitForHealth() {
+let childOutput = "";
+child.stdout.on("data", chunk => { childOutput += chunk.toString("utf8"); });
+child.stderr.on("data", chunk => { childOutput += chunk.toString("utf8"); });
+
+async function waitForHealth() {
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline) {
     try {
@@ -70,7 +74,8 @@ try {
   });
   if (!stopResponse.ok) throw new Error("Authenticated shutdown endpoint failed");
   await exited;
-  process.stdout.write("Windows runtime smoke test passed: health, DPAPI-protected local key, auth rejection, unsupported-parameter rejection and shutdown.\n");
+  process.stdout.write("Windows runtime smoke test passed: health, DPAPI-protected local key, auth rejection, unsupported-parameter rejection and shutdown.
+");
 } finally {
   if (child.exitCode === null) child.kill();
   await fs.rm(tempLocalAppData, { recursive: true, force: true });
