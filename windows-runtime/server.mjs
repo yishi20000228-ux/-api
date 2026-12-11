@@ -281,7 +281,7 @@ function collectImageInputs(messages) {
   for (const part of last.content) {
     if (part?.type !== "image_url") continue;
     const url = typeof part.image_url === "string" ? part.image_url : part.image_url?.url;
-    if (typeof url !== "string" || !url.startsWith("data:image/")) throw new Error("DeepSeek Vision currently accepts base64 data:image URLs only; remote image URLs are not fetched");
+    if (typeof url !== "string" || !url.startsWith("data:image/")) throw new Error("Website image adapters accept base64 data:image URLs only; remote image URLs are not fetched");
     const match = url.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
     if (!match) throw new Error("Unsupported image data URL. Use PNG, JPEG, WEBP or GIF base64.");
     const bytes = Buffer.from(match[2], "base64");
@@ -403,7 +403,7 @@ async function sendChatGPTPrompt(prompt, onChunk, signal, images = []) {
 
   // Reuse the provider's pinned conversation; do not create a new chat per API request.
   await current.waitForTimeout(300);
-  if (images.length) await withTempImageFiles(images, files => attachChatGPTImages(current, images));
+  if (images.length) await attachChatGPTImages(current, images);
 
   const input = current.locator("#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible").first();
   await input.waitFor({ state: "visible", timeout: 30000 });
@@ -778,7 +778,7 @@ async function handleChat(req, res) {
   try {
     prompt = buildPrompt(body.messages, tools, toolChoice);
     images = collectImageInputs(body.messages);
-    if (images.length && selectedProvider !== "deepseek") throw new Error("Image input is currently supported only by the DeepSeek web adapter");
+    if (images.length && !["deepseek", "chatgpt", "gemini"].includes(selectedProvider)) throw new Error("Image input is currently implemented only for DeepSeek, ChatGPT and Gemini web adapters");
   } catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
 
   const releaseSlot = await acquireRequestSlot();
@@ -938,7 +938,7 @@ async function handle(req, res) {
       provider: selectedProvider,
       text: { supported: true, transport: "visible_web_ui" },
       tools: { supported: true, mode: "prompt_emulated", native: false, execution: "api_client" },
-      image_input: { supported: selectedProvider === "deepseek", formats: selectedProvider === "deepseek" ? ["png", "jpeg", "webp", "gif"] : [], max_images: selectedProvider === "deepseek" ? 4 : 0 },
+      image_input: { supported: ["deepseek", "chatgpt", "gemini"].includes(selectedProvider), status: ["chatgpt", "gemini"].includes(selectedProvider) ? "experimental" : "implemented", formats: ["deepseek", "chatgpt", "gemini"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "gemini"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
       audio_input: { supported: false },
       audio_output: { supported: false },
       streaming: { supported: true, transport: "server_sent_events" }
