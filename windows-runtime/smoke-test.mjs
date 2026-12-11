@@ -23,6 +23,13 @@ if (!serverSource.includes("extractToolCalls") || !serverSource.includes("tool_c
 if (!serverSource.includes("collectImageInputs") || !serverSource.includes("attachDeepSeekImages") || !serverSource.includes("setInputFiles")) {
   throw new Error("Windows adapter must implement DeepSeek Vision image upload");
 }
+for (const provider of ["chatgpt", "deepseek", "claude", "doubao", "gemini", "kimi", "qwen"]) {
+  if (!serverSource.includes(provider + ": { url:")) throw new Error("Missing Windows web provider adapter: " + provider);
+}
+const dashboardSource = await fs.readFile(path.join(root, "..", "ui", "index.html"), "utf8");
+for (const provider of ["chatgpt", "deepseek", "claude", "doubao", "gemini", "kimi", "qwen"]) {
+  if (!dashboardSource.includes('value="' + provider + '"')) throw new Error("Missing provider login option in dashboard: " + provider);
+}
 const tempLocalAppData = await fs.mkdtemp(path.join(os.tmpdir(), "api-hub-smoke-"));
 const origin = "http://127.0.0.1:3456";
 const legacyKey = "sk-local-" + "L".repeat(43);
