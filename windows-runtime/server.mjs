@@ -188,7 +188,7 @@ async function sendDeepSeekPrompt(prompt, onChunk, signal) {
   await input.waitFor({ state: "visible", timeout: 30000 });
   await input.fill(prompt);
 
-  const send = current.locator('button[aria-label*="Send" i],[role="button"][aria-label*="Send" i],[role="button"][data-state="enabled"][aria-label*="send" i],button[title*="Send" i],div.ds-button.ds-button--primary[role="button"]').first();
+  const send = current.locator('button[aria-label*="Send" i]:visible,[role="button"][aria-label*="Send" i]:visible,[role="button"][data-state="enabled"][aria-label*="send" i]:visible,button[title*="Send" i]:visible,div.ds-button.ds-button--primary[role="button"]:visible').first();
   if (await send.count().catch(() => 0)) await send.click();
   else await input.press("Enter");
 
@@ -197,7 +197,7 @@ async function sendDeepSeekPrompt(prompt, onChunk, signal) {
   const started = Date.now();
   while (Date.now() - started < 180000) {
     if (signal?.aborted) {
-      const stop = current.locator('button[aria-label*="Stop" i],[role="button"][aria-label*="Stop" i],button[title*="Stop" i],[data-testid*="stop" i]').first();
+      const stop = current.locator('button[aria-label*="Stop" i]:visible,[role="button"][aria-label*="Stop" i]:visible,button[title*="Stop" i]:visible,[data-testid*="stop" i]:visible').first();
       await stop.click().catch(() => {});
       throw new Error("Request cancelled");
     }
@@ -211,13 +211,13 @@ async function sendDeepSeekPrompt(prompt, onChunk, signal) {
         if (delta) {
           lastText = text;
           if (Buffer.byteLength(lastText, "utf8") > MAX_OUTPUT) {
-            const stop = current.locator('button[aria-label*="Stop" i],[role="button"][aria-label*="Stop" i],button[title*="Stop" i],[data-testid*="stop" i]').first();
+            const stop = current.locator('button[aria-label*="Stop" i]:visible,[role="button"][aria-label*="Stop" i]:visible,button[title*="Stop" i]:visible,[data-testid*="stop" i]:visible').first();
             await stop.click().catch(() => {});
             throw new Error("Provider response exceeds 16 MiB");
           }
           onChunk(delta);
         }
-        const stopCount = await current.locator('button[aria-label*="Stop" i],[role="button"][aria-label*="Stop" i],button[title*="Stop" i],[data-testid*="stop" i]').count().catch(() => 0);
+        const stopCount = await current.locator('button[aria-label*="Stop" i]:visible,[role="button"][aria-label*="Stop" i]:visible,button[title*="Stop" i]:visible,[data-testid*="stop" i]:visible').count().catch(() => 0);
         if (lastText && stopCount === 0) {
           if (!stableSince) stableSince = Date.now();
           if (Date.now() - stableSince >= 1800) return lastText;
@@ -230,7 +230,7 @@ async function sendDeepSeekPrompt(prompt, onChunk, signal) {
     }
     await current.waitForTimeout(120);
   }
-  const stop = current.locator('button[aria-label*="Stop" i],[role="button"][aria-label*="Stop" i],button[title*="Stop" i],[data-testid*="stop" i]').first();
+  const stop = current.locator('button[aria-label*="Stop" i]:visible,[role="button"][aria-label*="Stop" i]:visible,button[title*="Stop" i]:visible,[data-testid*="stop" i]:visible').first();
   await stop.click().catch(() => {});
   throw new Error("DeepSeek response timed out after 180 seconds");
 }
