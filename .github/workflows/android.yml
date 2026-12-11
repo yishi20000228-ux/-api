@@ -66,6 +66,10 @@ jobs:
           grep -F 'handleAudioTranscription' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F "Multipart field '" android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'prompt_mediated_transcription' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '.put("max_bytes", audio ? 20 * 1024 * 1024 : 0)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '.put("operations", audio ? new JSONArray().put("transcriptions") : new JSONArray())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'resetConversation(PluginCall call)' android-runtime/src/main/java/com/apihub/client/ProviderSessionPlugin.java
+          grep -F 'ProviderSession?.resetConversation' ui/app.js
           grep -F 'Gemini upload menu has no visible Files item' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'audio/mpeg' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'audio/flac' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
