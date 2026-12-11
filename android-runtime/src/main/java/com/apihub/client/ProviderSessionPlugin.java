@@ -140,6 +140,11 @@ public class ProviderSessionPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("api_key", key);
         result.put("base_url", "http://127.0.0.1:" + ApiGatewayService.PORT + "/v1");
+        boolean lanAccess = getContext().getSharedPreferences("api_hub", android.content.Context.MODE_PRIVATE)
+            .getBoolean("lan_access", false);
+        String lanIp = lanAccess ? getLanIPv4() : "";
+        result.put("lan_access", lanAccess);
+        result.put("lan_url", lanIp.isEmpty() ? "" : "http://" + lanIp + ":" + ApiGatewayService.PORT + "/v1");
         result.put("model", session.getProviderId() + "-web");
         result.put("status", "starting");
         return result;
@@ -169,7 +174,60 @@ public class ProviderSessionPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("running", ApiGatewayService.isRunning());
         result.put("base_url", "http://127.0.0.1:" + ApiGatewayService.PORT + "/v1");
+        boolean lanAccess = getContext().getSharedPreferences("api_hub", android.content.Context.MODE_PRIVATE)
+            .getBoolean("lan_access", false);
+        String lanIp = lanAccess ? getLanIPv4() : "";
+        result.put("lan_access", lanAccess);
+        result.put("lan_url", lanIp.isEmpty() ? "" : "http://" + lanIp + ":" + ApiGatewayService.PORT + "/v1");
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setLanAccess(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", false);
+        getContext().getSharedPreferences("api_hub", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("lan_access", enabled).apply();
+        boolean wasRunning = ApiGatewayService.isRunning();
+        if (wasRunning) {
+            try {
+                String key = ApiKeyStore.getOrCreate(getContext());
+                android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
+                intent.setAction(ApiGatewayService.ACTION_START);
+                intent.putExtra(ApiGatewayService.EXTRA_API_KEY, key);
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    getActivity().startForegroundService(intent);
+                } else {
+                    getActivity().startService(intent);
+                }
+            } catch (Exception error) {
+                call.reject("无法重启 API 服务以应用局域网设置", error);
+                return;
+            }
+        }
+        String lanIp = enabled ? getLanIPv4() : "";
+        JSObject result = new JSObject();
+        result.put("lan_access", enabled);
+        result.put("lan_url", lanIp.isEmpty() ? "" : "http://" + lanIp + ":" + ApiGatewayService.PORT + "/v1");
+        result.put("restarting", wasRunning);
+        call.resolve(result);
+    }
+
+    private String getLanIPv4() {
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> interfaces = java.net.NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                java.net.NetworkInterface network = interfaces.nextElement();
+                if (!network.isUp() || network.isLoopback()) continue;
+                java.util.Enumeration<java.net.InetAddress> addresses = network.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    java.net.InetAddress address = addresses.nextElement();
+                    if (address instanceof java.net.Inet4Address && !address.isLoopbackAddress()) {
+                        return address.getHostAddress();
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return "";
     }
 
     @PluginMethod
