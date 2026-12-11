@@ -163,7 +163,11 @@ public final class ApiGatewayServer extends NanoHTTPD {
         if (tools == null) tools = new JSONArray();
         if (tools.length() > 32) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "'tools' may contain at most 32 functions");
         JSONArray images;
-        try { images = extractImages(messages); } catch (Exception imageError) {
+        try {
+            images = extractImages(messages);
+            if (images.length() > 0 && !"deepseek".equals(providerSession.getProviderId()))
+                return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter", "Image input is currently supported only by the DeepSeek web adapter");
+        } catch (Exception imageError) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", imageError.getMessage());
         }
         String prompt = buildPrompt(messages, tools);
