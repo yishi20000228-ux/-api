@@ -425,7 +425,7 @@ public final class ProviderSessionWebView extends WebView {
         main.post(() -> evaluateJavascript(script, null));
     }
 
-    /** Provider-specific visible-UI adapters for Gemini, Qwen, Kimi and Doubao. */
+    /** Provider-specific visible-UI adapters for Claude, Gemini, Qwen, Kimi and Doubao. */
     public void sendDomesticProviderPrompt(String requestId, String prompt, StreamCallback callback) {
         sendDomesticProviderPrompt(requestId, prompt, new org.json.JSONArray(), callback);
     }
@@ -435,7 +435,12 @@ public final class ProviderSessionWebView extends WebView {
         final String messageSelector;
         final String sendSelector;
         final String stopSelector;
-        if ("gemini".equals(providerId)) {
+        if ("claude".equals(providerId)) {
+            inputSelector = "div[data-testid=chat-input] [contenteditable=true],[contenteditable=true],textarea";
+            messageSelector = "div.font-claude-response,[data-is-streaming]";
+            sendSelector = "button[aria-label*=Send i],button[data-testid=send-button]";
+            stopSelector = "button[data-testid=stop-button],button[aria-label*=Stop i]";
+        } else if ("gemini".equals(providerId)) {
             inputSelector = "rich-textarea [contenteditable=true],[contenteditable=true][role=textbox],textarea";
             messageSelector = "model-response .markdown,.model-response-text,message-content";
             sendSelector = "button[aria-label*=Send i],button[aria-label*=发送]";
@@ -460,7 +465,7 @@ public final class ProviderSessionWebView extends WebView {
             return;
         }
 
-        if (images != null && images.length() > 0 && !"gemini".equals(providerId) && !"doubao".equals(providerId) && !"kimi".equals(providerId)) {
+        if (images != null && images.length() > 0 && !"claude".equals(providerId) && !"gemini".equals(providerId) && !"doubao".equals(providerId) && !"kimi".equals(providerId)) {
             callback.onComplete("Image upload is not implemented for this provider");
             return;
         }
@@ -493,8 +498,10 @@ public final class ProviderSessionWebView extends WebView {
                 ? "const upload=document.querySelector('button:has(svg path[d*=\\\"M17.3977\\\"])');if(!visible(upload)){finish('Doubao attachment button is unavailable');return;}upload.click();await new Promise(resolve=>setTimeout(resolve,350));"
                 : "kimi".equals(providerId)
                     ? "const trigger=[...document.querySelectorAll('.icon-button.toolkit-trigger-btn,button[aria-label*=\\\"Attach\\\" i],button[aria-label*=\\\"Upload\\\" i],[data-testid*=\\\"attach\\\" i]')].find(visible);if(!trigger){finish('Kimi file upload menu button is unavailable');return;}trigger.click();await new Promise(resolve=>setTimeout(resolve,350));const items=[...document.querySelectorAll('label.toolkit-item,[role=menuitem],button')];const item=items.find(el=>visible(el)&&/add files\\s*&\\s*photos|upload or add files|upload files/i.test((el.innerText||'').trim()));if(!item){finish('Kimi upload menu has no supported file item');return;}item.click();await new Promise(resolve=>setTimeout(resolve,250));"
-                    : "const menu=[...document.querySelectorAll('gem-icon-button[aria-label=\\\"Upload & tools\\\"],button[aria-label=\\\"Upload & tools\\\"],[aria-label=\\\"Open upload file menu\\\"]')].find(visible);if(!menu){finish('Gemini upload menu is unavailable');return;}menu.click();await new Promise(resolve=>setTimeout(resolve,350));"
-                      + "const labels=[...document.querySelectorAll('[role=menuitem],button')];const upload=labels.find(el=>visible(el)&&/Upload files|Upload from computer|^Files$/i.test((el.innerText||'').trim()));if(!upload){finish('Gemini upload menu has no visible Files item');return;}upload.click();await new Promise(resolve=>setTimeout(resolve,250));")
+                    : "claude".equals(providerId)
+                        ? "const trigger=[...document.querySelectorAll('button[aria-label*=\\\"Attach\\\" i],button[aria-label*=\\\"Add\\\" i],button[title*=\\\"Attach\\\" i],button[aria-label*=\\\"附件\\\"],button[aria-label*=\\\"添加\\\"]')].find(visible);if(!trigger){finish('Claude attachment menu button is unavailable');return;}trigger.click();await new Promise(resolve=>setTimeout(resolve,350));const items=[...document.querySelectorAll('[role=menuitem],button,[role=button]')];const item=items.find(el=>visible(el)&&/upload or add files|upload files|上传文件|添加文件/i.test((el.innerText||'').trim()));if(!item){finish('Claude attachment menu has no supported upload item');return;}item.click();await new Promise(resolve=>setTimeout(resolve,250));"
+                        : "const menu=[...document.querySelectorAll('gem-icon-button[aria-label=\\\"Upload & tools\\\"],button[aria-label=\\\"Upload & tools\\\"],[aria-label=\\\"Open upload file menu\\\"]')].find(visible);if(!menu){finish('Gemini upload menu is unavailable');return;}menu.click();await new Promise(resolve=>setTimeout(resolve,350));"
+                          + "const labels=[...document.querySelectorAll('[role=menuitem],button')];const upload=labels.find(el=>visible(el)&&/Upload files|Upload from computer|^Files$/i.test((el.innerText||'').trim()));if(!upload){finish('Gemini upload menu has no visible Files item');return;}upload.click();await new Promise(resolve=>setTimeout(resolve,250));")
             + "const fileInput=document.querySelector('input[type=file]');if(!fileInput){finish('Provider file input is unavailable');return;}"
             + "const transfer=new DataTransfer();for(let n=0;n<imageSpecs.length;n++){const spec=imageSpecs[n];const binary=atob(spec.data);const bytes=new Uint8Array(binary.length);for(let k=0;k<binary.length;k++)bytes[k]=binary.charCodeAt(k);"
             + "const extMap={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','audio/wav':'wav','audio/x-wav':'wav','audio/mpeg':'mp3','audio/mp3':'mp3','audio/ogg':'ogg','audio/flac':'flac','audio/mp4':'m4a','audio/aac':'aac','audio/webm':'webm'};const ext=extMap[spec.mime];if(!ext)throw new Error('Unsupported provider attachment MIME: '+spec.mime);const filename=String(spec.name||((spec.mime.startsWith('audio/')?'api-audio-':'api-image-')+n+'.'+ext)).replace(/[^A-Za-z0-9._-]/g,'_');transfer.items.add(new File([bytes],filename,{type:spec.mime}));}"
