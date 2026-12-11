@@ -214,6 +214,15 @@ function updateStreamingAssistant() {
   if (content) content.innerHTML = renderMessageContent(state.messages[state.messages.length - 1]?.content || "");
   root.scrollTop = root.scrollHeight;
 }
+let streamingRenderQueued = false;
+function queueStreamingAssistantUpdate() {
+  if (streamingRenderQueued) return;
+  streamingRenderQueued = true;
+  requestAnimationFrame(() => {
+    streamingRenderQueued = false;
+    updateStreamingAssistant();
+  });
+}
 function renderMessages() {
   const root=$("#messages");
   if(state.messages.length>120) state.messages=state.messages.slice(-120);
@@ -281,7 +290,7 @@ async function sendChat(e) {
       body:JSON.stringify({model:$("#model-select").value,messages:requestMessages,stream:streaming})
     });
     if(streaming) {
-      await consumeSSE(response,(token)=>{assistant.content+=token;updateStreamingAssistant();});
+      await consumeSSE(response,(token)=>{assistant.content+=token;queueStreamingAssistantUpdate();});
     } else {
       const answer=response.choices?.[0]?.message?.content??"（模型没有返回文本内容）";
       assistant.content=typeof answer==="string"?answer:JSON.stringify(answer);
