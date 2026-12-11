@@ -101,6 +101,10 @@ public final class ApiGatewayServer extends NanoHTTPD {
 
         final JSONObject request;
         try {
+            String contentLength = session.getHeaders().get("content-length");
+            if (contentLength != null && Long.parseLong(contentLength) > MAX_BODY_BYTES) {
+                return jsonError(Response.Status.PAYLOAD_TOO_LARGE, "invalid_request_error", "Request body is too large");
+            }
             Map<String, String> files = new java.util.HashMap<>();
             session.parseBody(files);
             String raw = files.get("postData");
@@ -285,6 +289,10 @@ public final class ApiGatewayServer extends NanoHTTPD {
             root.put("choices", choices);
         } catch (Exception ignored) {}
         return root;
+    }
+
+    private String sseEvent(JSONObject data) {
+        return "data: " + data.toString() + "\\n\\n";
     }
 
     private JSONObject errorJson(String message) {
