@@ -96,6 +96,30 @@ try {
     throw new Error("Unsupported chat parameters were not rejected explicitly");
   }
 
+  const invalidToolSchema = await fetch(origin + "/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "chatgpt-web",
+      messages: [{ role: "user", content: "call the tool" }],
+      tools: [{ type: "function", function: { name: "lookup", parameters: { type: "string" } } }]
+    })
+  });
+  const invalidToolBody = await invalidToolSchema.json();
+  if (invalidToolSchema.status !== 400 || !String(invalidToolBody.error?.message || "").includes("object JSON schema")) {
+    throw new Error("Invalid function JSON schema was not rejected before provider execution");
+  }
+
+  const requiredWithoutTools = await fetch(origin + "/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "chatgpt-web", messages: [{ role: "user", content: "test" }], tool_choice: "required" })
+  });
+  const requiredBody = await requiredWithoutTools.json();
+  if (requiredWithoutTools.status !== 400 || !String(requiredBody.error?.message || "").includes("at least one function tool")) {
+    throw new Error("tool_choice required without tools was not rejected");
+  }
+
   const enableLan = await fetch(origin + "/api/runtime/network", {
     method: "POST",
     headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
