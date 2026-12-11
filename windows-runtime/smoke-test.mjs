@@ -74,8 +74,7 @@ try {
   });
   if (!stopResponse.ok) throw new Error("Authenticated shutdown endpoint failed");
   await exited;
-  process.stdout.write("Windows runtime smoke test passed: health, DPAPI-protected local key, auth rejection, unsupported-parameter rejection and shutdown.
-");
+  process.stdout.write("Windows runtime smoke test passed: health, DPAPI-protected local key, auth rejection, unsupported-parameter rejection and shutdown.\\n");
 } finally {
   if (child.exitCode === null) child.kill();
   await fs.rm(tempLocalAppData, { recursive: true, force: true });
