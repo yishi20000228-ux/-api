@@ -7,6 +7,13 @@ import { Dpapi, isPlatformSupported } from "@primno/dpapi";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const serverPath = path.join(root, "server.mjs");
+const serverSource = await fs.readFile(serverPath, "utf8");
+if (serverSource.includes("create-new-chat-button") || serverSource.includes("aria-label*=\\\"New chat")) {
+  throw new Error("Windows adapter must reuse the pinned provider conversation");
+}
+if (!serverSource.includes("pinned conversation history")) {
+  throw new Error("Windows adapter must avoid replaying the full API transcript into the pinned chat");
+}
 const tempLocalAppData = await fs.mkdtemp(path.join(os.tmpdir(), "api-hub-smoke-"));
 const origin = "http://127.0.0.1:3456";
 const legacyKey = "sk-local-" + "L".repeat(43);
