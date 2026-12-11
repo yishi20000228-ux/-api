@@ -41,6 +41,11 @@ jobs:
           ! grep -F 'newChatSelector' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'new Semaphore(1, true)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'setLanAccess' android-runtime/src/main/java/com/apihub/client/ProviderSessionPlugin.java
+          grep -F 'resetConversation' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'onResetDone' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'resetConversation' android-runtime/src/main/java/com/apihub/client/ProviderSessionPlugin.java
+          grep -F '清理上下文并删除旧会话' ui/index.html
+          grep -F 'ProviderSession?.resetConversation' ui/app.js
           grep -F 'extractToolCalls' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'completeImageChat' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'extractImages' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
