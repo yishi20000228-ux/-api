@@ -15,7 +15,7 @@ This is a personal QQ account integration, not QQ Open Platform / Official Bot.
 5. The Robot Center can stop the process it started, inspect its captured launcher output and open its local WebUI.
 6. Start AstrBot and open its WebUI at `http://127.0.0.1:6185/`.
 
-The API Hub desktop manager only launches the user-selected local distribution. It does not silently download or redistribute third-party QQ protocol binaries.
+The API Hub desktop manager only launches the user-selected local distribution. It does not silently download or redistribute third-party QQ protocol binaries. SnowLuma's currently published source-available license restricts commercial use and public distribution of derivatives, while its native add-on is separately proprietary; API Hub therefore does not bundle or republish those files.
 
 ## AstrBot OneBot configuration
 1. Open AstrBot **机器人 → 创建机器人** and select **OneBot v11**.
