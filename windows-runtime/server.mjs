@@ -1035,10 +1035,6 @@ async function handle(req, res) {
       streaming: { supported: true, transport: "server_sent_events" }
     });
   }
-  if (req.method === "POST" && route.startsWith("/v1/audio/")) {
-    if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
-    return apiError(res, 501, "unsupported_parameter", "Audio input and speech generation are not implemented for this website adapter");
-  }
   if (req.method === "GET" && route === "/v1/models") {
     if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
     if (conversationResetBlocked) return apiError(res, 503, "server_error", "Conversation reset is incomplete. Reset the provider conversation before using this session.");
