@@ -46,7 +46,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 providerSession.sendDeepSeekPrompt(requestId, prompt, images, callback);
             } else if ("chatgpt".equals(providerSession.getProviderId())) {
                 providerSession.sendChatGPTPrompt(requestId, prompt, images, callback);
-            } else if ("gemini".equals(providerSession.getProviderId()) || "doubao".equals(providerSession.getProviderId())) {
+            } else if ("gemini".equals(providerSession.getProviderId()) || "doubao".equals(providerSession.getProviderId())
+                    || "kimi".equals(providerSession.getProviderId())) {
                 providerSession.sendDomesticProviderPrompt(requestId, prompt, images, callback);
             } else {
                 callback.onComplete("Image upload is not implemented for this provider");
@@ -109,8 +110,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
         if ("GET".equals(method) && "/v1/capabilities".equals(path)) {
             JSONObject capabilities = new JSONObject();
             String provider = providerSession == null ? "" : providerSession.getProviderId();
-            boolean image = "deepseek".equals(provider) || "chatgpt".equals(provider) || "gemini".equals(provider) || "doubao".equals(provider);
-            boolean experimentalImage = "chatgpt".equals(provider) || "gemini".equals(provider) || "doubao".equals(provider);
+            boolean image = "deepseek".equals(provider) || "chatgpt".equals(provider) || "gemini".equals(provider) || "doubao".equals(provider) || "kimi".equals(provider);
+            boolean experimentalImage = "chatgpt".equals(provider) || "gemini".equals(provider) || "doubao".equals(provider) || "kimi".equals(provider);
             try {
                 capabilities.put("object", "api_capabilities");
                 capabilities.put("provider", provider);
@@ -329,7 +330,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             images = extractImages(messages);
             if (images.length() > 0 && !("deepseek".equals(providerSession.getProviderId())
                     || "chatgpt".equals(providerSession.getProviderId()) || "gemini".equals(providerSession.getProviderId())
-                    || "doubao".equals(providerSession.getProviderId())))
+                    || "doubao".equals(providerSession.getProviderId()) || "kimi".equals(providerSession.getProviderId())))
                 return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter", "Image input is currently implemented only for DeepSeek, ChatGPT, Gemini and Doubao web adapters");
         } catch (Exception imageError) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", imageError.getMessage());
