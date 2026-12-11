@@ -571,7 +571,12 @@ public class ProviderSessionPlugin extends Plugin {
 
     @PluginMethod
     public void readSnowLumaRuntimeLog(PluginCall call) {
-        call.resolve(logResult(new java.io.File(getContext().getFilesDir(), "snowluma-runtime.log")));
+        JSObject result = logResult(new java.io.File(getContext().getNoBackupFilesDir(), "snowluma-runtime.log"));
+        try {
+            String text = result.getString("text");
+            if (text != null) result.put("text", text.replaceAll("(?i)(initial credentials:\\s*user=\\S+\\s+password=)\\S+", "$1[REDACTED]"));
+        } catch (Exception ignored) {}
+        call.resolve(result);
     }
 
     private JSObject logResult(java.io.File file) {
@@ -616,7 +621,7 @@ public class ProviderSessionPlugin extends Plugin {
         }
         result.put("webUiPort", webUiPort);
         result.put("webUiUrl", "http://127.0.0.1:" + webUiPort);
-        result.put("logPath", new java.io.File(getContext().getFilesDir(), "snowluma-runtime.log").getAbsolutePath());
+        result.put("logPath", new java.io.File(getContext().getNoBackupFilesDir(), "snowluma-runtime.log").getAbsolutePath());
         call.resolve(result);
     }
 
