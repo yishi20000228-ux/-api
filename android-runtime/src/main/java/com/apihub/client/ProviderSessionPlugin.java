@@ -534,7 +534,7 @@ public class ProviderSessionPlugin extends Plugin {
         }, "api-hub-snowluma-consent").start();
     }
 
-    private JSObject toJSObject(org.json.JSONObject source) {
+    private JSObject toJSObject(org.json.JSONObject source) throws org.json.JSONException {
         JSObject result = new JSObject();
         java.util.Iterator<String> keys = source.keys();
         while (keys.hasNext()) {
