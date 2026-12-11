@@ -42,7 +42,7 @@ dependencies = [
 ]
 missing = [dependency for dependency in dependencies if dependency not in gradle_text]
 if missing:
-    match = re.search(r"dependencies\\s*\\{", gradle_text)
+    match = re.search(r"dependencies\s*\{", gradle_text)
     if not match:
         raise SystemExit("Could not locate dependencies block in generated Android build.gradle.")
     gradle_text = gradle_text[:match.end()] + chr(10) + "    " + chr(10).join(missing) + gradle_text[match.end():]
