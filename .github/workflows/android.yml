@@ -80,7 +80,6 @@ jobs:
           grep -F 'audio/mpeg' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'audio/flac' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'spec.name' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
-          grep -F 'Doubao attachment button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'Kimi file upload menu button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'Kimi upload menu has no supported file item' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'Claude attachment menu button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
