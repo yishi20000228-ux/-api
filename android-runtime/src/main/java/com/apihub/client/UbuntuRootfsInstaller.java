@@ -153,7 +153,12 @@ public final class UbuntuRootfsInstaller {
 
     private static void deleteTree(File file) {
         if (!file.exists()) return;
-        if (file.isDirectory() && !android.system.OsConstants.S_ISLNK(file.lastModified())) {
+        boolean directory = false;
+        try {
+            android.system.StructStat stat = Os.lstat(file.getAbsolutePath());
+            directory = android.system.OsConstants.S_ISDIR(stat.st_mode);
+        } catch (Exception ignored) {}
+        if (directory) {
             File[] children = file.listFiles();
             if (children != null) for (File child : children) deleteTree(child);
         }
