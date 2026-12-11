@@ -176,6 +176,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Expected multipart/form-data with model and file fields");
         }
         Map<String, String> uploaded = new java.util.HashMap<>();
+        String requestId = null;
+        boolean acquired = false;
         try {
             String contentLength = session.getHeaders().get("content-length");
             if (contentLength != null && Long.parseLong(contentLength) > MAX_BODY_BYTES) {
@@ -237,9 +239,10 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 + (language == null || language.trim().isEmpty() ? "" : " The expected language is " + language + ".");
             String userPrompt = guidance;
             if (userPrompt != null && !userPrompt.trim().isEmpty()) prompt += " Additional transcription guidance: " + userPrompt;
-            String requestId = "audio-" + UUID.randomUUID().toString().replace("-", "");
+            requestId = "audio-" + UUID.randomUUID().toString().replace("-", "");
             if (!chatSemaphore.tryAcquire(190, TimeUnit.SECONDS)) return jsonError(Response.Status.REQUEST_TIMEOUT, "rate_limit_error", "Timed out waiting for the provider session queue");
-            try {
+            acquired = true;
+            {
                 CountDownLatch done = new CountDownLatch(1);
                 StringBuilder text = new StringBuilder();
                 AtomicReference<String> error = new AtomicReference<>("");
@@ -248,9 +251,15 @@ public final class ApiGatewayServer extends NanoHTTPD {
                     @Override public void onChunk(String chunk) { synchronized (text) { text.append(chunk); } }
                     @Override public void onComplete(String message) { if (message != null && !message.isEmpty()) error.set(message); done.countDown(); }
                 });
-                if (!done.await(190, TimeUnit.SECONDS)) {
+                try {
+                    if (!done.await(190, TimeUnit.SECONDS)) {
+                        providerSession.cancel(requestId);
+                        return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Gemini transcription timed out");
+                    }
+                } catch (InterruptedException interrupted) {
                     providerSession.cancel(requestId);
-                    return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Gemini transcription timed out");
+                    Thread.currentThread().interrupt();
+                    return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Gemini transcription was interrupted and cancelled");
                 }
                 if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
                 String transcript;
@@ -263,12 +272,15 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 JSONObject result = new JSONObject();
                 result.put("text", transcript);
                 return json(Response.Status.OK, result);
-            } finally {
-                chatSemaphore.release();
             }
+        } catch (InterruptedException interrupted) {
+            if (requestId != null) providerSession.cancel(requestId);
+            Thread.currentThread().interrupt();
+            return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Gemini transcription was interrupted and cancelled");
         } catch (Exception error) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Could not read multipart audio upload: " + String.valueOf(error.getMessage()));
         } finally {
+            if (acquired) chatSemaphore.release();
             String temp = uploaded.get("file");
             if (temp != null) try { new java.io.File(temp).delete(); } catch (Exception ignored) {}
         }
