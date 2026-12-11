@@ -6,7 +6,8 @@
 
 ## 当前实现
 
-- LiteLLM Proxy：统一 OpenAI 兼容 API 路由。\n- Web-to-API：可选集成 Token-Free Gateway，将 ChatGPT、Claude、DeepSeek、豆包、Gemini、Kimi、Qwen 等已授权网页会话映射为 API Hub 模型别名；浏览器会话和密钥保留在本机。
+- LiteLLM Proxy：统一 OpenAI 兼容 API 路由。
+- Web-to-API：可选集成 Token-Free Gateway，将 ChatGPT、Claude、DeepSeek、豆包、Gemini、Kimi、Qwen 等已授权网页会话映射为 API Hub 模型别名；浏览器会话和密钥保留在本机。
 - 独立 Provider 配置：最多配置 8 个 OpenAI-compatible API 上游，凭证保存在本机 `.env`。
 - Ollama：可选本地推理服务，独立 Docker 容器。
 - Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、单条读取、写入、搜索、导出和删除。
