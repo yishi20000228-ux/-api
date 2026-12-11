@@ -167,13 +167,16 @@ public final class ProviderSessionWebView extends WebView {
         try {
             JSONObject headers = new JSONObject(headersJson == null ? "{}" : headersJson);
             String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";try{"
+                + "window.__apiHubAborters=window.__apiHubAborters||{};"
+                + "const ctl=new AbortController();window.__apiHubAborters[id]=ctl;"
                 + "const r=await fetch(" + JSONObject.quote(path) + ",{"
+                + "redirect:'error',signal:ctl.signal,"
                 + "method:" + JSONObject.quote(method == null ? "POST" : method.toUpperCase()) + ","
                 + "headers:" + headers.toString() + ",credentials:'include',"
                 + (body == null ? "" : "body:" + JSONObject.quote(body) + ",")
                 + "});"
                 + "if(!r.ok){delete window.__apiHubAborters[id];ApiHubNative.onStreamDone(id,'HTTP '+r.status+': '+(await r.text()));return;}"
-                + "if(!r.body){ApiHubNative.onStreamDone(id,'Response has no stream body');return;}"
+                + "if(!r.body){delete window.__apiHubAborters[id];ApiHubNative.onStreamDone(id,'Response has no stream body');return;}"
                 + "const reader=r.body.getReader();const decoder=new TextDecoder();"
                 + "while(true){const x=await reader.read();if(x.done)break;"
                 + "ApiHubNative.onStreamChunk(id,decoder.decode(x.value,{stream:true}));}"
