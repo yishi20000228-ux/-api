@@ -51,7 +51,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
 
     private final String apiKey;
     private final ProviderSessionWebView providerSession;
-    private final Semaphore chatSemaphore = new Semaphore(1);
+    private final Semaphore chatSemaphore = new Semaphore(1, true);
 
     public ApiGatewayServer(int port, String apiKey, ProviderSessionWebView providerSession) {
         super("127.0.0.1", port);
@@ -166,9 +166,14 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
 
         String requestId = "chatcmpl-" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
-        if (!chatSemaphore.tryAcquire()) {
-            return jsonError(Response.Status.TOO_MANY_REQUESTS, "rate_limit_error",
-                "The local website session is busy. Retry after the active request finishes.");
+        try {
+            if (!chatSemaphore.tryAcquire(190, TimeUnit.SECONDS)) {
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "rate_limit_error",
+                    "Timed out waiting for the provider session queue.");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Request interrupted while waiting in queue");
         }
         if (request.optBoolean("stream", false)) return streamChat(requestId, prompt);
         return completeChat(requestId, prompt);
