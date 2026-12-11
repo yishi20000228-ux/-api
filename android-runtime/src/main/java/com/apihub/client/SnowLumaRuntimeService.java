@@ -10,9 +10,6 @@ import android.os.Build;
 import android.os.StatFs;
 import android.os.IBinder;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -111,6 +108,9 @@ public final class SnowLumaRuntimeService extends Service {
             + "ln -sf /opt/node-v24.24.0/bin/npm /usr/local/bin/npm; "
             + "ln -sf /opt/node-v24.24.0/bin/npx /usr/local/bin/npx; "
             + "node --version; "
+            + "test -x /manager/extensions/desktop/guest-compat; test -f /manager/extensions/desktop/libguest-compat.so; "
+            + "test -f /root/SnowLuma/native/snowluma-linux-arm64.so; "
+            + "/usr/bin/python3 /manager/extensions/desktop/guest-compat configure --library /root/SnowLuma/native/snowluma-linux-arm64.so --symbol snowluma_linux_hook_start_dynamic --wait-module wrapper.node; "
             + "mkdir -p /root/SnowLuma/config; "
             + "if [ \"$fresh\" -eq 1 ]; then "
             + "if [ ! -f /root/SnowLuma/config/runtime.json ]; then printf '%s' 'eyJ3ZWJ1aVBvcnQiOjUwOTl9' | base64 -d > /root/SnowLuma/config/runtime.json; fi; "
