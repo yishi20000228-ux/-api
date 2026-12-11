@@ -1,32 +1,30 @@
-# Android API 控制台快速开始
+# Android standalone API Hub quick start
 
-Android APK 是 API Hub 的移动控制台，不是聊天客户端，也不会在手机本机启动网页会话转换服务。它用于连接、查看和测试你已经运行的 API Hub 网关。
+This Android build runs its own API server on the phone. It does not connect to the Windows installation and does not require an upstream API key, Docker, LiteLLM, TFG, or a cloud relay.
 
-## 1. 安装 APK
+## First use
 
-从 GitHub Actions 的 Android APK 工作流下载 `api-hub-android-debug-apk` 工件，解压后安装 `app-debug.apk`。这是 debug 构建，不是 Play 商店发布版。
+1. Install the APK and open API Hub.
+2. Select ChatGPT or DeepSeek.
+3. Tap **网页登录** and complete the provider's normal official sign-in in the in-app browser.
+4. Tap **完成登录并启动 API**. The app creates its own local API key and starts the foreground service.
+5. Copy the Base URL and API key from the dashboard.
 
-## 2. 连接 Windows API Hub
+## API connection
 
-1. 在 Windows 电脑上按 `docs/QUICKSTART-WINDOWS.md` 启动 API Hub。
-2. 确认手机和电脑连接同一个可信 Wi-Fi。
-3. 打开 Android API Hub，在「网关连接」填写电脑的局域网管理地址，例如 `http://192.168.1.20:8080`。
-4. 粘贴 Windows 启动脚本显示的 **API Hub client key**。不要填写上游模型密钥、`TFG_API_KEY` 或 `LITELLM_MASTER_KEY`。
-5. 点击「保存并验证」。成功后会自动读取模型列表。
+- Base URL: http://127.0.0.1:3456/v1
+- Models: chatgpt-web, deepseek-web (the selected provider is exposed)
+- Endpoints: GET /v1/models and POST /v1/chat/completions
+- Supports JSON responses and SSE streaming.
 
-手机连接电脑网关时，需要在 Windows 防火墙中仅允许可信的专用网络访问 UI/API 端口；不要把网关端口映射到公网。HTTP 局域网传输会暴露密钥，请只在可信网络中使用。
+Use the same phone's client app and point it at the Base URL above. Use the API Hub-generated key as the Bearer token. The API server binds to loopback only; another device cannot connect unless a future explicit LAN option is added.
 
-## 3. 使用 API 控制台
+## Privacy and limitations
 
-- 在「概览与接口」查看网关健康状态和已发布模型。
-- 点击「复制」获取第三方客户端需要的 Base URL 和 API Key。
-- 点击「复制 cURL 示例」，可快速验证命令行调用。
-- 「接口调试」允许编辑原始 JSON 请求并查看 JSON 或 SSE 原始响应；测试请求不会保存聊天历史。
-- 在「网关连接」可重新验证连接或清除本机密钥。
-
-## 4. 本机数据与安全
-
-- Android API Hub client key 使用系统 Android Keystore 安全存储；如果安全存储插件不可用，应用会拒绝保存密钥。
-- 手机与电脑的配置相互独立，不自动同步。
-- 不要将 API Hub client key 分享给他人，也不要暴露 4010、3456 或 Chrome CDP 9222。
-- 本 APK 是 API 控制台客户端；Android 本机独立运行网页会话转换服务并提供 `/v1` API 尚未实现。
+- Provider cookies remain in the app-owned WebView cookie store.
+- The local API key is encrypted with Android Keystore.
+- No cookies or provider tokens are sent to an API Hub cloud server.
+- CAPTCHA, MFA, login challenges and provider usage limits are handled normally; the app does not bypass them.
+- ChatGPT and DeepSeek are the only website adapters wired in this build. Claude, Doubao, Gemini, Kimi and Qwen are not yet API-ready.
+- Tool calling, image input and unsupported generation parameters are rejected.
+- Android may stop the service under memory pressure or after a force-stop. Relaunch the app and sign in again if the local API is unavailable.
