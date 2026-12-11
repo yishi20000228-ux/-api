@@ -57,7 +57,7 @@ jobs:
           grep -F 'value="gemini"' ui/index.html
           grep -F 'public void sendChatGPTPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'public void sendDomesticProviderPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
-          grep -F 'Image input is currently implemented only for DeepSeek, ChatGPT and Gemini' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'Image input is currently implemented only for DeepSeek, ChatGPT, Gemini and Doubao' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'MAX_BODY_BYTES = 28 * 1024 * 1024' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'validateToolSchema' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'tool_choice required needs at least one function tool' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
@@ -69,6 +69,8 @@ jobs:
           grep -F 'audio/mpeg' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'audio/flac' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'spec.name' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'Doubao attachment button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F '"doubao".equals(provider)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'attachmentSpecs' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
       - name: Verify npm dependency advisories
         run: |
