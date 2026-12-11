@@ -29,7 +29,7 @@ Image input accepts base64 data URLs only. Tool and image responses may be buffe
 
 ## Conversation context
 
-The selected website conversation is reused between API requests. The dashboard can delete and recreate the current conversation for ChatGPT, DeepSeek and Claude. The action is irreversible and only reports success after the page confirms deletion and a blank new conversation. Other providers return an explicit unsupported error.
+The selected website conversation is reused between API requests. The dashboard attempts to delete and recreate the current conversation for ChatGPT, DeepSeek, Claude, Doubao, Gemini, Kimi and Qwen using each provider's visible UI. The action is irreversible and only reports success after the page confirms deletion and a blank new conversation. If a conversation ID, matching sidebar row, delete action or blank state cannot be verified, it fails closed.
 
 ## Security
 
