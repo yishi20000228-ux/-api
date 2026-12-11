@@ -192,7 +192,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
             JSONArray selected = new JSONArray();
             for (int i = 0; i < tools.length(); i++) {
                 JSONObject tool = tools.optJSONObject(i);
-                if (tool != null && chosenName.equals(tool.optJSONObject("function").optString("name"))) selected.put(tool);
+                JSONObject fn = tool == null ? null : tool.optJSONObject("function");
+                if (fn != null && chosenName.equals(fn.optString("name"))) selected.put(tool);
             }
             tools = selected;
         }
