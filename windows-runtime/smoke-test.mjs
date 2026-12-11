@@ -28,6 +28,9 @@ if (!serverSource.includes("collectImageInputs") || !serverSource.includes("atta
 if (!serverSource.includes("handleAudioTranscription") || !serverSource.includes("readMultipartForm")) {
   throw new Error("Windows adapter must expose Gemini multipart audio transcription");
 }
+if (!serverSource.includes('selectedProvider === "deepseek" ? "implemented" : "unsupported"')) {
+  throw new Error("Windows capability discovery must not label unsupported providers as implemented");
+}
 if (!serverSource.includes("async function waitWithCancellation") ||
     !serverSource.includes("await waitWithCancellation(current, settle, signal)") ||
     !serverSource.includes("await waitWithCancellation(current, 500, signal)")) {
