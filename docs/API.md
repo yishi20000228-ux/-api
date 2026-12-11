@@ -46,8 +46,8 @@ The gateway accepts the client bearer key and forwards supported OpenAI-compatib
 - Adds a request ID when the client does not supply a valid `X-Request-ID`, forwards it upstream, and returns it in the response.
 - Limits request bodies to 10 MiB by default (`MAX_REQUEST_BYTES`).
 - Passes SSE through without buffering, closes upstream resources on disconnect, and emits an in-band SSE error if no chunk arrives within `STREAM_IDLE_TIMEOUT_SECONDS`.
-- Retrieves relevant memories and injects them as explicitly untrusted context by default.
-- Can disable recall for one request with `X-Memory-Recall: false`.
+- Preserves normal model API semantics by keeping memory recall **off by default**. A client must explicitly send `X-Memory-Recall: true` to inject local memories as untrusted context.
+- `X-Memory-Recall: false` (or omitting the header) guarantees no memory injection for that request.
 - Saves only the latest user text when `X-Memory-Capture: true` is set and the request succeeds with a non-streaming response. The memory write runs after the model response is sent, so optional capture latency is not added to the response path. Capture is opt-in in the UI and filters common secret-like patterns; this is a safety filter, not a complete DLP system.
 - Uses separate model and memory HTTP connection pools. Model calls are limited to `UPSTREAM_MAX_CONCURRENCY` in-flight requests per gateway worker (default 48); if the slot is not available within `UPSTREAM_QUEUE_TIMEOUT_SECONDS` (default 0.25s), the gateway returns an OpenAI-style `429` with `Retry-After: 1`. A streaming request holds its slot until the stream ends, times out, or is closed.
 
@@ -109,3 +109,21 @@ API Hub can route model aliases through a local Token-Free Gateway instance. Thi
 - `TFG_MODELS=<comma-separated exact IDs from TFG /v1/models>`
 
 The config generator creates `web-<model-id>` aliases and routes them through LiteLLM. Clients continue to use the normal API Hub endpoint `http://127.0.0.1:4010/v1` with `API_HUB_KEY`. Never expose Chrome CDP (9222); keep TFG on loopback. Setup and platform limitations: [WEB-TO-API-GATEWAY.md](WEB-TO-API-GATEWAY.md).
+
+## Web-session conversion versus official model APIs
+
+The outer API contract is OpenAI-compatible, but the upstream execution method is different. An official provider API is a first-party machine interface; a web-session adapter drives the provider's signed-in website and translates the result. The adapter is therefore a compatibility layer, not a way to turn a website into the provider's full official API.
+
+| Capability | Official provider API | Browser-session conversion |
+|---|---|---|
+| Chat Completions | Native, provider-documented | Normalized by the adapter; website changes can break it |
+| Streaming | Native token/event stream where supported | Reconstructed from browser response; timing and chunk boundaries vary |
+| Tool/function calling | Native structured tool protocol where supported | Converted into prompt instructions and parsed from generated text; less deterministic |
+| Images / vision | Available on supported models | Not guaranteed; current adapter extracts text parts and does not forward image payloads |
+| Token usage / billing | Provider-reported usage and official billing | Estimated from text; not authoritative billing data |
+| Embeddings, audio, video, fine-tuning, batch, Responses API | Depends on provider's documented endpoints | Not provided by the current web-session Chat Completions implementation |
+| Reliability / limits | Published API behavior, API credentials, documented quotas | Depends on browser session, website UI, account entitlements and website-side limits |
+
+**What API Hub normalizes:** API key authentication at the gateway, model aliases, `GET /v1/models`, `POST /v1/chat/completions`, JSON responses and SSE transport. The model's actual capabilities still depend on its upstream adapter.
+
+For broadest compatibility today, use `POST /v1/chat/completions`. Do not assume a `web-*` model supports vision, exact token accounting, strict JSON schema, embeddings or every OpenAI endpoint. Prefer an official provider API route when you need those guarantees. Protocol compatibility does not make upstream implementations identical.
