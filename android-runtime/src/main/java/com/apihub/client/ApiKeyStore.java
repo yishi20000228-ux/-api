@@ -26,7 +26,10 @@ public final class ApiKeyStore {
         SharedPreferences prefs = context.getApplicationContext()
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String saved = prefs.getString(KEY_NAME, null);
-        if (saved != null && !saved.isEmpty()) return decrypt(saved);
+        if (saved != null && !saved.isEmpty()) {
+            try { return decrypt(saved); }
+            catch (Exception invalidStoredKey) { prefs.edit().remove(KEY_NAME).apply(); }
+        }
 
         byte[] raw = new byte[32];
         new SecureRandom().nextBytes(raw);
