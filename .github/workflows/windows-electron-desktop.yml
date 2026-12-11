@@ -15,8 +15,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: windows-runtime/electron/package-lock.json
       - name: Install API runtime dependencies
         run: npm install --prefix windows-runtime --omit=dev
       - name: Bundle Node runtime
