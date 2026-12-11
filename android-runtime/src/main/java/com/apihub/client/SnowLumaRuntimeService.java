@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
+import android.os.StatFs;
 import android.os.IBinder;
 
 import java.io.File;
@@ -73,6 +74,8 @@ public final class SnowLumaRuntimeService extends Service {
         if (running || installing) throw new IOException("SnowLuma 已运行或正在安装");
         installing = true;
         File rootfs = rootfs();
+        StatFs storage = new StatFs(getFilesDir().getAbsolutePath());
+        if (storage.getAvailableBytes() < 450L * 1024L * 1024L) throw new IOException("可用空间不足，安装 SnowLuma 至少需要约 450 MB 空间");
         File proot = proot();
         File loader = loader();
         if (!new File(rootfs, "bin/bash").isFile()) throw new IOException("请先安装 Ubuntu 运行环境");
@@ -91,6 +94,7 @@ public final class SnowLumaRuntimeService extends Service {
             + "case \"$first\" in */*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma --strip-components=1 ;; "
             + "*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma ;; esac; "
             + "test -f /root/SnowLuma/launcher.sh; chmod 700 /root/SnowLuma/launcher.sh; "
+            + "apt-get update; apt-get install -y ca-certificates libstdc++6 libatomic1; "
             + "mkdir -p /root/SnowLuma/config; "
             + "if [ ! -f /root/SnowLuma/config/onebot.json ]; then "
             + "printf '%s' 'eyJuZXR3b3JrcyI6eyJ3c0NsaWVudHMiOlt7Im5hbWUiOiJhcGktaHViLWFzdHJib3QiLCJ1cmwiOiJ3czovLzEyNy4wLjAuMTo2MTk5L3dzIiwicm9sZSI6IlVuaXZlcnNhbCIsInJlY29ubmVjdEludGVydmFsTXMiOjUwMDAsIm1lc3NhZ2VGb3JtYXQiOiJhcnJheSIsInJlcG9ydFNlbGZNZXNzYWdlIjpmYWxzZX1dfX0=' | base64 -d > /root/SnowLuma/config/onebot.json; fi";
