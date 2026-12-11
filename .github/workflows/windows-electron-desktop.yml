@@ -1,0 +1,38 @@
+name: Windows Native Desktop Client
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/windows-electron-desktop]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: windows-runtime/electron/package-lock.json
+      - name: Install API runtime dependencies
+        run: npm install --prefix windows-runtime --omit=dev
+      - name: Bundle Node runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/runtime | Out-Null
+          Copy-Item (Get-Command node.exe).Source dist/runtime/node.exe
+      - name: Install desktop dependencies
+        working-directory: windows-runtime/electron
+        run: npm install
+      - name: Build native Windows installer and portable app
+        working-directory: windows-runtime/electron
+        run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-hub-windows-native-desktop
+          path: dist/electron/*
+          if-no-files-found: error
+          retention-days: 14
