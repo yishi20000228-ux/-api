@@ -38,7 +38,7 @@ Windows and Android provide an **experimental Gemini-only** `POST /v1/audio/tran
 
 The dashboard exposes **Clear context and delete old conversation**. This is separate from OpenAI message-history replay: the provider website itself owns the active conversation context.
 
-- Android invokes the app-owned WebView's visible-UI reset flow. It identifies the current conversation, uses the provider's visible conversation menu to delete it, opens a clean conversation and verifies that the old ID and messages are gone.
+- Android attempts the app-owned WebView's visible-UI reset flow for all seven providers. It identifies the current conversation, uses the provider's visible conversation menu to delete it, opens a clean conversation and verifies that the old ID and messages are gone; unsupported or ambiguous page states fail closed.
 - Windows attempts the visible-UI delete-and-recreate flow for all seven providers, with provider-specific URL/message/composer detection; unsupported or ambiguous page states fail closed instead of claiming deletion succeeded.
 - If the UI cannot identify the current conversation, find its menu, confirm deletion, or verify a blank new conversation, reset fails closed. Android keeps the API service stopped on failure; Windows blocks subsequent requests until reset succeeds.
 - The provider's deletion operation is irreversible from API Hub. The confirmation dialog warns the user before the action.
