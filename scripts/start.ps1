@@ -78,7 +78,7 @@ if ($envValues["TFG_ENABLED"] -match "^(?i:true|1|yes)$") {
     if (-not (Get-Command token-free-gateway -ErrorAction SilentlyContinue)) {
         throw "Token-Free Gateway is enabled but not installed. Run .\\scripts\\setup-web-gateway.ps1 first."
     }
-    if ([string]::IsNullOrWhiteSpace($envValues["TFG_API_KEY"])) {
+    if ([string]::IsNullOrWhiteSpace($envValues["TFG_API_KEY"]) -or $envValues["TFG_API_KEY"].Length -lt 32 -or $envValues["TFG_API_KEY"] -match "change-this") {
         $envValues["TFG_API_KEY"] = New-LocalSecret
         $foundTfgKey = $false
         for ($i = 0; $i -lt $envLines.Count; $i++) {
