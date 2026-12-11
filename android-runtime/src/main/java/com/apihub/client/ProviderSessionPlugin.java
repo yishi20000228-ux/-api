@@ -519,6 +519,22 @@ public class ProviderSessionPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void acceptSnowLumaAgreements(PluginCall call) {
+        Integer requestedPort = call.getInt("port");
+        final int port = requestedPort == null ? 5099 : requestedPort;
+        new Thread(() -> {
+            try {
+                JSObject result = JSObject.fromJSONObject(
+                    SnowLumaWebUiClient.acceptAgreements(getContext(), port)
+                );
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject(error.getMessage() == null ? "SnowLuma 协议确认失败" : error.getMessage(), error);
+            }
+        }, "api-hub-snowluma-consent").start();
+    }
+
+    @PluginMethod
     public void installSnowLumaRuntime(PluginCall call) {
         startSnowLumaAction(call, SnowLumaRuntimeService.ACTION_INSTALL);
     }
