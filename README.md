@@ -18,6 +18,10 @@
 - 网关资源隔离：模型请求与记忆/健康检查使用独立 HTTP 连接池；模型上游有每进程并发上限，超载时短暂等待后返回标准 429 + Retry-After，SSE 流在结束/断开/超时后释放并发槽。
 - 可观测性：4010 网关提供需要 API Hub key 的 Prometheus `/metrics`，只暴露低基数聚合指标，不记录 prompt、completion、密钥或原始 URL。
 
+## 复用已有 Windows 环境
+
+如果电脑上已经运行 Token-Free Gateway、OCS adapter、Doubao API 和本地题库，不要重复安装或重新授权。先运行 `scripts/diagnose-local-stack.ps1` 检查现有服务，再按 [已有服务接入说明](docs/REUSE-EXISTING-WINDOWS-STACK.md) 配置复用。该检查不会重启或修改现有服务。
+
 ## 快速开始
 
 按 `docs/QUICKSTART-WINDOWS.md` 配置。首次运行 `scripts/start.ps1` 会自动生成 API Hub 客户端密钥、LiteLLM 管理密钥和记忆服务密钥；只把打印出的 API Hub key 填入 UI、Android 和 4010 端口客户端。启动后打开 `http://127.0.0.1:8080` 使用图形界面。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型（默认 qwen2.5:3b，需要下载模型权重）。
