@@ -15,9 +15,10 @@
 - 可选记忆中间件：外部 API 请求默认不注入记忆；调用方显式传入 `X-Memory-Recall: true` 才会检索并注入。记忆捕获也必须由调用方单独 opt-in。
 - API 网关控制台 / PWA：只保留 API 概览、网关连接设置、真实模型列表、Base URL / API Key / cURL 一键复制、JSON/SSE 原始请求调试和连接诊断。没有聊天窗口、聊天记录或聊天导航。Windows 可通过 Edge 安装。
 - 本机 JSON 备份与恢复：单个 versioned JSON 文件，包含记忆和普通设置；API Key、Token、密钥不进入备份；导入前校验，网关记忆恢复使用 SQLite 原子事务。
-- Android 独立运行时：APK 在手机本机启动前台 API 服务和 NanoHTTPD，默认绑定 `127.0.0.1:3456`；可在设置中显式开启局域网监听；通过 app-owned WebView 登录 ChatGPT、DeepSeek、Claude、豆包、Kimi 或 Qwen，提供 `/v1/models`、`/v1/chat/completions` JSON 与 SSE。API Key 使用 Android Keystore 加密。手机端不依赖 Windows、Docker、LiteLLM、TFG 或云中继。Gemini 尚未接入。
-- Windows 独立运行时：另有便携 ZIP，内置 Node 运行时和 Playwright Core，调用本机 Chrome/Edge 的独立浏览器配置文件，提供 ChatGPT、DeepSeek、Claude 网页会话 API。它与 Android APK 分别运行、分别保存登录态和 API Key，不互相依赖。原 Docker Compose/LiteLLM 方案仍可作为另一种本地部署方式。
+- Android 独立运行时：APK 在手机本机启动前台 API 服务和 NanoHTTPD，默认绑定 `127.0.0.1:3456`；可在设置中显式开启局域网监听；通过 app-owned WebView 登录 ChatGPT、Claude、DeepSeek、豆包、Gemini、Kimi 或 Qwen，提供 `/v1/models`、`/v1/chat/completions` JSON 与 SSE。API Key 使用 Android Keystore 加密。手机端不依赖 Windows、Docker、LiteLLM、TFG 或云中继。图片输入目前仅 DeepSeek 为已实现路径，ChatGPT、Gemini、豆包为实验性可见 UI 上传；音频仅 Gemini 实验性转写。
+- Windows 独立运行时：另有便携 ZIP，内置 Node 运行时和 Playwright Core，调用本机 Chrome/Edge 的独立浏览器配置文件，提供 ChatGPT、Claude、DeepSeek、豆包、Gemini、Kimi、Qwen 七家网页会话 API。图片输入：DeepSeek 已实现，ChatGPT、Gemini、豆包为实验性上传；音频仅 Gemini 实验性转写。它与 Android APK 分别运行、分别保存登录态和 API Key，不互相依赖。原 Docker Compose/LiteLLM 方案仍可作为另一种本地部署方式。
 
+- 会话隔离：网页会话本身保存上游上下文；控制台提供“清理上下文并删除旧会话”操作。只有服务商网页明确确认旧会话删除且新会话为空时才报告成功；无法确认时停止 API 服务，避免把旧上下文带入后续请求。Windows 当前仅对 ChatGPT、DeepSeek、Claude 提供已实现的安全删除流程；Android 通过 WebView 可见 UI 执行并验证，具体是否成功取决于服务商当前页面结构。
 - Web 浏览器中的 API 密钥仅保存在当前会话；Android 使用系统 Keystore。控制台不保存 API 请求历史或聊天内容。记忆服务密钥仍留在 Docker 内部，不暴露给客户端。
 - Docker Compose：独立启动 UI、API、记忆服务和聊天网关，默认仅监听本机。
 - 网关资源隔离：模型请求与记忆/健康检查使用独立 HTTP 连接池；模型上游有每进程并发上限，超载时短暂等待后返回标准 429 + Retry-After，SSE 流在结束/断开/超时后释放并发槽。
