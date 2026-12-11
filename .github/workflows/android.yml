@@ -71,6 +71,8 @@ jobs:
           grep -F 'audio/flac' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'spec.name' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'Doubao attachment button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'for(let n=0;n<imageSpecs.length;n++)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          ! grep -F 'attachmentSpecs.length' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F '"doubao".equals(provider)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'attachmentSpecs' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
       - name: Verify npm dependency advisories
