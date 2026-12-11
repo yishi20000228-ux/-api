@@ -23,7 +23,7 @@ function providerUrl(provider) {
 }
 
 function modelId() { return selectedProvider + "-web"; }
-const MAX_BODY = 1024 * 1024;
+const MAX_BODY = 20 * 1024 * 1024;
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -159,23 +159,110 @@ async function openLogin(provider = "chatgpt") {
   return { opened: true, provider, url: current.url() };
 }
 
-function buildPrompt(messages) {
+function buildPrompt(messages, tools = []) {
   if (!Array.isArray(messages) || messages.length === 0) throw new Error("messages must be a non-empty array");
   const systems = [];
   let latestUser = "";
+  const toolResults = [];
   for (const message of messages) {
-    if (!message || !["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string") {
-      throw new Error("仅支持纯文本 system、user、assistant 消息");
+    if (!message || !["system", "user", "assistant", "tool"].includes(message.role)) throw new Error("Unsupported message role");
+    if (message.role === "system" && typeof message.content === "string" && message.content.trim()) systems.push(message.content);
+    if (message.role === "user") {
+      if (typeof message.content === "string") latestUser = message.content;
+      else if (Array.isArray(message.content)) {
+        latestUser = message.content.filter(part => part?.type === "text" && typeof part.text === "string").map(part => part.text).join("\n");
+        if (!latestUser.trim() && message.content.some(part => part?.type === "image_url")) latestUser = "Please inspect the attached image(s) and answer the user's question.";
+        if (message.content.some(part => !["text", "image_url"].includes(part?.type))) throw new Error("Unsupported multimodal message part");
+      } else throw new Error("Message content must be text or an array of text/image_url parts");
     }
-    if (message.role === "system" && message.content.trim()) systems.push(message.content);
-    if (message.role === "user") latestUser = message.content;
+    if (message.role === "tool") toolResults.push("Tool result (" + String(message.name || message.tool_call_id || "tool") + "):\n" + (typeof message.content === "string" ? message.content : JSON.stringify(message.content)));
   }
-  if (!latestUser.trim()) throw new Error("messages must contain a non-empty user message");
+  if (!latestUser.trim() && !toolResults.length) throw new Error("messages must contain a non-empty user message or tool result");
   const parts = systems.map(value => "System instructions: " + value);
-  parts.push("User: " + latestUser);
-  // The provider page itself stores the pinned conversation history. Re-sending
-  // prior assistant/user turns from OpenAI clients would duplicate the transcript.
+  if (toolResults.length) parts.push("Results returned by tools executed by the API client:\n" + toolResults.join("\n\n"));
+  if (tools.length) {
+    const definitions = tools.filter(t => t && t.type === "function" && t.function && typeof t.function.name === "string");
+    if (definitions.length !== tools.length) throw new Error("Only valid function tools are supported");
+    parts.push("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\\"tool_calls\\":[{\\"id\\":\\"call_unique_id\\",\\"type\\":\\"function\\",\\"function\\":{\\"name\\":\\"tool_name\\",\\"arguments\\":\\"JSON string\\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: " + JSON.stringify(definitions));
+  }
+  if (latestUser.trim()) parts.push("User: " + latestUser);
+  // The provider page itself stores the pinned conversation history. Re-sending prior turns would duplicate it.
   return parts.join("\n\n");
+}
+
+function collectImageInputs(messages) {
+  const images = [];
+  let totalBytes = 0;
+  for (const message of messages || []) {
+    if (message?.role !== "user" || !Array.isArray(message.content)) continue;
+    for (const part of message.content) {
+      if (part?.type !== "image_url") continue;
+      const url = typeof part.image_url === "string" ? part.image_url : part.image_url?.url;
+      if (typeof url !== "string" || !url.startsWith("data:image/")) throw new Error("DeepSeek Vision currently accepts base64 data:image URLs only; remote image URLs are not fetched");
+      const match = url.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
+      if (!match) throw new Error("Unsupported image data URL. Use PNG, JPEG, WEBP or GIF base64.");
+      const bytes = Buffer.from(match[2], "base64");
+      if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error("Each image must be between 1 byte and 10 MiB");
+      totalBytes += bytes.length;
+      if (totalBytes > 20 * 1024 * 1024) throw new Error("Combined image payload must not exceed 20 MiB");
+      images.push({ mime: match[1].toLowerCase(), bytes });
+      if (images.length > 4) throw new Error("At most 4 images can be sent in one request");
+    }
+  }
+  return images;
+}
+
+async function attachDeepSeekImages(current, images) {
+  if (!images?.length) return;
+  const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "api-hub-images-"));
+  try {
+    const extensions = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif" };
+    const files = [];
+    for (let i = 0; i < images.length; i++) {
+      const file = path.join(tempDir, "image-" + i + (extensions[images[i].mime] || ".img"));
+      await fs.promises.writeFile(file, images[i].bytes, { mode: 0o600 });
+      files.push(file);
+    }
+    let input = current.locator('input[type="file"]').first();
+    if (!(await input.count().catch(() => 0))) {
+      const attach = current.locator('button[aria-label*="Attach" i]:visible,button[aria-label*="Upload" i]:visible,button[title*="Upload" i]:visible,[role="button"][aria-label*="Attach" i]:visible').first();
+      if (await attach.count().catch(() => 0)) await attach.click();
+      await current.waitForTimeout(500);
+      input = current.locator('input[type="file"]').first();
+    }
+    await input.waitFor({ state: "attached", timeout: 5000 });
+    await input.setInputFiles(files);
+    await current.waitForTimeout(800);
+  } finally { await fs.promises.rm(tempDir, { recursive: true, force: true }); }
+}
+
+function extractToolCalls(answer, tools) {
+  if (!tools?.length) return null;
+  const allowed = new Set(tools.filter(t => t?.type === "function" && t.function?.name).map(t => t.function.name));
+  const candidates = [answer, answer.match(/```(?:json)?\\s*([\\s\\S]*?)\\s*```/i)?.[1]].filter(Boolean);
+  for (const candidate of candidates) {
+    const start = candidate.indexOf("{"), end = candidate.lastIndexOf("}");
+    if (start < 0 || end <= start) continue;
+    try {
+      const parsed = JSON.parse(candidate.slice(start, end + 1));
+      if (!Array.isArray(parsed.tool_calls) || !parsed.tool_calls.length) continue;
+      return parsed.tool_calls.map((call, index) => {
+        const name = call?.function?.name || call?.name;
+        if (!allowed.has(name)) throw new Error("Model returned an undeclared tool: " + String(name));
+        const raw = call?.function?.arguments ?? call?.arguments ?? "{}";
+        const args = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Tool arguments must be a JSON object");
+        return { id: String(call.id || ("call_" + crypto.randomBytes(8).toString("hex") + "_" + index)), type: "function", function: { name, arguments: JSON.stringify(args) } };
+      });
+    } catch (error) { if (/undeclared tool|Tool arguments/.test(error.message)) throw error; }
+  }
+  return null;
+}
+
+function completionPayload(id, answer, tools) {
+  const calls = extractToolCalls(answer, tools);
+  return { id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: modelId(),
+    choices: [{ index: 0, message: calls ? { role: "assistant", content: null, tool_calls: calls } : { role: "assistant", content: answer }, finish_reason: calls ? "tool_calls" : "stop" }] };
 }
 
 async function sendChatGPTPrompt(prompt, onChunk, signal) {
@@ -232,12 +319,13 @@ async function sendChatGPTPrompt(prompt, onChunk, signal) {
   throw new Error("Provider response timed out after 180 seconds");
 }
 
-async function sendDeepSeekPrompt(prompt, onChunk, signal) {
+async function sendDeepSeekPrompt(prompt, onChunk, signal, images = []) {
   const current = await ensureBrowser(false, "deepseek");
   if (signal?.aborted) throw new Error("Request cancelled");
 
   // Reuse the provider's pinned conversation; do not create a new chat per API request.
   await current.waitForTimeout(300);
+  if (images.length) await attachDeepSeekImages(current, images);
 
   const messages = () => current.locator(".ds-markdown");
   const before = await messages().count().catch(() => 0);
@@ -348,8 +436,9 @@ async function sendClaudePrompt(prompt, onChunk, signal) {
   throw new Error("Claude response timed out after 180 seconds");
 }
 
-async function sendPrompt(prompt, onChunk, signal) {
-  if (selectedProvider === "deepseek") return sendDeepSeekPrompt(prompt, onChunk, signal);
+async function sendPrompt(prompt, onChunk, signal, images = []) {
+  if (images.length && selectedProvider !== "deepseek") throw new Error("Image upload is currently implemented for the DeepSeek web adapter only");
+  if (selectedProvider === "deepseek") return sendDeepSeekPrompt(prompt, onChunk, signal, images);
   if (selectedProvider === "claude") return sendClaudePrompt(prompt, onChunk, signal);
   return sendChatGPTPrompt(prompt, onChunk, signal);
 }
@@ -405,15 +494,19 @@ async function handleChat(req, res) {
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid JSON"); }
 
   if (body.model !== modelId()) return apiError(res, 400, "invalid_request_error", "Available model: " + modelId());
-  const allowedFields = new Set(["model", "messages", "stream"]);
+  const allowedFields = new Set(["model", "messages", "stream", "tools", "tool_choice"]);
   const unsupported = Object.keys(body).find(key => !allowedFields.has(key));
   if (unsupported) return apiError(res, 400, "unsupported_parameter", "Parameter '" + unsupported + "' is not supported by the website UI adapter");
-  if (body.stream !== undefined && typeof body.stream !== "boolean") {
-    return apiError(res, 400, "invalid_request_error", "'stream' must be a boolean");
+  if (body.stream !== undefined && typeof body.stream !== "boolean") return apiError(res, 400, "invalid_request_error", "'stream' must be a boolean");
+  const tools = body.tools === undefined ? [] : body.tools;
+  if (!Array.isArray(tools) || tools.length > 32) return apiError(res, 400, "invalid_request_error", "'tools' must be an array of at most 32 function tools");
+  if (body.tool_choice !== undefined && !["auto", "none", "required"].includes(body.tool_choice) &&
+      !(typeof body.tool_choice === "object" && body.tool_choice.type === "function" && typeof body.tool_choice.function?.name === "string")) {
+    return apiError(res, 400, "invalid_request_error", "Unsupported tool_choice format");
   }
-
-  let prompt;
-  try { prompt = buildPrompt(body.messages); }
+  if (body.tool_choice === "none") tools.splice(0, tools.length);
+  let prompt, images;
+  try { prompt = buildPrompt(body.messages, tools); images = collectImageInputs(body.messages); }
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
 
   const releaseSlot = await acquireRequestSlot();
@@ -423,7 +516,7 @@ async function handleChat(req, res) {
   activeAbort = controller;
   res.on("close", () => { if (!res.writableEnded) controller.abort(); });
 
-  if (body.stream === true) {
+  if (body.stream === true && tools.length === 0 && images.length === 0) {
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
@@ -450,12 +543,20 @@ async function handleChat(req, res) {
 
   const chunks = [];
   try {
-    await sendPrompt(prompt, text => chunks.push(text), controller.signal);
+    await sendPrompt(prompt, text => chunks.push(text), controller.signal, images);
     const answer = chunks.join("");
-    sendJson(res, 200, {
-      id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: modelId(),
-      choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }]
-    });
+    const payload = completionPayload(id, answer, tools);
+    if (body.stream === true) {
+      res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+      const message = payload.choices[0].message;
+      sse(res, chunk(id, { role: "assistant" }));
+      if (message.tool_calls) {
+        sse(res, chunk(id, { tool_calls: message.tool_calls.map((call, index) => ({ index, id: call.id, type: call.type, function: { name: call.function.name, arguments: "" } })) }));
+        message.tool_calls.forEach((call, index) => sse(res, chunk(id, { tool_calls: [{ index, function: { arguments: call.function.arguments } }] })));
+      } else if (message.content) sse(res, chunk(id, { content: message.content }));
+      sse(res, chunk(id, {}, payload.choices[0].finish_reason));
+      res.write("data: [DONE]\\n\\n"); res.end();
+    } else sendJson(res, 200, payload);
   } catch (error) {
     apiError(res, 500, "server_error", error.message || "Provider request failed");
   } finally {
