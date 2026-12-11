@@ -182,7 +182,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Request interrupted");
         }
 
-        if (!error.get().isEmpty()) return jsonError(Response.Status.BAD_GATEWAY, "server_error", error.get());
+        if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
         String answer;
         synchronized (text) { answer = text.toString(); }
         return json(Response.Status.OK, completionJson(requestId, answer));
