@@ -26,12 +26,12 @@ if (!serverSource.includes("collectImageInputs") || !serverSource.includes("atta
   throw new Error("Windows adapter must implement evidence-checked, cancellation-aware image upload adapters");
 }
 if (!serverSource.includes("handleAudioTranscription") || !serverSource.includes("readMultipartForm")) {
-  throw new Error("Windows adapter must expose Gemini multipart audio transcription");
+  throw new Error("Windows adapter must expose experimental Gemini and Doubao multipart audio transcription");
 }
 if (!serverSource.includes('selectedProvider === "deepseek" ? "implemented" : "unsupported"')) {
   throw new Error("Windows capability discovery must not label unsupported providers as implemented");
 }
-if (!serverSource.includes('!["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi"].includes(selectedProvider)')) {
+if (!serverSource.includes('!["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi", "qwen"].includes(selectedProvider)')) {
   throw new Error("Windows chat API must route all implemented and experimental image adapters");
 }
 if (!serverSource.includes("if (body.stream === true && tools.length === 0) {") ||
@@ -165,7 +165,7 @@ try {
     headers: { Authorization: "Bearer " + config.api_key },
     body: (() => { const form = new FormData(); form.append("model", "chatgpt-web"); form.append("file", new Blob(["mock audio"], { type: "audio/wav" }), "mock.wav"); return form; })()
   });
-  if (transcriptionResponse.status !== 501) throw new Error("Gemini-only transcription route must explicitly reject other providers with HTTP 501");
+  if (transcriptionResponse.status !== 501) throw new Error("Gemini/Doubao transcription route must explicitly reject other providers with HTTP 501");
 
   const unsupported = await fetch(origin + "/v1/chat/completions", {
     method: "POST",
