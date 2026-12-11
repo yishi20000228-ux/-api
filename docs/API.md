@@ -43,6 +43,8 @@ Content-Type: application/json
 }
 ```
 
+`GET /v1/capabilities` also reports `conversation_context`: the provider website owns the active conversation, and each runtime reuses one active website conversation between requests. The dashboard exposes a fail-closed delete-and-verify reset. Windows reports the local `/api/session/reset` endpoint; Android reports its native dashboard control. These are local administration controls, not OpenAI-standard endpoints.
+
 The model ID is the selected provider name plus `-web`, for example `chatgpt-web`, `claude-web`, `deepseek-web`, `doubao-web`, `gemini-web`, `kimi-web` or `qwen-web`. Only the currently selected provider is exposed by a runtime instance.
 
 Text responses support JSON and Server-Sent Events. Browser adapters observe the provider page and reconstruct response chunks; chunk timing and boundaries are not equivalent to official token streaming. Image and tool-call paths may be buffered until the provider finishes.
