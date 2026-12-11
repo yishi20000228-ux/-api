@@ -56,33 +56,36 @@ function findChrome() {
 
 let context = null;
 let page = null;
+let browserInitPromise = null;
 let busy = false;
 let activeAbort = null;
 
 async function ensureBrowser(openLoginPage = false, provider = selectedProvider) {
   if (openLoginPage) selectedProvider = provider;
-  if (context) {
-    const pages = context.pages();
-    if (!page || page.isClosed()) page = pages[0] || await context.newPage();
-    if (openLoginPage || !page.url().startsWith(providerUrl(provider))) {
-      await page.goto(providerUrl(provider), { waitUntil: "domcontentloaded" });
+
+  if (!context) {
+    if (!browserInitPromise) {
+      browserInitPromise = (async () => {
+        const chromePath = findChrome();
+        if (!chromePath) throw new Error("未找到 Chrome 或 Edge。请安装 Chrome/Edge 后重试。");
+        fs.mkdirSync(PROFILE_DIR, { recursive: true });
+        context = await chromium.launchPersistentContext(PROFILE_DIR, {
+          executablePath: chromePath,
+          headless: false,
+          args: ["--no-first-run", "--no-default-browser-check"]
+        });
+        context.on("close", () => { context = null; page = null; });
+        page = context.pages()[0] || await context.newPage();
+        return page;
+      })().finally(() => { browserInitPromise = null; });
     }
-    return page;
+    await browserInitPromise;
   }
 
-  const chromePath = findChrome();
-  if (!chromePath) throw new Error("未找到 Chrome 或 Edge。请安装 Chrome/Edge 后重试。");
-
-  fs.mkdirSync(PROFILE_DIR, { recursive: true });
-  context = await chromium.launchPersistentContext(PROFILE_DIR, {
-    executablePath: chromePath,
-    headless: false,
-    args: ["--no-first-run", "--no-default-browser-check"]
-  });
-  context.on("close", () => { context = null; page = null; });
-  page = context.pages()[0] || await context.newPage();
-  if (openLoginPage || !page.url().startsWith(providerUrl(selectedProvider))) {
-    await page.goto(providerUrl(selectedProvider), { waitUntil: "domcontentloaded" });
+  const pages = context.pages();
+  if (!page || page.isClosed()) page = pages[0] || await context.newPage();
+  if (openLoginPage || !page.url().startsWith(providerUrl(provider))) {
+    await page.goto(providerUrl(provider), { waitUntil: "domcontentloaded" });
   }
   return page;
 }
