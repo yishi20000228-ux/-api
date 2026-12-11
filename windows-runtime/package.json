@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Standalone local browser-backed OpenAI-compatible API runtime",
   "dependencies": {
-    "playwright-core": "1.56.1"
+    "playwright-core": "1.56.1",
+    "@primno/dpapi": "2.0.1"
   }
 }
