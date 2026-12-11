@@ -46,7 +46,7 @@ jobs:
           grep -F 'resetConversation' android-runtime/src/main/java/com/apihub/client/ProviderSessionPlugin.java
           grep -F '清理上下文并删除旧会话' ui/index.html
           grep -F 'ProviderSession?.resetConversation' ui/app.js
-          grep -F 'function updateResetAvailability()' ui/app.js
+          grep -F 'async function updateResetAvailability()' ui/app.js
           grep -F 'Windows 当前仅支持 ChatGPT、DeepSeek、Claude' ui/app.js
           grep -F 'extractToolCalls' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'completeImageChat' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
