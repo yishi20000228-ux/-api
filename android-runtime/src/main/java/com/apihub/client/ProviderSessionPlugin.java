@@ -58,7 +58,7 @@ public class ProviderSessionPlugin extends Plugin {
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
                 Button done = new Button(getActivity());
-                done.setText("完成登录");
+                done.setText("完成登录并启动 API");
                 layout.addView(done, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -91,7 +91,7 @@ public class ProviderSessionPlugin extends Plugin {
                             new ViewGroup.LayoutParams(2, 2));
                         activeSession = session;
 
-                        JSObject result = new JSObject();
+                        JSObject result = startLocalServer();
                         result.put("provider", provider);
                         result.put("pageReady", session.isProviderPageReady());
                         call.resolve(result);
@@ -122,30 +122,33 @@ public class ProviderSessionPlugin extends Plugin {
         call.resolve(result);
     }
 
-    @PluginMethod
-    public void startServer(PluginCall call) {
+    private JSObject startLocalServer() throws Exception {
         ProviderSessionWebView session = activeSession;
         if (session == null || !session.isProviderPageReady()
                 || !"chatgpt".equals(session.getProviderId())) {
-            call.reject("请先完成 ChatGPT 官方网页登录。当前首个可用适配器为 ChatGPT。");
-            return;
+            throw new IllegalStateException("请先完成 ChatGPT 官方网页登录。");
         }
+        String key = ApiKeyStore.getOrCreate(getContext());
+        android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
+        intent.setAction(ApiGatewayService.ACTION_START);
+        intent.putExtra(ApiGatewayService.EXTRA_API_KEY, key);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            getActivity().startForegroundService(intent);
+        } else {
+            getActivity().startService(intent);
+        }
+        JSObject result = new JSObject();
+        result.put("api_key", key);
+        result.put("base_url", "http://127.0.0.1:" + ApiGatewayService.PORT + "/v1");
+        result.put("model", "chatgpt-web");
+        result.put("status", "starting");
+        return result;
+    }
+
+    @PluginMethod
+    public void startServer(PluginCall call) {
         try {
-            String key = ApiKeyStore.getOrCreate(getContext());
-            android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
-            intent.setAction(ApiGatewayService.ACTION_START);
-            intent.putExtra(ApiGatewayService.EXTRA_API_KEY, key);
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                getActivity().startForegroundService(intent);
-            } else {
-                getActivity().startService(intent);
-            }
-            JSObject result = new JSObject();
-            result.put("api_key", key);
-            result.put("base_url", "http://127.0.0.1:" + ApiGatewayService.PORT + "/v1");
-            result.put("model", "chatgpt-web");
-            result.put("status", "starting");
-            call.resolve(result);
+            call.resolve(startLocalServer());
         } catch (Exception error) {
             call.reject("无法启动本机 API 服务", error);
         }
