@@ -7,10 +7,12 @@ import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.webkit.WebResourceRequest;
 
 import org.json.JSONObject;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,20 +37,30 @@ public final class ProviderSessionWebView extends WebView {
         void onComplete(String error);
     }
 
-    private static final Map<String, String> PROVIDER_START_URLS = Map.ofEntries(
-        Map.entry("chatgpt", "https://chatgpt.com/"),
-        Map.entry("claude", "https://claude.ai/"),
-        Map.entry("deepseek", "https://chat.deepseek.com/"),
-        Map.entry("doubao", "https://www.doubao.com/chat/"),
-        Map.entry("gemini", "https://gemini.google.com/"),
-        Map.entry("kimi", "https://www.kimi.com/"),
-        Map.entry("qwen", "https://chat.qwen.ai/")
-    );
+    private static final Map<String, String> PROVIDER_START_URLS;
+    private static final Set<String> ALLOWED_HOSTS;
 
-    private static final Set<String> ALLOWED_HOSTS = Set.of(
-        "chatgpt.com", "claude.ai", "chat.deepseek.com", "www.doubao.com",
-        "gemini.google.com", "www.kimi.com", "chat.qwen.ai"
-    );
+    static {
+        Map<String, String> providers = new HashMap<>();
+        providers.put("chatgpt", "https://chatgpt.com/");
+        providers.put("claude", "https://claude.ai/");
+        providers.put("deepseek", "https://chat.deepseek.com/");
+        providers.put("doubao", "https://www.doubao.com/chat/");
+        providers.put("gemini", "https://gemini.google.com/");
+        providers.put("kimi", "https://www.kimi.com/");
+        providers.put("qwen", "https://chat.qwen.ai/");
+        PROVIDER_START_URLS = Collections.unmodifiableMap(providers);
+
+        Set<String> hosts = new HashSet<>();
+        hosts.add("chatgpt.com");
+        hosts.add("claude.ai");
+        hosts.add("chat.deepseek.com");
+        hosts.add("www.doubao.com");
+        hosts.add("gemini.google.com");
+        hosts.add("www.kimi.com");
+        hosts.add("chat.qwen.ai");
+        ALLOWED_HOSTS = Collections.unmodifiableSet(hosts);
+    }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, ResultCallback> requests = new ConcurrentHashMap<>();
