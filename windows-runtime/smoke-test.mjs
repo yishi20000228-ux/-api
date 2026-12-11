@@ -26,6 +26,12 @@ if (!serverSource.includes("collectImageInputs") || !serverSource.includes("atta
 if (!serverSource.includes("handleAudioTranscription") || !serverSource.includes("readMultipartForm")) {
   throw new Error("Windows adapter must expose Gemini multipart audio transcription");
 }
+if (!serverSource.includes("attachChatGPTImages(current, images, signal)") ||
+    !serverSource.includes("attachGeminiFiles(current, attachments, signal)") ||
+    !serverSource.includes("attachDoubaoImages(current, attachments, signal)") ||
+    !serverSource.includes("waitForAttachmentGrowth(current, evidence, baseline, 12000, signal)")) {
+  throw new Error("Image attachment adapters must observe request cancellation while waiting for upload evidence");
+}
 for (const invariant of [
   "Invalid multipart boundary",
   "Malformed multipart opening boundary",
