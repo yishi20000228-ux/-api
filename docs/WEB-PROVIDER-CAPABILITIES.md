@@ -32,7 +32,7 @@ Both runtimes expose `GET /v1/capabilities` so clients can inspect the selected 
 
 ## Audio and voice
 
-Windows and Android provide an **experimental Gemini-only** `POST /v1/audio/transcriptions` path. Both accept multipart form-data and route the uploaded audio through Gemini's visible Files attachment flow before asking the page to transcribe it. This is prompt-mediated transcription, not a native audio API; it is not live-account E2E verified. Other providers return HTTP 501 for transcription. Speech generation, microphone capture and generated-audio streaming remain unsupported. Do not treat browser text-to-speech as model-generated speech.
+Windows and Android provide experimental `POST /v1/audio/transcriptions` paths for Gemini and Doubao. Both accept multipart form-data and route the uploaded audio through the selected provider's visible file-attachment UI before asking the page to transcribe it. This is prompt-mediated transcription, not native ASR; Doubao's audio-file acceptance depends on the current web UI/account and remains unverified. Other providers return HTTP 501. Speech generation, microphone capture and generated-audio streaming remain unsupported. Do not treat browser text-to-speech as model-generated speech.
 
 ## Conversation reset
 
