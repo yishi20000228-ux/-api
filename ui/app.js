@@ -190,24 +190,51 @@ function renderMessageContent(value) {
     let out = esc(value);
     out = out.replace(/\x60([^\x60\n]+)\x60/g, "<code>$1</code>");
     out = out.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    out = out.replace(/~~(.+?)~~/g, "<del>$1</del>");
+    out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
     out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
     return out;
   };
+  const cells = (line) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim());
   const flushP = () => { if (paragraph.length) blocks.push("<p>" + paragraph.map(inline).join("<br>") + "</p>"); paragraph = []; };
-  const flushL = () => { if (list.length) { const ordered = /^\d+[.)]\s/.test(list[0]); const tag = ordered ? "ol" : "ul"; blocks.push("<" + tag + ">" + list.map(x => "<li>" + inline(x.replace(/^(?:[-*+]\s+|\d+[.)]\s+)/, "")) + "</li>").join("") + "</" + tag + ">"); list = []; } };
+  const flushL = () => {
+    if (!list.length) return;
+    const ordered = /^\d+[.)]\s/.test(list[0]), tag = ordered ? "ol" : "ul";
+    blocks.push("<" + tag + ">" + list.map(item => "<li>" + inline(item.replace(/^(?:[-*+]\s+|\d+[.)]\s+)/, "")) + "</li>").join("") + "</" + tag + ">");
+    list = [];
+  };
   const flushC = () => { blocks.push("<pre><code>" + esc(code.join("\n")) + "</code></pre>"); code = []; };
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (line.trimStart().startsWith(fence)) {
       if (inCode) { flushC(); inCode = false; } else { flushP(); flushL(); inCode = true; }
       continue;
     }
     if (inCode) { code.push(line); continue; }
+    if (i + 1 < lines.length && line.includes("|") && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i + 1])) {
+      flushP(); flushL();
+      const headers = cells(line);
+      const rows = [];
+      i += 2;
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) { rows.push(cells(lines[i])); i++; }
+      i--;
+      blocks.push('<div class="table-wrap"><table><thead><tr>' + headers.map(cell => "<th>" + inline(cell) + "</th>").join("") + "</tr></thead><tbody>" + rows.map(row => "<tr>" + headers.map((_, index) => "<td>" + inline(row[index] || "") + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>');
+      continue;
+    }
     if (!line.trim()) { flushP(); flushL(); continue; }
-    if (/^\s{0,3}#{1,4}\s+/.test(line)) { flushP(); flushL(); const level = Math.min(4, (line.match(/^\s{0,3}(#+)/) || ["",""])[1].length); blocks.push("<h" + level + ">" + inline(line.replace(/^\s{0,3}#{1,4}\s+/, "")) + "</h" + level + ">"); continue; }
+    if (/^\s{0,3}#{1,4}\s+/.test(line)) {
+      flushP(); flushL();
+      const level = Math.min(4, (line.match(/^\s{0,3}(#+)/) || ["",""])[1].length);
+      blocks.push("<h" + level + ">" + inline(line.replace(/^\s{0,3}#{1,4}\s+/, "")) + "</h" + level + ">");
+      continue;
+    }
     if (/^\s*(?:[-*+]\s+|\d+[.)]\s+)/.test(line)) { flushP(); list.push(line.trim()); continue; }
+    if (/^\s*>\s?/.test(line)) { flushP(); flushL(); blocks.push("<blockquote><p>" + inline(line.replace(/^\s*>\s?/, "")) + "</p></blockquote>"); continue; }
+    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flushP(); flushL(); blocks.push("<hr>"); continue; }
     flushL(); paragraph.push(line);
   }
-  if (inCode) flushC(); flushP(); flushL();
+  if (inCode) flushC();
+  flushP(); flushL();
   return blocks.join("");
 }
 function updateStreamingAssistant() {
