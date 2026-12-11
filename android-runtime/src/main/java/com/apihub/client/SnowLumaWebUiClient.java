@@ -251,6 +251,7 @@ public final class SnowLumaWebUiClient {
         if (!log.isFile()) return "";
         long offset = readOffset(context);
         long length = log.length();
+        if (length < offset) offset = 0L;
         if (length <= offset) return "";
         try (FileInputStream input = new FileInputStream(log)) {
             long skipped = 0;
