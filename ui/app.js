@@ -542,18 +542,16 @@ $("#qq-open-console")?.addEventListener("click", async () => {
 $("#qq-check-status")?.addEventListener("click", async () => {
   const message = $("#qq-message");
   const plugin = providerPlugin();
-  if (!isNative() || !plugin?.qqConsoleStatus) {
-    message.textContent = "当前运行环境不支持 QQ 状态检测。";
+  if (!isNative() || !plugin?.qqConsoleStatus || !plugin?.personalQQStatus) {
+    message.textContent = "当前运行环境不支持完整的个人 QQ 状态检测。";
     return;
   }
   try {
-    const result = await plugin.qqConsoleStatus();
-    $("#qq-status").textContent = result.available ? "服务可访问" : "未启动";
-    message.textContent = result.available
-      ? "本机 AstrBot 控制台可访问；请确认 OneBot v11 适配器已启用，个人 QQ 协议端已连接。"
-      : "未检测到本机 AstrBot 控制台。AstrBot 尚未运行，请先启动本机服务（默认端口 6185）。";
+    const [astrbot, protocol] = await Promise.all([plugin.qqConsoleStatus(), plugin.personalQQStatus()]);
+    $("#qq-status").textContent = astrbot.available && protocol.available ? "两个本机控制台可访问" : "部分服务未启动";
+    message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；个人 QQ 协议端：" + (protocol.available ? "运行中" : "未启动") + "。服务可访问不代表 QQ 已登录或 OneBot 已连接。";
   } catch (error) {
     $("#qq-status").textContent = "未检测";
-    message.textContent = error.message || "检查 QQ 状态失败";
+    message.textContent = error.message || "检查个人 QQ 连接状态失败";
   }
 });
