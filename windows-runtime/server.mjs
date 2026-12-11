@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
-import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
@@ -14,7 +13,6 @@ const PROFILE_DIR = path.join(DATA_DIR, "ChromeProfile");
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const HOST = "127.0.0.1";
 const PORT = 3456;
-const CDP_PORT = 39222;
 const MODEL_ID = "chatgpt-web";
 const MAX_BODY = 1024 * 1024;
 const MAX_OUTPUT = 16 * 1024 * 1024;
@@ -49,28 +47,15 @@ function findChrome() {
   return chromeCandidates().find(candidate => fs.existsSync(candidate)) || null;
 }
 
-let chromeProcess = null;
-let browser = null;
 let context = null;
 let page = null;
 let busy = false;
 let activeAbort = null;
 
-async function waitForCdp(timeoutMs = 20000) {
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until) {
-    try {
-      const response = await fetch("http://" + HOST + ":" + CDP_PORT + "/json/version");
-      if (response.ok) return true;
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 300));
-  }
-  return false;
-}
-
 async function ensureBrowser(openLoginPage = false) {
-  if (browser && browser.isConnected()) {
-    if (!page || page.isClosed()) page = await context.newPage();
+  if (context) {
+    const pages = context.pages();
+    if (!page || page.isClosed()) page = pages[0] || await context.newPage();
     if (openLoginPage) await page.goto("https://chatgpt.com/", { waitUntil: "domcontentloaded" });
     return page;
   }
@@ -78,24 +63,13 @@ async function ensureBrowser(openLoginPage = false) {
   const chromePath = findChrome();
   if (!chromePath) throw new Error("未找到 Chrome 或 Edge。请安装 Chrome/Edge 后重试。");
 
-  if (!chromeProcess || chromeProcess.exitCode !== null) {
-    fs.mkdirSync(PROFILE_DIR, { recursive: true });
-    chromeProcess = spawn(chromePath, [
-      "--remote-debugging-address=" + HOST,
-      "--remote-debugging-port=" + CDP_PORT,
-      "--user-data-dir=" + PROFILE_DIR,
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-background-networking",
-      "https://chatgpt.com/"
-    ], { detached: true, stdio: "ignore", windowsHide: false });
-    chromeProcess.unref();
-  }
-
-  if (!(await waitForCdp())) throw new Error("浏览器调试服务未能启动。");
-  browser = await chromium.connectOverCDP("http://" + HOST + ":" + CDP_PORT);
-  browser.on("disconnected", () => { browser = null; context = null; page = null; });
-  context = browser.contexts()[0] || await browser.newContext();
+  fs.mkdirSync(PROFILE_DIR, { recursive: true });
+  context = await chromium.launchPersistentContext(PROFILE_DIR, {
+    executablePath: chromePath,
+    headless: false,
+    args: ["--no-first-run", "--no-default-browser-check"]
+  });
+  context.on("close", () => { context = null; page = null; });
   page = context.pages()[0] || await context.newPage();
   if (openLoginPage || !page.url().startsWith("https://chatgpt.com")) {
     await page.goto("https://chatgpt.com/", { waitUntil: "domcontentloaded" });
