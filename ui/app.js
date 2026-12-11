@@ -557,7 +557,27 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
     if (!desktopReady) throw new Error("noVNC 桌面未能在 21 秒内就绪。");
     await plugin.startLinuxQQ();
     $("#qq-status").textContent = "等待 QQ 扫码";
-    message.textContent = "Linux QQ 已启动。请在当前内嵌桌面中使用手机 QQ 扫码登录；AstrBot 与 OneBot 6199 服务端已自动准备。协议端原生桥接仍需完成其授权配置，扫码成功不代表消息链路已连通。";
+    if (state.compatProfileAvailable && plugin.snowLumaRuntimeStatus && plugin.startSnowLumaRuntime) {
+      const protocol = await plugin.snowLumaRuntimeStatus();
+      if (protocol.installed && !protocol.running) {
+        message.textContent = "检测到已有的用户授权启动配置，正在自动启动 SnowLuma，并应用 OneBot 反向客户端配置…";
+        await plugin.startSnowLumaRuntime();
+        let protocolReady = false;
+        for (let i = 0; i < 45; i++) {
+          await wait(1000);
+          const current = await plugin.snowLumaRuntimeStatus();
+          if (current.running) { protocolReady = true; break; }
+        }
+        if (!protocolReady) throw new Error("SnowLuma 未能在 45 秒内启动。请查看协议端日志。");
+        message.textContent = "QQ 扫码桌面已打开，SnowLuma 已启动，OneBot 客户端已自动配置。请用手机 QQ 扫码；扫码后点击“检查连接”确认 AstrBot 已接入。";
+      } else if (protocol.running) {
+        message.textContent = "QQ 扫码桌面已打开，SnowLuma 已在运行。请用手机 QQ 扫码；扫码后点击“检查连接”确认 AstrBot 已接入。";
+      } else {
+        message.textContent = "QQ 扫码桌面已打开。SnowLuma 尚未安装；请先完成协议端安装。";
+      }
+    } else {
+      message.textContent = "QQ 扫码桌面已打开。未检测到用户已配置的协议启动授权文件，因此本次只启动原版 QQ，不会加载第三方协议组件。请勿把扫码成功误认为 OneBot 已连接。";
+    }
     await refreshAstrBotRuntimeStatus();
     await refreshSnowLumaRuntimeStatus();
   } catch (error) {
