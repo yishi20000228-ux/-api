@@ -733,14 +733,14 @@ async function readJson(req) {
 
 async function readMultipartForm(req) {
   const contentType = req.headers["content-type"] || "";
-  const boundaryMatch = contentType.match(/^multipart\\/form-data\\s*;\\s*boundary=(?:"([^"]+)"|([^;\\s]+))/i);
+  const boundaryMatch = contentType.match(/^multipart\/form-data\s*;\s*boundary=(?:"([^"]+)"|([^;\s]+))/i);
   if (!boundaryMatch) throw new Error("Expected multipart/form-data with a valid boundary");
   const boundaryText = (boundaryMatch[1] || boundaryMatch[2] || "").trim();
-  if (!boundaryText || boundaryText.length > 70 || !/^[0-9A-Za-z'()+_,.\\/:=?-]+$/.test(boundaryText)) {
+  if (!boundaryText || boundaryText.length > 70 || !/^[0-9A-Za-z'()+_,.\/:=?-]+$/.test(boundaryText)) {
     throw new Error("Invalid multipart boundary");
   }
   const boundary = Buffer.from("--" + boundaryText, "ascii");
-  const delimiter = Buffer.from("\\r\\n--" + boundaryText, "ascii");
+  const delimiter = Buffer.from("\r\n--" + boundaryText, "ascii");
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -757,7 +757,7 @@ async function readMultipartForm(req) {
   let file = null;
   let cursor = 0;
   if (body.subarray(0, boundary.length).compare(boundary) !== 0 ||
-      body.subarray(boundary.length, boundary.length + 2).toString("ascii") !== "\\r\\n") {
+      body.subarray(boundary.length, boundary.length + 2).toString("ascii") !== "\r\n") {
     throw new Error("Malformed multipart opening boundary");
   }
   cursor = boundary.length + 2;
@@ -765,21 +765,21 @@ async function readMultipartForm(req) {
   let partCount = 0;
   while (cursor < body.length) {
     if (++partCount > 16) throw new Error("Multipart request contains too many fields");
-    const headerEnd = body.indexOf(Buffer.from("\\r\\n\\r\\n"), cursor);
+    const headerEnd = body.indexOf(Buffer.from("\r\n\r\n"), cursor);
     if (headerEnd < 0 || headerEnd - cursor > 16384) throw new Error("Malformed or oversized multipart headers");
     const headers = body.subarray(cursor, headerEnd).toString("latin1");
     const nextDelimiter = body.indexOf(delimiter, headerEnd + 4);
     if (nextDelimiter < 0) throw new Error("Multipart closing boundary is missing");
     const data = body.subarray(headerEnd + 4, nextDelimiter);
-    const disposition = headers.match(/^content-disposition:\\s*form-data\\s*;([^\\r\\n]+)$/im)?.[1] || "";
+    const disposition = headers.match(/^content-disposition:\s*form-data\s*;([^\r\n]+)$/im)?.[1] || "";
     if (!disposition) throw new Error("Multipart part is missing Content-Disposition");
-    const name = disposition.match(/(?:^|;)\\s*name="([^"]+)"/i)?.[1] || "";
-    const filenameMatch = disposition.match(/(?:^|;)\\s*filename="([^"]*)"/i);
+    const name = disposition.match(/(?:^|;)\s*name="([^"]+)"/i)?.[1] || "";
+    const filenameMatch = disposition.match(/(?:^|;)\s*filename="([^"]*)"/i);
     if (!name) throw new Error("Multipart part is missing its field name");
     if (filenameMatch || name === "file") {
       if (name !== "file" || file) throw new Error("Exactly one multipart 'file' field is supported");
-      const filename = path.basename((filenameMatch?.[1] || "audio-upload").replace(/\\\\/g, "/"));
-      const mime = (headers.match(/^content-type:\\s*([^\\r\\n]+)/im)?.[1] || "application/octet-stream").split(";")[0].trim().toLowerCase();
+      const filename = path.basename((filenameMatch?.[1] || "audio-upload").replace(/\\/g, "/"));
+      const mime = (headers.match(/^content-type:\s*([^\r\n]+)/im)?.[1] || "application/octet-stream").split(";")[0].trim().toLowerCase();
       file = { filename, mime, bytes: Buffer.from(data) };
     } else {
       if (Object.prototype.hasOwnProperty.call(fields, name)) throw new Error("Duplicate multipart field: " + name);
@@ -789,11 +789,11 @@ async function readMultipartForm(req) {
     cursor = nextDelimiter + delimiter.length;
     if (body.subarray(cursor, cursor + 2).toString("ascii") === "--") {
       cursor += 2;
-      if (body.subarray(cursor, cursor + 2).toString("ascii") === "\\r\\n") cursor += 2;
+      if (body.subarray(cursor, cursor + 2).toString("ascii") === "\r\n") cursor += 2;
       closed = cursor === body.length;
       break;
     }
-    if (body.subarray(cursor, cursor + 2).toString("ascii") !== "\\r\\n") {
+    if (body.subarray(cursor, cursor + 2).toString("ascii") !== "\r\n") {
       throw new Error("Malformed multipart boundary separator");
     }
     cursor += 2;
