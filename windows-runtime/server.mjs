@@ -1001,12 +1001,14 @@ async function generateDoubaoSpeech(input, signal) {
         if (timer) clearTimeout(timer);
         try { AudioNode.prototype.connect = originalConnect; } catch {}
         window.__apiHubSpeechCaptureActive = false;
+        delete window.__apiHubSpeechCancel;
       };
       const fail = message => { if (settled) return; settled = true; cleanup(); reject(new Error(message)); };
       const finish = async () => {
         if (settled || !recorder || recorder.state === "inactive") return;
         try { recorder.stop(); } catch { fail("Could not stop Doubao audio capture"); }
       };
+      window.__apiHubSpeechCancel = () => fail("Request cancelled");
       const toBase64 = bytes => {
         let binary = "";
         for (let offset = 0; offset < bytes.length; offset += 0x8000) {
