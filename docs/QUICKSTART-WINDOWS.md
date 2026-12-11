@@ -19,7 +19,7 @@ The local API key is generated automatically and protected with Windows DPAPI fo
 - Endpoints: `GET /v1/models`, `GET /v1/capabilities`, `POST /v1/chat/completions`
 - Text: JSON and SSE streaming.
 - Tools: OpenAI `tools` / `tool_calls` request and response shape with supported JSON Schema validation and `tool_choice`. This is prompt-mediated emulation, not native provider tool calling. The API client executes tools and sends results back as `tool` messages.
-- Images: DeepSeek implemented; ChatGPT, Claude, Gemini, Doubao and Kimi experimental. Qwen unsupported. Send base64 `image_url` data URLs only; remote image URLs are not downloaded. Maximum four images, 10 MiB each and 20 MiB combined.
+- Images: DeepSeek implemented; ChatGPT, Claude, Gemini, Doubao and Kimi experimental. Qwen experimental. Send base64 `image_url` data URLs only; remote image URLs are not downloaded. Maximum four images, 10 MiB each and 20 MiB combined.
 - Audio transcription: experimental Gemini-only `POST /v1/audio/transcriptions`, multipart form-data, `response_format=json|text`. This is prompt-mediated transcription, not a native audio endpoint.
 - Audio speech generation, translation and generated-audio streaming: unsupported; endpoints return HTTP 501.
 
