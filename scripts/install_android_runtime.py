@@ -35,12 +35,17 @@ gradle = Path("android/app/build.gradle")
 if not gradle.is_file():
     raise SystemExit("Generated Android app/build.gradle was not found.")
 gradle_text = gradle.read_text(encoding="utf-8")
-dependency = "implementation 'org.nanohttpd:nanohttpd:2.3.1'"
-if dependency not in gradle_text:
-    match = re.search(r"dependencies\s*\{", gradle_text)
+dependencies = [
+    "implementation 'org.nanohttpd:nanohttpd:2.3.1'",
+    "implementation 'org.apache.commons:commons-compress:1.27.1'",
+    "implementation 'org.tukaani:xz:1.10'",
+]
+missing = [dependency for dependency in dependencies if dependency not in gradle_text]
+if missing:
+    match = re.search(r"dependencies\\s*\\{", gradle_text)
     if not match:
         raise SystemExit("Could not locate dependencies block in generated Android build.gradle.")
-    gradle_text = gradle_text[:match.end()] + chr(10) + "    " + dependency + gradle_text[match.end():]
+    gradle_text = gradle_text[:match.end()] + chr(10) + "    " + chr(10).join(missing) + gradle_text[match.end():]
     gradle.write_text(gradle_text, encoding="utf-8")
 
 # A user-enabled local HTTP gateway is a foreground service on modern Android.
