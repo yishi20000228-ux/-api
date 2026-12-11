@@ -1,0 +1,281 @@
+package com.apihub.client;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.security.SecureRandom;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+/**
+ * Local-only SnowLuma WebUI client. Uses SnowLuma's documented REST API;
+ * never writes OneBot JSON files directly and never accepts EULA/privacy
+ * agreements on the user's behalf.
+ */
+public final class SnowLumaWebUiClient {
+    private static final String KEYSTORE = "AndroidKeyStore";
+    private static final String KEY_ALIAS = "api-hub-snowluma-webui-password-v1";
+    private static final String PREFS = "snowluma_private_credentials";
+    private static final String PASSWORD_KEY = "webui_password_enc";
+    private static final Pattern INITIAL_PASSWORD = Pattern.compile(
+        "initial credentials:\\s*user=\\S+\\s+password=(\\S+)", Pattern.CASE_INSENSITIVE
+    );
+
+    private SnowLumaWebUiClient() {}
+
+    public static JSONObject syncAccounts(Context context, int port, String wsUrl) throws Exception {
+        if (port < 1024 || port > 65535) throw new IllegalArgumentException("SnowLuma WebUI 端口无效");
+        if (wsUrl == null || !(wsUrl.startsWith("ws://127.0.0.1:") || wsUrl.startsWith("wss://127.0.0.1:"))) {
+            throw new IllegalArgumentException("OneBot 地址必须指向本机回环接口");
+        }
+
+        String password = loadPassword(context);
+        if (password.isEmpty()) {
+            password = findBootstrapPassword(context);
+            if (password.isEmpty()) {
+                throw new IllegalStateException("尚未从 SnowLuma 启动日志发现初始 WebUI 密码。请确认 SnowLuma 已启动并查看本机日志。");
+            }
+        }
+
+        String base = "http://127.0.0.1:" + port;
+        JSONObject login = request(base, "/api/login", "POST", null,
+            new JSONObject().put("password", password));
+        if (!login.optBoolean("success")) {
+            throw new IllegalStateException(login.optString("message", "SnowLuma WebUI 登录失败"));
+        }
+        String token = login.optString("token", "");
+        if (token.isEmpty()) throw new IllegalStateException("SnowLuma 登录响应缺少 session token");
+
+        boolean mustChange = login.optBoolean("mustChangePassword");
+        if (mustChange) {
+            String nextPassword = randomPassword();
+            JSONObject changed = request(base, "/api/auth/change-password", "POST", token,
+                new JSONObject().put("oldPassword", password).put("newPassword", nextPassword));
+            if (!changed.optBoolean("success")) {
+                throw new IllegalStateException(changed.optString("message", "SnowLuma 初始密码轮换失败"));
+            }
+            savePassword(context, nextPassword);
+            password = nextPassword;
+            JSONObject relogin = request(base, "/api/login", "POST", null,
+                new JSONObject().put("password", password));
+            if (!relogin.optBoolean("success")) {
+                throw new IllegalStateException("SnowLuma 密码已轮换，但重新登录失败；请重新启动后重试");
+            }
+            token = relogin.optString("token", "");
+        } else {
+            savePassword(context, password);
+        }
+
+        JSONObject agreements = request(base, "/api/agreements", "GET", token, null);
+        if (agreements.optBoolean("consentRequired")) {
+            JSONObject pending = new JSONObject();
+            pending.put("ok", false);
+            pending.put("consentRequired", true);
+            pending.put("message", "请在 SnowLuma WebUI 中阅读并明确同意当前用户协议与隐私政策，再点击检查连接。API Hub 不会代替你勾选同意。");
+            return pending;
+        }
+
+        JSONObject accountsPayload = request(base, "/api/qq-list", "GET", token, null);
+        JSONArray accounts = accountsPayload.optJSONArray("list");
+        if (accounts == null || accounts.length() == 0) {
+            JSONObject pending = new JSONObject();
+            pending.put("ok", false);
+            pending.put("waitingForQrLogin", true);
+            pending.put("message", "SnowLuma 已登录，但尚未发现 QQ 在线账号。请在内嵌桌面完成扫码登录。");
+            return pending;
+        }
+
+        JSONArray synced = new JSONArray();
+        JSONArray failures = new JSONArray();
+        for (int i = 0; i < accounts.length(); i++) {
+            JSONObject account = accounts.optJSONObject(i);
+            if (account == null) continue;
+            String uin = account.optString("uin", "");
+            if (!uin.matches("[0-9]{5,12}")) {
+                failures.put(new JSONObject().put("uin", uin).put("message", "SnowLuma 返回了无效账号标识"));
+                continue;
+            }
+            try {
+                JSONObject currentPayload = request(base, "/api/config/" + uin, "GET", token, null);
+                JSONObject config = currentPayload.optJSONObject("config");
+                if (config == null) config = new JSONObject();
+                JSONObject networks = config.optJSONObject("networks");
+                if (networks == null) {
+                    networks = new JSONObject();
+                    config.put("networks", networks);
+                }
+                JSONArray clients = networks.optJSONArray("wsClients");
+                if (clients == null) {
+                    clients = new JSONArray();
+                    networks.put("wsClients", clients);
+                }
+                JSONObject entry = new JSONObject();
+                entry.put("name", "api-hub-astrbot");
+                entry.put("url", wsUrl);
+                entry.put("messageFormat", "array");
+                entry.put("reportSelfMessage", false);
+                entry.put("role", "Universal");
+                entry.put("reconnectIntervalMs", 5000);
+
+                JSONArray merged = new JSONArray();
+                for (int j = 0; j < clients.length(); j++) {
+                    JSONObject existing = clients.optJSONObject(j);
+                    if (existing == null ||
+                        (!"api-hub-astrbot".equals(existing.optString("name")) &&
+                         !wsUrl.equals(existing.optString("url")))) {
+                        merged.put(clients.get(j));
+                    }
+                }
+                merged.put(entry);
+                networks.put("wsClients", merged);
+
+                JSONObject saved = request(base, "/api/config/" + uin, "POST", token, config);
+                boolean success = saved.optBoolean("success", false) && saved.optBoolean("saved", true);
+                if (!success) throw new IllegalStateException(saved.optString("message", "SnowLuma 未保存配置"));
+                synced.put(new JSONObject()
+                    .put("uin", uin)
+                    .put("nickname", account.optString("nickname", ""))
+                    .put("applied", saved.optBoolean("applied"))
+                    .put("online", saved.optBoolean("online"))
+                    .put("message", saved.optString("message", "配置已保存")));
+            } catch (Exception error) {
+                failures.put(new JSONObject().put("uin", uin).put("message", safeMessage(error)));
+            }
+        }
+
+        JSONObject connections = request(base, "/api/connections", "GET", token, null);
+        JSONObject result = new JSONObject();
+        result.put("ok", failures.length() == 0 && synced.length() > 0);
+        result.put("syncedAccounts", synced);
+        result.put("failures", failures);
+        result.put("connections", connections.optJSONArray("list") == null ? new JSONArray() : connections.optJSONArray("list"));
+        result.put("message", failures.length() == 0
+            ? "已通过 SnowLuma 官方 API 保存并热重载 OneBot 配置；请确认 AstrBot 连接状态并完成一次真实私聊往返。"
+            : "部分账号配置失败，详见 failures。");
+        return result;
+    }
+
+    private static JSONObject request(String base, String path, String method, String token, JSONObject body) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
+        connection.setRequestMethod(method);
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(10000);
+        connection.setInstanceFollowRedirects(false);
+        connection.setRequestProperty("Accept", "application/json");
+        connection.setRequestProperty("User-Agent", "API-Hub-Android/1.0");
+        if (token != null && !token.isEmpty()) connection.setRequestProperty("X-SnowLuma-Token", token);
+        if (body != null) {
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        try {
+            int status = connection.getResponseCode();
+            InputStream stream = status >= 200 && status < 400 ? connection.getInputStream() : connection.getErrorStream();
+            String response = readAll(stream);
+            JSONObject json = response.trim().isEmpty() ? new JSONObject() : new JSONObject(response);
+            if (status < 200 || status >= 300) {
+                String message = json.optString("message", "HTTP " + status);
+                if (status == 403 && json.optBoolean("consentRequired")) {
+                    throw new IllegalStateException("CONSENT_REQUIRED: " + message);
+                }
+                if (status == 429) throw new IllegalStateException("SnowLuma 登录限流，请等待后再试。");
+                throw new IllegalStateException("SnowLuma API HTTP " + status + ": " + message);
+            }
+            return json;
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static String findBootstrapPassword(Context context) throws Exception {
+        File log = new File(context.getFilesDir(), "snowluma-runtime.log");
+        if (!log.isFile()) return "";
+        String content = readAll(new FileInputStream(log));
+        Matcher matcher = INITIAL_PASSWORD.matcher(content);
+        String password = "";
+        while (matcher.find()) password = matcher.group(1);
+        return password;
+    }
+
+    private static String randomPassword() {
+        final String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%_-";
+        SecureRandom random = new SecureRandom();
+        StringBuilder value = new StringBuilder();
+        for (int i = 0; i < 28; i++) value.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        return value.toString();
+    }
+
+    private static void savePassword(Context context, String password) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey());
+        byte[] iv = cipher.getIV();
+        byte[] encrypted = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
+        String value = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP);
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PASSWORD_KEY, value).commit();
+    }
+
+    private static String loadPassword(Context context) throws Exception {
+        String value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PASSWORD_KEY, "");
+        if (value.isEmpty()) return "";
+        String[] parts = value.split(":", 2);
+        if (parts.length != 2) return "";
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), new GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)));
+        return new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
+    }
+
+    private static SecretKey secretKey() throws Exception {
+        KeyStore store = KeyStore.getInstance(KEYSTORE);
+        store.load(null);
+        if (store.containsAlias(KEY_ALIAS)) return (SecretKey) store.getKey(KEY_ALIAS, null);
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
+        generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build());
+        return generator.generateKey();
+    }
+
+    private static String readAll(InputStream input) throws Exception {
+        if (input == null) return "";
+        try (InputStream stream = input; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = stream.read(buffer)) != -1) output.write(buffer, 0, count);
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static String safeMessage(Exception error) {
+        String message = error.getMessage();
+        if (message == null) return error.getClass().getSimpleName();
+        return message.length() > 240 ? message.substring(0, 240) : message;
+    }
+}
