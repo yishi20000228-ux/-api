@@ -115,10 +115,11 @@ async function api(path,opts={}) {
   return data;
 }
 async function loadModels() {
-  let available = [], listVerified = true;
+  let available = [], listVerified = false;
   try {
     const data = await api("/api/v1/models");
     available = data.data || data.models || [];
+    listVerified = Array.isArray(available) && available.length > 0;
   } catch (error) {
     if (connectionMode() !== "standalone" || !providerModel()) throw error;
     // Some compatible providers support chat completions but omit GET /models.
