@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import { Dpapi, isPlatformSupported } from "@primno/dpapi";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { astrbotStatus, installAstrBot, startAstrBot, stopAstrBot, astrbotLogs } from "./astrbot-manager.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const UI_DIR = path.resolve(ROOT, "..", "ui");
@@ -1392,6 +1393,30 @@ async function handle(req, res) {
     const nextHost = config.lanAccess ? "0.0.0.0" : "127.0.0.1";
     setTimeout(() => server.close(() => { HOST = nextHost; server.listen(PORT, HOST); }), 250);
     return;
+  }
+  if (url.pathname.startsWith("/api/runtime/astrbot")) {
+    if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "AstrBot management is available only on this device");
+    if (req.method === "GET" && url.pathname === "/api/runtime/astrbot/status") {
+      return sendJson(res, 200, await astrbotStatus());
+    }
+    if (req.method === "GET" && url.pathname === "/api/runtime/astrbot/logs") {
+      return sendJson(res, 200, astrbotLogs());
+    }
+    if (req.method === "POST" && url.pathname === "/api/runtime/astrbot/install") {
+      let body = {};
+      try { body = await readJson(req); } catch { return apiError(res, 400, "invalid_request_error", "Invalid JSON"); }
+      try { return sendJson(res, 200, await installAstrBot(body.source || "china")); }
+      catch (error) { return apiError(res, 500, "server_error", error.message || "AstrBot installation failed"); }
+    }
+    if (req.method === "POST" && url.pathname === "/api/runtime/astrbot/start") {
+      try { return sendJson(res, 200, await startAstrBot()); }
+      catch (error) { return apiError(res, 500, "server_error", error.message || "AstrBot start failed"); }
+    }
+    if (req.method === "POST" && url.pathname === "/api/runtime/astrbot/stop") {
+      try { return sendJson(res, 200, await stopAstrBot()); }
+      catch (error) { return apiError(res, 500, "server_error", error.message || "AstrBot stop failed"); }
+    }
+    return apiError(res, 404, "not_found", "AstrBot route not found");
   }
   if (req.method === "POST" && url.pathname === "/api/runtime/shutdown") {
     if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Shutdown is available only on this device");
