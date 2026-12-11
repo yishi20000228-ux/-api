@@ -183,6 +183,13 @@ public final class ApiGatewayServer extends NanoHTTPD {
             }
             session.parseBody(uploaded);
             Map<String, String> params = session.getParms();
+            for (String field : params.keySet()) {
+                if (!"model".equals(field) && !"file".equals(field) && !"prompt".equals(field)
+                        && !"language".equals(field) && !"response_format".equals(field)) {
+                    return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter",
+                        "Multipart field '" + field + "' is not supported");
+                }
+            }
             String model = params.get("model");
             if (!modelId().equals(model)) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Unsupported model. Available model: " + modelId());
             String responseFormat = params.get("response_format");
