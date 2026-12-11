@@ -51,6 +51,25 @@
           <p class="hint">Windows 本机通常使用 http://127.0.0.1:8080；手机连接电脑时填写电脑局域网 IP，例如 http://192.168.1.20:8080。</p>
           <label>API Hub client key<input id="api-key" type="password" autocomplete="off" placeholder="粘贴 start.ps1 输出的 API Hub client key"></label>
           <p class="hint" id="key-storage-hint">密钥仅保存在当前设备；Android 使用系统 Keystore。</p>
+          <div class="provider-login-panel">
+            <h3>官方网页登录</h3>
+            <p class="hint">Android 端直接在应用内打开官方登录页。会话 Cookie 留在本机 WebView，不需要填写上游 API Key。</p>
+            <label for="provider-select">服务商</label>
+            <select id="provider-select">
+              <option value="chatgpt">ChatGPT</option>
+              <option value="claude">Claude</option>
+              <option value="deepseek">DeepSeek</option>
+              <option value="doubao">豆包</option>
+              <option value="gemini">Gemini</option>
+              <option value="kimi">Kimi</option>
+              <option value="qwen">通义千问</option>
+            </select>
+            <div class="settings-actions">
+              <button class="button secondary" id="provider-login">网页登录</button>
+              <button class="button secondary" id="provider-check">检查登录页状态</button>
+            </div>
+            <p id="provider-status" class="form-status" role="status">尚未建立网页会话。</p>
+          </div>
           <div class="settings-actions"><button class="button primary" id="save-settings">保存并验证</button><button class="button secondary" id="forget-key">清除本机密钥</button></div>
           <p id="settings-status" class="form-status" role="status"></p>
         </article>
