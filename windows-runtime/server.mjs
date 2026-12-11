@@ -28,7 +28,7 @@ const PROVIDERS = Object.freeze({
 function providerUrl(provider) { return PROVIDERS[provider]?.url || PROVIDERS.chatgpt.url; }
 
 function modelId() { return selectedProvider + "-web"; }
-const MAX_BODY = 20 * 1024 * 1024;
+const MAX_BODY = 28 * 1024 * 1024;
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -725,7 +725,7 @@ async function readJson(req) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new Error("Request body exceeds 1 MiB");
+    if (size > MAX_BODY) throw new Error("Request body exceeds 28 MiB");
     raw += chunk.toString("utf8");
   }
   return JSON.parse(raw || "{}");
