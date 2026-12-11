@@ -88,7 +88,7 @@
         <div class="onebot-setup">
           <b>个人 QQ · OneBot v11 连接参数</b>
           <p>在 AstrBot「机器人 → 创建机器人」中选择 OneBot v11，反向 WebSocket 主机填写 <code>127.0.0.1</code>，端口填写 <code>6199</code>。</p>
-          <div class="onebot-endpoint"><code>ws://127.0.0.1:6199/ws</code></div>
+          <div class="onebot-endpoint"><code id="onebot-ws-url">ws://127.0.0.1:6199/ws</code><button class="button secondary" id="onebot-copy-url" type="button">复制地址</button></div>
           <p class="hint">个人 QQ 扫码登录由兼容 OneBot v11 的协议端完成。第三方协议存在封号风险，API Hub 不读取 QQ 密码或登录凭据。</p>
         </div>
         <p class="hint" id="qq-message" role="status">这里接入的是个人 QQ，不是 QQ 开放平台机器人。Android 的 AstrBot PRoot 运行环境仍需移植完成后，才能在本机提供完整服务。</p>
