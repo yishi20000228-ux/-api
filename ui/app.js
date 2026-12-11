@@ -333,6 +333,17 @@ $("#provider-check").addEventListener("click", async () => {
   }
   $("#provider-status").textContent = "当前运行环境未提供桌面浏览器登录组件。";
 });
+$("#stop-local-api").addEventListener("click", async () => {
+  if (!isDesktopRuntime()) return;
+  if (!confirm("确定停止这台电脑上的 API Hub 服务？")) return;
+  try {
+    const response = await fetch("/api/runtime/shutdown", { method: "POST", headers: authHeaders() });
+    if (!response.ok) throw new Error("停止服务失败：" + response.status);
+    $("#provider-status").textContent = "服务已停止。再次运行 start.cmd 即可启动。";
+  } catch (error) {
+    $("#provider-status").textContent = error.message || "停止服务失败";
+  }
+});
 if (isDesktopRuntime()) {
   $("#server-url").closest("label").hidden = true;
   $("#server-url").closest("label").nextElementSibling.hidden = true;
