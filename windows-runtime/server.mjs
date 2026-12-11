@@ -378,7 +378,9 @@ async function handle(req, res) {
   }
   if (req.method === "GET" && route === "/health") {
     let ready = false;
-    try { ready = (await sessionStatus()).page_ready; } catch {}
+    if (process.env.API_HUB_SKIP_BROWSER !== "1") {
+      try { ready = (await sessionStatus()).page_ready; } catch {}
+    }
     return sendJson(res, 200, { status: "ok", runtime: "windows-local", provider: selectedProvider, provider_page_ready: ready });
   }
   if (req.method === "GET" && url.pathname === "/api/runtime/config") {
@@ -404,7 +406,9 @@ async function handle(req, res) {
   if (req.method === "GET" && route === "/v1/models") {
     if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
     let ready = false;
-    try { ready = (await sessionStatus()).page_ready; } catch {}
+    if (process.env.API_HUB_SKIP_BROWSER !== "1") {
+      try { ready = (await sessionStatus()).page_ready; } catch {}
+    }
     if (!ready) return apiError(res, 503, "server_error", "Open the selected provider and complete official login first");
     return sendJson(res, 200, { object: "list", data: [{ id: modelId(), object: "model", created: Math.floor(Date.now() / 1000), owned_by: selectedProvider + "-web" }] });
   }
@@ -438,8 +442,12 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, HOST, async () => {
   console.log("API Hub Windows local runtime: http://" + HOST + ":" + PORT);
   console.log("OpenAI-compatible Base URL: http://" + HOST + ":" + PORT + "/v1");
-  try { await ensureBrowser(true); console.log("Chrome opened. Sign in to ChatGPT, then use the API dashboard."); }
-  catch (error) { console.log("Browser setup: " + (error.message || error)); }
+  if (process.env.API_HUB_SKIP_BROWSER === "1") {
+    console.log("Browser launch skipped for the local runtime smoke test.");
+  } else {
+    try { await ensureBrowser(true); console.log("Provider browser opened. Sign in, then use the API dashboard."); }
+    catch (error) { console.log("Browser setup: " + (error.message || error)); }
+  }
 });
 
 process.on("SIGINT", () => { activeAbort?.abort(); server.close(); process.exit(0); });
