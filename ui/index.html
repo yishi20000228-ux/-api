@@ -73,10 +73,10 @@
           <article class="panel">
             <h2>连接设置</h2><p class="muted">手机可独立直连 OpenAI 兼容服务；电脑可继续使用本地 API Hub 网关。</p>
             <label>运行模式<select id="connection-mode"><option value="standalone">独立设备模式（直连模型服务）</option><option value="gateway">API Hub 网关模式（连接自有服务器）</option></select></label>
-            <label>模型服务地址<input id="provider-url" type="url" autocomplete="url" placeholder="https://api.openai.com/v1"></label>
-            <label>模型名称<input id="provider-model" type="text" autocomplete="off" placeholder="例如 gpt-4o-mini"></label>
-            <label>模型 API 密钥<input id="api-key" type="password" autocomplete="off" placeholder="sk-…"></label>
-            <p class="muted">Android 使用系统 Keystore 加密保存密钥；网页端仅保存在当前会话。模型请求直接发送给你填写的服务商；服务商需支持浏览器跨域访问。</p>
+            <label id="provider-url-label">模型服务地址<input id="provider-url" type="url" autocomplete="url" placeholder="https://api.openai.com/v1"></label>
+            <label id="provider-model-label">模型名称<input id="provider-model" type="text" autocomplete="off" placeholder="例如 gpt-4o-mini"></label>
+            <label id="api-key-label">模型 API 密钥<input id="api-key" type="password" autocomplete="off" placeholder="sk-…"></label>
+            <p id="settings-secret-help" class="muted">Android 使用系统 Keystore 加密保存密钥；网页端仅保存在当前会话。模型请求直接发送给你填写的服务商；服务商需支持浏览器跨域访问。</p>
             <label>API Hub 网关地址（仅网关模式）<input id="server-url" type="url" autocomplete="url" placeholder="例如 http://192.168.1.10:8080"></label>
             <label class="switch"><input id="remember-key" type="checkbox" disabled><span></span>Android 自动使用系统安全存储</label>
             <div class="actions"><button id="save-settings" class="primary">保存并测试连接</button><button id="forget-settings" class="quiet">清除本机密钥</button></div>
