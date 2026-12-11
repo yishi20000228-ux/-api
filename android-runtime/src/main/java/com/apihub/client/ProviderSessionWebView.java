@@ -488,6 +488,10 @@ public final class ProviderSessionWebView extends WebView {
         }
         final String id = java.util.UUID.randomUUID().toString();
         resets.put(id, callback);
+        main.postDelayed(() -> {
+            ResetCallback expired = resets.remove(id);
+            if (expired != null) expired.onComplete(false, "会话重置超时，无法确认删除和新会话状态；API 服务保持停止", getUrl() == null ? "" : getUrl());
+        }, 45000);
         String provider = JSONObject.quote(providerId);
         String script = "(async()=>{const id=" + JSONObject.quote(id) + ";const provider=" + provider + ";"
             + "const visible=el=>!!el&&el.getClientRects().length>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';"
