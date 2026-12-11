@@ -54,7 +54,7 @@ async function saveKey(value) {
   if (isNative()) {
     if (!secureStore()) throw new Error("Android 安全存储插件未加载，不能保存密钥。");
     if (value) await secureStore().set({ key: KEY_NAME, value });
-    else await secureStore().remove({ key: KEY_NAME });
+    else { try { await secureStore().remove({ key: KEY_NAME }); } catch { /* no saved key */ } }
   } else if (value) sessionStorage.setItem(KEY_NAME, value);
   else sessionStorage.removeItem(KEY_NAME);
   runtimeKey = value;
@@ -240,6 +240,7 @@ $("#test-stream").addEventListener("change", () => {
 $("#reset-request").addEventListener("click", () => { $("#request-json").value = requestExample($("#test-model").value); $("#response-output").textContent = "请求模板已恢复。"; $("#response-meta").textContent = "未发送"; });
 $("#copy-request").addEventListener("click", (event) => copyText($("#request-json").value, event.currentTarget));
 $("#copy-curl").addEventListener("click", (event) => {
+  if (!verified || !apiKey()) { alert("请先验证网关连接，再复制包含密钥的 cURL 示例。"); return; }
   const model = models[0]?.id || "替换为实际模型 ID";
   const body = JSON.stringify({ model, messages: [{ role: "user", content: "Hello" }] });
   const command = 'curl ' + publicBase() + '/chat/completions \\\n  -H "Authorization: Bearer ' + apiKey() + '" \\\n  -H "Content-Type: application/json" \\\n  -d ' + "'" + body.replace(/'/g, "'\\''") + "'";
