@@ -224,7 +224,7 @@ public final class SnowLumaRuntimeService extends Service {
 
         File temporary = new File(file.getParentFile(), file.getName() + ".api-hub.tmp");
         try (FileOutputStream output = new FileOutputStream(temporary, false)) {
-            output.write((root.toString(2) + "\\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.write((root.toString(2) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
             output.getFD().sync();
         }
         try {
