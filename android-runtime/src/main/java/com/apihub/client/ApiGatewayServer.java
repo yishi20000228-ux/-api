@@ -289,14 +289,14 @@ public final class ApiGatewayServer extends NanoHTTPD {
             if (content != null && !(content instanceof String)) return null;
             String text = content instanceof String ? (String) content : "";
             if ("system".equals(role) && !text.isEmpty()) {
-                if (system.length() > 0) system.append("\\n\\n");
+                if (system.length() > 0) system.append("\n\n");
                 system.append("System instructions: ").append(text);
             } else if ("user".equals(role)) {
                 latestUser = text;
             }
         }
         if (latestUser.trim().isEmpty()) return "";
-        if (system.length() > 0) system.append("\\n\\n");
+        if (system.length() > 0) system.append("\n\n");
         system.append("User: ").append(latestUser);
         // The provider page itself stores the pinned conversation history.
         // Do not append old turns again when OpenAI clients send the full transcript.
