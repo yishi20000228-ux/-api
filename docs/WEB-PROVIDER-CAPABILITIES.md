@@ -28,7 +28,7 @@ DeepSeek image upload is implemented. Windows and Android additionally have evid
 
 ## Capability discovery
 
-Both runtimes expose `GET /v1/capabilities` so clients can inspect the selected provider's current text, image, tool, streaming and audio support. Audio endpoints under `/v1/audio/*` return HTTP 501 with an explicit unsupported-capability error rather than a generic route-not-found response.
+Both runtimes expose `GET /v1/capabilities` so clients can inspect the selected provider's current text, image, tool, streaming and audio support. The Gemini transcription endpoint is the experimental exception; unsupported audio endpoints return HTTP 501 with an explicit unsupported-capability error rather than a generic route-not-found response.
 
 ## Audio and voice
 
