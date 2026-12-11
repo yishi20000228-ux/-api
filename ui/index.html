@@ -78,8 +78,10 @@
     <section id="page-qq" class="page">
       <div class="settings-intro"><h2>机器人中心</h2><p>在 API Hub 的应用内窗口显示本机 AstrBot 管理控制台；API Hub 不读取 QQ 密码，也不上传登录凭据。</p></div>
       <article class="card" id="astrbot-android-runtime-note" hidden>
-        <h2>Android 运行环境</h2>
-        <p>Android 端的 PRoot Ubuntu 自动部署、AstrBot 启停和日志管理尚未完成移植。当前不会要求你另装管理器，也不会把未运行的服务显示为已连接。</p>
+        <h2>Android 本机运行环境</h2>
+        <p>API Hub 已加入 AstrBot 前台进程管理。首次运行仍需要准备经过校验的 Android ARM64 PRoot 与 Ubuntu 环境；缺少运行文件时会明确报错，不会假报启动成功。</p>
+        <div class="quick-actions"><button class="button primary" id="qq-astrbot-start">启动本机 AstrBot</button><button class="button secondary" id="qq-astrbot-stop">停止本机 AstrBot</button><button class="button secondary" id="qq-astrbot-runtime-check">检查运行环境</button></div>
+        <p class="hint" id="qq-astrbot-runtime-status">运行环境尚未检查。</p>
       </article>
       <article class="card">
         <div class="card-head"><div><h2>机器人与控制台</h2><p>接入个人 QQ OneBot v11 反向 WebSocket；AstrBot 负责消息处理和模型回复。</p></div><span class="status-chip" id="qq-status">尚未连接</span></div>
