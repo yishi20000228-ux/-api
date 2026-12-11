@@ -454,7 +454,7 @@ public final class ProviderSessionWebView extends WebView {
             inputSelector = "[role=textbox][contenteditable=true],#chat-input,textarea.text-area-box-web,textarea.message-input-textarea,[contenteditable=true],textarea";
             messageSelector = ".chat-answers-card-wrap,.answer-common-card,.qk-markdown-react,.markdown-pc-special-class,[class*=message-select-wrapper-answer]";
             sendSelector = "button[aria-label=发送消息],button[aria-label*=发送],button[type=submit],[data-testid*=send]";
-            stopSelector = "button[aria-label*=停止],button[title*=停止]";
+            stopSelector = "button[aria-label*=停止],button[title*=停止],button[data-testid*=stop i],[role=button][aria-label*=停止],[role=button][aria-label*=Stop i],button[aria-label*=Stop i]";
         } else if ("kimi".equals(providerId)) {
             inputSelector = "[data-testid=msh-chatinput-editor],[role=textbox][contenteditable=true],[data-testid=chat-input][contenteditable=true],div[contenteditable=true],textarea[name=message],textarea";
             messageSelector = ".chat-content-item-assistant,.segment-assistant";
