@@ -12,12 +12,16 @@ This Android build runs its own API server on the phone. It does not connect to 
 
 ## API connection
 
-- Base URL: http://127.0.0.1:3456/v1
-- Models: chatgpt-web, deepseek-web, claude-web, doubao-web, kimi-web, qwen-web (the selected provider is exposed)
-- Endpoints: GET /v1/models and POST /v1/chat/completions
-- Supports JSON responses and SSE streaming.
+- Base URL: `http://127.0.0.1:3456/v1`
+- Model alias: the selected provider, such as `deepseek-web`
+- Endpoints: `GET /v1/models` and `POST /v1/chat/completions`
+- Normal text chat: JSON and SSE streaming.
+- Function tools: OpenAI `tools` / `tool_calls` request and response shape, including tool-result round trips. This is prompt-based emulation, not native provider tool calling; complex schemas or provider responses may fail to produce a parseable call.
+- Vision: DeepSeek only. Send OpenAI `image_url` content parts with base64 `data:image/png|jpeg|webp|gif` URLs. Up to 4 images, 10 MiB each and 20 MiB combined. Remote image URLs are not downloaded.
 
-Use the same phone's client app and point it at the Base URL above. Use the API Hub-generated key as the Bearer token. The API server binds to loopback only; another device cannot connect unless a future explicit LAN option is added.
+For tool calls, the client (for example DSH) must execute the returned function and send its result back as a `tool` message. The website adapter does not execute client tools itself. Tool-call and image requests are buffered until the website response finishes, even when the caller asks for SSE.
+
+Use the API Hub-generated key as the Bearer token. Same-phone clients use the loopback Base URL. For another device on the same trusted Wi-Fi, explicitly enable **LAN access** in the dashboard and use the phone's LAN IP with port 3456. LAN mode uses HTTP without TLS; do not expose it to the public internet.
 
 ## Privacy and limitations
 
@@ -26,5 +30,6 @@ Use the same phone's client app and point it at the Base URL above. Use the API 
 - No cookies or provider tokens are sent to an API Hub cloud server.
 - CAPTCHA, MFA, login challenges and provider usage limits are handled normally; the app does not bypass them.
 - ChatGPT, DeepSeek, Claude, Doubao, Kimi and Qwen are wired to website UI adapters. Gemini is not yet API-ready.
-- Tool calling, image input and unsupported generation parameters are rejected.
+- Vision upload is currently implemented only for DeepSeek; other providers remain text-only.
+- Unsupported generation parameters are rejected instead of silently ignored.
 - Android may stop the service under memory pressure or after a force-stop. Relaunch the app and sign in again if the local API is unavailable.
