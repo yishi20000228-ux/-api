@@ -31,6 +31,10 @@ jobs:
           java-version: "21"
       - name: Install Capacitor
         run: npm install
+      - name: Validate API dashboard JavaScript
+        run: |
+          node --check ui/app.js
+          node --check ui/sw.js
       - name: Verify npm dependency advisories
         run: |
           npm ls tar --all
