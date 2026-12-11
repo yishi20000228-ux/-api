@@ -17,25 +17,27 @@ The API contract was checked against both the archived v2.2.1 and v2.4.2 source 
 - `POST /api/config/{uin}` validates, saves and hot-reloads the account's OneBot configuration.
 - `GET /api/connections` reports live adapter connection state.
 
-## Intended one-tap flow
+## Implemented Android flow
 
 1. API Hub prepares Ubuntu, the Linux desktop and the pinned official Linux QQ package.
 2. API Hub starts AstrBot's local reverse-WebSocket listener.
-3. API Hub starts SnowLuma and waits for its loopback WebUI to become ready.
-4. API Hub obtains the bootstrap credential from the managed launch flow, logs into the local WebUI API, and rotates the bootstrap password to a random device-local password.
-5. The first run pauses at SnowLuma's agreement screen until the user has reviewed and accepted the current agreement. No silent consent is recorded.
-6. The user scans the QQ QR code.
-7. API Hub polls `/api/qq-list`, discovers the logged-in UIN, reads its existing OneBot config, upserts only the API Hub reverse-WS client, and POSTs it back for hot reload.
-8. API Hub polls `/api/connections` and AstrBot's adapter status. It reports success only after the actual adapter connection is confirmed; a real private-message round trip remains the final device acceptance check.
+3. API Hub installs the pinned SnowLuma ARM64 release, verifies its archive size and SHA-256, installs the pinned Node.js runtime, and runs the documented `guest-compat configure` command to create the QQ startup profile. This path is intended only for a deployment covered by the required prior written authorization.
+4. The user scans the QQ QR code in the embedded Linux desktop. API Hub starts the SnowLuma WebUI process and reads the bootstrap password from the current launch's local log.
+5. API Hub logs into the loopback WebUI REST API, presents the current EULA and privacy documents in the app, and waits for the user to explicitly press **我已阅读并同意**. It never silently records consent.
+6. After consent, API Hub checks `/api/auth/state`, rotates the initial password to a random value, encrypts it with an Android Keystore AES-GCM key, and stores the ciphertext under `getNoBackupFilesDir()`.
+7. API Hub polls `/api/qq-list`, discovers every online UIN, reads each per-account OneBot config, upserts only the API Hub reverse-WS client, and POSTs it to `/api/config/{uin}` for validation, persistence and hot reload.
+8. API Hub polls `/api/connections` and AstrBot's adapter status. It reports adapter connection separately from config save; a real private-message round trip remains the final device acceptance check.
 
 ## Security and licensing gates
 
 - The local WebUI session token must remain in process memory; do not log it or expose it to JavaScript.
-- The generated WebUI password must remain in Android app-private storage and must never be exported in backups or cloud sync.
+- The generated WebUI password is encrypted with an Android Keystore AES-GCM key and stored under `getNoBackupFilesDir()`; it is not included in Android Auto Backup or API Hub JSON exports.
+- Session tokens are held in process memory only and are never exposed to JavaScript or logs.
+- A fresh bootstrap credential is detected only from log bytes appended since the previous credential rotation, so a stale initial password in an old log cannot overwrite the rotated password.
 - Do not disable SnowLuma login throttling, TOTP, password-strength checks, or agreement checks.
 - Do not record EULA/privacy consent without a separate explicit user action after the current agreement is displayed.
-- SnowLuma EULA section 5.4 requires prior written copyright-holder authorization for third-party installer inclusion or automated deployment of proprietary native components. The user says this written authorization exists and will provide it later; until its scope is reviewed, keep the native-component/profile deployment path gated.
-- Do not create `compat-profile.json`, run `guest-compat configure --library ...`, or load the proprietary native addon before the written authorization is verified.
+- SnowLuma EULA section 5.4 requires prior written copyright-holder authorization for third-party installer inclusion or automated deployment of proprietary native components. The user has stated that such written authorization exists; the automated path is for use only within that authorization's actual scope. The authorization document is not committed to the repository.
+- The user must still explicitly accept the current SnowLuma EULA and privacy documents in the app; the code does not bypass the consent gate.
 
 ## Version note
 
