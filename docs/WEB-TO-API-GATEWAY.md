@@ -56,7 +56,7 @@ The first integration target is Windows + Chrome/Chromium because the upstream g
 
 The current adapter's Chat Completions implementation builds a text prompt from messages. Its converter extracts text parts from multimodal content and does not forward image payloads. Function tools are converted into prompt instructions and parsed back from generated text, so this is best-effort tool calling rather than native structured tool execution. Prompt/completion token usage is estimated from text length, not returned by the provider's billing system. The adapter exposes Chat Completions and SSE; it does not implement a general replacement for embeddings, audio, video, fine-tuning, batch or every provider endpoint.
 
-Consequently, API Hub will not advertise web-session models as fully feature-equivalent to official API models. For image inputs, strict tool execution, authoritative usage/cost, or endpoints beyond Chat Completions, configure an official provider API route when available.
+Consequently, API Hub will not advertise web-session models as fully feature-equivalent to official API models. The gateway rejects unsupported request parameters and image inputs with HTTP 400 rather than silently dropping them. Successful web-session responses include `X-API-Hub-Upstream-Mode: web-session` and `X-API-Hub-Compatibility-Warnings: estimated-usage,emulated-tools`. For image inputs, strict tool execution, authoritative usage/cost, or endpoints beyond Chat Completions, configure an official provider API route when available.
 
 ### Memory does not silently alter API requests
 
