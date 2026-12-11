@@ -243,7 +243,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .api-stat strong{font-size:21px;font-weight:650}
 .api-stat small,.api-model-row small{color:var(--muted);font-size:12px}
 .api-endpoint-panel{margin-bottom:14px}
-.panel{margin-bottom:14px}
+.page#page-api > .panel{margin-bottom:14px}
 .panel-heading{margin-bottom:16px}
 .copy-field{display:flex;align-items:center;gap:10px;margin:7px 0 15px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft)}
 .copy-field code{min-width:0;flex:1;overflow-wrap:anywhere;font-size:13px}
