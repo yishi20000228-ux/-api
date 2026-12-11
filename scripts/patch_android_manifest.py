@@ -231,7 +231,7 @@ for source_file in runtime_source.glob("*.java"):
 if "ApiRuntimePlugin.class" not in activity:
     activity = activity.replace(
         "registerPlugin(ShareReceiverPlugin.class);",
-        "registerPlugin(ShareReceiverPlugin.class);\\n        registerPlugin(ApiRuntimePlugin.class);",
+        "registerPlugin(ShareReceiverPlugin.class);\n        registerPlugin(ApiRuntimePlugin.class);",
         1,
     )
 
