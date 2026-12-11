@@ -153,17 +153,16 @@ public final class ApiGatewayServer extends NanoHTTPD {
         if (prompt.isEmpty()) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "messages must contain text");
         }
-        if (request.optJSONArray("tools") != null || request.has("functions")) {
-            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
-                "Tool calling is not supported by the current website UI adapter");
-        }
-        String[] unsupported = {"temperature", "top_p", "max_tokens", "max_completion_tokens",
-            "stop", "presence_penalty", "frequency_penalty", "logit_bias", "response_format", "seed", "n"};
-        for (String parameter : unsupported) {
-            if (request.has(parameter)) {
+        java.util.Iterator<String> fields = request.keys();
+        while (fields.hasNext()) {
+            String field = fields.next();
+            if (!"model".equals(field) && !"messages".equals(field) && !"stream".equals(field)) {
                 return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter",
-                    "Parameter '" + parameter + "' is not supported by the current website UI adapter");
+                    "Parameter '" + field + "' is not supported by the current website UI adapter");
             }
+        }
+        if (request.has("stream") && !(request.opt("stream") instanceof Boolean)) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "'stream' must be a boolean");
         }
 
         String requestId = "chatcmpl-" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
