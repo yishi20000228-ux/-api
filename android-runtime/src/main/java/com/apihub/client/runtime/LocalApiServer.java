@@ -128,7 +128,7 @@ final class LocalApiServer {
 
     private static String error(String message) {
         try { return new JSONObject().put("error", new JSONObject().put("message", message).put("type", "api_error")).toString(); }
-        catch (Exception ignored) { return "{\\"error\\":{\\"message\\":\\"Internal error\\"}}"; }
+        catch (Exception ignored) { return "{\"error\":{\"message\":\"Internal error\"}}"; }
     }
 
     private static void respond(BufferedOutputStream out, int status, String body) throws Exception {
