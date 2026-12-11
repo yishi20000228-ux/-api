@@ -1,0 +1,136 @@
+package com.apihub.client;
+
+import android.app.Dialog;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+/**
+ * Presents the official provider login page inside the app-owned WebView.
+ * The WebView is retained in the Activity window after the login dialog is
+ * dismissed so its app-scoped cookies can be used by the local runtime.
+ */
+@CapacitorPlugin(name = "ProviderSession")
+public class ProviderSessionPlugin extends Plugin {
+    private static volatile ProviderSessionWebView activeSession;
+    private static volatile FrameLayout parkingHost;
+
+    public static ProviderSessionWebView getActiveSession() {
+        return activeSession;
+    }
+
+    @PluginMethod
+    public void login(PluginCall call) {
+        String provider = call.getString("provider");
+        if (provider == null || provider.trim().isEmpty()) {
+            call.reject("provider is required");
+            return;
+        }
+
+        getActivity().runOnUiThread(() -> {
+            try {
+                ProviderSessionWebView session = new ProviderSessionWebView(getActivity());
+                session.login(provider);
+
+                Dialog dialog = new Dialog(getActivity());
+                LinearLayout layout = new LinearLayout(getActivity());
+                layout.setOrientation(LinearLayout.VERTICAL);
+                layout.setBackgroundColor(android.graphics.Color.WHITE);
+
+                TextView title = new TextView(getActivity());
+                title.setText("登录 " + provider + " 官方网站");
+                title.setTextSize(17);
+                title.setPadding(20, 16, 20, 16);
+                layout.addView(title, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                layout.addView(session, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+                Button done = new Button(getActivity());
+                done.setText("完成登录");
+                layout.addView(done, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                dialog.setContentView(layout);
+                dialog.setCancelable(true);
+                dialog.setOnDismissListener(ignored -> {
+                    if (activeSession != session && session.getParent() == null) {
+                        session.destroy();
+                    }
+                });
+
+                done.setOnClickListener(view -> {
+                    try {
+                        ViewGroup oldParent = (ViewGroup) session.getParent();
+                        if (oldParent != null) oldParent.removeView(session);
+
+                        if (parkingHost != null) {
+                            ViewGroup previous = (ViewGroup) parkingHost.getParent();
+                            if (previous != null) previous.removeView(parkingHost);
+                        }
+
+                        parkingHost = new FrameLayout(getActivity());
+                        parkingHost.setAlpha(0.01f);
+                        parkingHost.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                        parkingHost.addView(session, new FrameLayout.LayoutParams(2, 2, Gravity.TOP | Gravity.START));
+                        getActivity().addContentView(parkingHost,
+                            new ViewGroup.LayoutParams(2, 2));
+                        activeSession = session;
+
+                        JSObject result = new JSObject();
+                        result.put("provider", provider);
+                        result.put("pageReady", session.isProviderPageReady());
+                        call.resolve(result);
+                        dialog.dismiss();
+                    } catch (Exception error) {
+                        call.reject("Could not retain provider session", error);
+                        dialog.dismiss();
+                    }
+                });
+
+                dialog.show();
+                dialog.getWindow().setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (int) (getActivity().getResources().getDisplayMetrics().heightPixels * 0.88f));
+            } catch (Exception error) {
+                call.reject("Could not open provider login", error);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void status(PluginCall call) {
+        JSObject result = new JSObject();
+        ProviderSessionWebView session = activeSession;
+        result.put("connected", session != null && session.isProviderPageReady());
+        result.put("provider", session == null ? "" : session.getProviderId());
+        result.put("origin", session == null ? "" : session.getPageOrigin());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void clear(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            ProviderSessionWebView session = activeSession;
+            activeSession = null;
+            if (parkingHost != null) {
+                ViewGroup parent = (ViewGroup) parkingHost.getParent();
+                if (parent != null) parent.removeView(parkingHost);
+                parkingHost = null;
+            }
+            if (session != null) session.destroy();
+            call.resolve();
+        });
+    }
+}
