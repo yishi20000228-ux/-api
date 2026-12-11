@@ -32,7 +32,7 @@ Both runtimes expose `GET /v1/capabilities` so clients can inspect the selected 
 
 ## Audio and voice
 
-Audio transcription, audio file upload, microphone capture, speech generation and generated-audio streaming are **not implemented** in the Android web adapters. Do not treat browser text-to-speech as model-generated speech, or treat a microphone permission prompt as a completed audio API. The `/v1/audio/*` endpoints must remain unavailable until each provider has a tested, user-visible audio workflow and the gateway has correct binary/audio response handling.
+Android adds an **experimental Gemini-only** `POST /v1/audio/transcriptions` path. It accepts multipart form-data with `model` and `file`, and routes the uploaded audio through Gemini's visible Files attachment flow before asking the page to transcribe it. This is prompt-mediated transcription, not a native audio API; it is not live-account E2E verified. Other Android providers return HTTP 501 for transcription. Speech generation, microphone capture and generated-audio streaming remain unsupported. Do not treat browser text-to-speech as model-generated speech.
 
 ## Validation status
 
