@@ -124,5 +124,22 @@ if snowluma_service not in manifest_text:
 """
     manifest_text = manifest_text.replace("</application>", service + "    </application>", 1)
 
+
+# The local Linux QQ desktop is supervised independently from AstrBot and SnowLuma.
+desktop_service = "com.apihub.client.LinuxDesktopRuntimeService"
+if desktop_service not in manifest_text:
+    service = """
+        <service
+            android:name="com.apihub.client.LinuxDesktopRuntimeService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started local Linux desktop and QQ client for QR login" />
+        </service>
+"""
+    manifest_text = manifest_text.replace("</application>", service + "    </application>", 1)
+
 manifest.write_text(manifest_text, encoding="utf-8")
-print(f"Installed {len(sources)} Android runtime Java source files, NanoHTTPD dependency and foreground API service.")
+print(f"Installed {len(sources)} Android runtime Java source files, NanoHTTPD dependency and foreground services including Linux QQ desktop.")
