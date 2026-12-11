@@ -37,7 +37,7 @@ jobs:
           node --check ui/sw.js
       - name: Verify pinned provider conversation and LAN controls
         run: |
-          ! grep -F 'fresh.click()' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F "if(!gone){fail('服务商未确认旧会话已删除" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           ! grep -F 'newChatSelector' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'new Semaphore(1, true)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'setLanAccess' android-runtime/src/main/java/com/apihub/client/ProviderSessionPlugin.java
@@ -55,8 +55,8 @@ jobs:
           grep -F '"gemini".equals(providerId)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F '"gemini".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'value="gemini"' ui/index.html
-          grep -F 'sendChatGPTPrompt(requestId, prompt, images, callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
-          grep -F 'sendDomesticProviderPrompt(requestId, prompt, images, callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'public void sendChatGPTPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'public void sendDomesticProviderPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'Image input is currently implemented only for DeepSeek, ChatGPT and Gemini' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'MAX_BODY_BYTES = 28 * 1024 * 1024' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'validateToolSchema' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
