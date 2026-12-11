@@ -471,8 +471,75 @@ loadSecureKey().then(async () => {
   if (apiKey()) $("#api-key").value = apiKey();
   await refreshDashboard();
   await refreshLanAccess();
+  await refreshAstrBotRuntime();
   await runDiagnostics();
 }).catch((error) => { status(error.message || "初始化失败"); });
+
+async function astrbotRequest(action, method = "GET", body) {
+  const response = await fetch("/api/runtime/astrbot/" + action, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error?.message || result.message || "AstrBot 操作失败");
+  return result;
+}
+async function refreshAstrBotRuntime() {
+  const statusNode = $("#astrbot-runtime-status");
+  if (!statusNode) return;
+  try {
+    const state = await astrbotRequest("status");
+    statusNode.textContent = state.webui ? "运行中" : state.running ? "启动中" : state.installed ? "已部署" : "尚未部署";
+    $("#astrbot-runtime-message").textContent = state.webui
+      ? "AstrBot WebUI 已就绪（127.0.0.1:6185）。可以打开控制台完成 QQ 官方机器人扫码绑定。"
+      : state.installed ? "运行环境已部署。点击“启动”开启 AstrBot 服务。"
+      : state.installBusy ? "正在部署 AstrBot，请稍候。"
+      : "尚未部署。点击“一键部署并启动”开始准备运行环境。";
+    if (state.webui) $("#qq-status").textContent = "服务可访问";
+    return state;
+  } catch (error) {
+    statusNode.textContent = "状态未知";
+    $("#astrbot-runtime-message").textContent = error.message || "无法读取 AstrBot 状态";
+  }
+}
+async function refreshAstrBotLogs() {
+  const log = $("#astrbot-runtime-log");
+  if (!log) return;
+  try {
+    const result = await astrbotRequest("logs");
+    const text = [result.install ? "===== 部署日志 =====\\n" + result.install : "", result.runtime ? "===== 运行日志 =====\\n" + result.runtime : ""].filter(Boolean).join("\\n\\n");
+    log.textContent = text || "暂无日志";
+    log.scrollTop = log.scrollHeight;
+  } catch (error) { log.textContent = error.message || "日志读取失败"; }
+}
+$("#astrbot-install")?.addEventListener("click", async () => {
+  const button = $("#astrbot-install");
+  const message = $("#astrbot-runtime-message");
+  button.disabled = true;
+  message.textContent = "正在下载并安装 AstrBot 官方运行环境，首次部署可能需要较长时间…";
+  try {
+    await astrbotRequest("install", "POST", { source: $("#astrbot-source")?.value || "china" });
+    message.textContent = "部署完成，正在启动 AstrBot…";
+    await astrbotRequest("start", "POST", {});
+    await refreshAstrBotRuntime();
+    await refreshAstrBotLogs();
+  } catch (error) { message.textContent = error.message || "部署或启动失败"; await refreshAstrBotLogs(); }
+  finally { button.disabled = false; }
+});
+$("#astrbot-start")?.addEventListener("click", async () => {
+  $("#astrbot-runtime-message").textContent = "正在启动 AstrBot…";
+  try { await astrbotRequest("start", "POST", {}); await refreshAstrBotRuntime(); }
+  catch (error) { $("#astrbot-runtime-message").textContent = error.message || "启动失败"; }
+  await refreshAstrBotLogs();
+});
+$("#astrbot-stop")?.addEventListener("click", async () => {
+  $("#astrbot-runtime-message").textContent = "正在停止 AstrBot…";
+  try { await astrbotRequest("stop", "POST", {}); await refreshAstrBotRuntime(); }
+  catch (error) { $("#astrbot-runtime-message").textContent = error.message || "停止失败"; }
+  await refreshAstrBotLogs();
+});
+$("#astrbot-logs")?.addEventListener("click", refreshAstrBotLogs);
 
 function qqConsoleBounds() {
   const rect = $("#qq-console-area")?.getBoundingClientRect();
