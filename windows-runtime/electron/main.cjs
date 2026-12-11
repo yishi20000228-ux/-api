@@ -1,9 +1,10 @@
 "use strict";
-const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, ipcMain, shell, dialog } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const http = require("node:http");
 const { spawn } = require("node:child_process");
+const { createPersonalQQManager } = require("./personal-qq-manager.cjs");
 
 const PORT = 3456;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -14,6 +15,7 @@ let quitting = false;
 let starting = null;
 let qqView = null;
 let personalQQView = null;
+const personalQQManager = createPersonalQQManager(app.getPath("userData"));
 
 const resource = (...parts) => path.join(process.resourcesPath, ...parts);
 const logFile = path.join(app.getPath("userData"), "desktop.log");
@@ -97,19 +99,10 @@ function qqConsoleHealth() {
     req.on("timeout", () => { req.destroy(); resolve({ available: false, status: 0 }); });
   });
 }
-function personalQQHealth() {
-  return new Promise((resolve) => {
-    const req = http.get("http://127.0.0.1:5099/", { timeout: 1000 }, (res) => {
-      res.resume();
-      resolve({ available: res.statusCode >= 200 && res.statusCode < 500, status: res.statusCode });
-    });
-    req.on("error", () => resolve({ available: false, status: 0 }));
-    req.on("timeout", () => { req.destroy(); resolve({ available: false, status: 0 }); });
-  });
-}
+async function personalQQHealth() { return personalQQManager.status(); }
 async function openPersonalQQView(bounds) {
   const health = await personalQQHealth();
-  if (!health.available) return { opened: false, error: "未检测到个人 QQ 协议端控制台（127.0.0.1:5099）。请先启动你选择的 OneBot v11 兼容协议端。" };
+  if (!health.available) return { opened: false, error: "个人 QQ 协议端尚未运行。请先选择协议端目录并点击启动。" };
   if (!mainWindow || mainWindow.isDestroyed()) return { opened: false, error: "API Hub 主窗口尚未就绪。" };
   const safeBounds = {
     x: Math.max(0, Math.round(bounds?.x || 0)),
@@ -123,7 +116,7 @@ async function openPersonalQQView(bounds) {
     const isProtocolConsoleUrl = (value) => {
       try {
         const parsed = new URL(value);
-        return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && parsed.port === "5099";
+        return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && parsed.port === String(health.port);
       } catch { return false; }
     };
     personalQQView.webContents.setWindowOpenHandler(({ url }) => {
@@ -136,7 +129,7 @@ async function openPersonalQQView(bounds) {
       if (url.startsWith("https://")) shell.openExternal(url);
     });
     personalQQView.webContents.on("render-process-gone", () => { log("Personal QQ protocol console renderer exited"); });
-    await personalQQView.webContents.loadURL("http://127.0.0.1:5099/");
+    await personalQQView.webContents.loadURL(health.endpoint);
   }
   if (qqView) qqView.setVisible(false);
   personalQQView.setBounds(safeBounds);
@@ -274,11 +267,20 @@ ipcMain.handle("api-hub:open-personal-qq", (_event, bounds) => openPersonalQQVie
 ipcMain.handle("api-hub:hide-personal-qq", () => hidePersonalQQView());
 ipcMain.handle("api-hub:resize-personal-qq", (_event, bounds) => resizePersonalQQView(bounds));
 ipcMain.handle("api-hub:personal-qq-status", () => personalQQHealth());
+ipcMain.handle("api-hub:personal-qq-configure", async (_event, port) => {
+  const result = await dialog.showOpenDialog(mainWindow, { title: "选择个人 QQ 协议端目录", properties: ["openDirectory"] });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+  return personalQQManager.configure(result.filePaths[0], port);
+});
+ipcMain.handle("api-hub:personal-qq-start", () => personalQQManager.start());
+ipcMain.handle("api-hub:personal-qq-stop", () => personalQQManager.stop());
+ipcMain.handle("api-hub:personal-qq-logs", () => personalQQManager.logs());
 ipcMain.handle("api-hub:hide-qq", () => hideQQView());
 ipcMain.handle("api-hub:resize-qq", (_event, bounds) => resizeQQView(bounds));
 ipcMain.handle("api-hub:qq-status", () => qqConsoleHealth());
 app.on("before-quit", () => {
   quitting = true;
+  personalQQManager.stop().catch(() => {});
   if (serverProcess && !serverProcess.killed) {
     try { serverProcess.kill(); } catch {}
   }
