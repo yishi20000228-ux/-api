@@ -15,7 +15,7 @@ const publicBase = () => {
   const configured = serverBase();
   if (!configured && isNative()) return "";
   try {
-    const target = new URL(configured || window.location.origin);
+    const target = new URL(configured || (isNative() ? "http://127.0.0.1:3456" : window.location.origin));
     if (!isNative()) target.port = "4010";
     target.pathname = "/v1";
     target.search = "";
