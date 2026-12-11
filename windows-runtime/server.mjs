@@ -86,6 +86,14 @@ let page = null;
 let browserInitPromise = null;
 let busy = false;
 let activeAbort = null;
+let requestQueue = Promise.resolve();
+async function acquireRequestSlot() {
+  let release;
+  const previous = requestQueue;
+  requestQueue = new Promise(resolve => { release = resolve; });
+  await previous;
+  return release;
+}
 
 async function ensureBrowser(openLoginPage = false, provider = selectedProvider) {
   if (openLoginPage) selectedProvider = provider;
@@ -373,8 +381,6 @@ function chunk(id, delta, finishReason = null) {
 
 async function handleChat(req, res) {
   if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
-  if (busy) return apiError(res, 429, "rate_limit_error", "The local browser session is busy. Retry shortly.");
-
   let body;
   try { body = await readJson(req); }
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid JSON"); }
@@ -391,6 +397,7 @@ async function handleChat(req, res) {
   try { prompt = buildPrompt(body.messages); }
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
 
+  const releaseSlot = await acquireRequestSlot();
   busy = true;
   const id = "chatcmpl-" + crypto.randomBytes(12).toString("hex");
   const controller = new AbortController();
@@ -417,6 +424,7 @@ async function handleChat(req, res) {
     } finally {
       busy = false;
       activeAbort = null;
+      releaseSlot();
     }
     return;
   }
@@ -434,6 +442,7 @@ async function handleChat(req, res) {
   } finally {
     busy = false;
     activeAbort = null;
+    releaseSlot();
   }
 }
 
