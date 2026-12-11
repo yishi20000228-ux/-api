@@ -231,11 +231,24 @@ public class ProviderSessionPlugin extends Plugin {
             } finally {
                 if (connection != null) connection.disconnect();
             }
+            boolean listener = false;
+            java.net.Socket socket = new java.net.Socket();
+            try {
+                socket.connect(new java.net.InetSocketAddress("127.0.0.1", 6199), 800);
+                listener = true;
+            } catch (Exception ignored) {
+                listener = false;
+            } finally {
+                try { socket.close(); } catch (Exception ignored) {}
+            }
             final boolean ready = available;
             final int responseCode = status;
+            final boolean onebotListener = listener;
             JSObject result = new JSObject();
             result.put("available", ready);
             result.put("status", responseCode);
+            result.put("onebotListener", onebotListener);
+            result.put("onebotPort", 6199);
             call.resolve(result);
         }).start();
     }
