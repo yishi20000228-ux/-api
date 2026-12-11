@@ -305,10 +305,16 @@ async function handle(req, res) {
   let route = url.pathname;
   if (route.startsWith("/api/v1/")) route = route.substring(4);
 
+  const trustedOrigin = "http://" + HOST + ":" + PORT;
+  if (req.headers.origin && req.headers.origin !== trustedOrigin) {
+    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("Cross-origin requests are not allowed");
+  }
   if (req.method === "OPTIONS") {
-    res.writeHead(204, { "Access-Control-Allow-Origin": "http://127.0.0.1:" + PORT,
+    res.writeHead(204, { "Access-Control-Allow-Origin": trustedOrigin,
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type" });
+      "Access-Control-Allow-Headers": "Authorization, Content-Type",
+      "Vary": "Origin" });
     return res.end();
   }
   if (req.method === "GET" && route === "/health") {
