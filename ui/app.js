@@ -608,7 +608,7 @@ $("#qq-astrbot-stop")?.addEventListener("click", async () => {
   finally { button.disabled = false; }
 });
 $("#qq-astrbot-runtime-check")?.addEventListener("click", refreshAstrBotRuntimeStatus);
-if (isNative()) refreshAstrBotRuntimeStatus();
+if (isNative()) { refreshAstrBotRuntimeStatus(); refreshSnowLumaRuntimeStatus(); }
 
 
 $("#qq-ubuntu-install")?.addEventListener("click", async () => {
