@@ -41,6 +41,20 @@ try {
   const unauthorized = await fetch(origin + "/v1/models");
   if (unauthorized.status !== 401) throw new Error("Unauthenticated model request was not rejected");
 
+  const unsupported = await fetch(origin + "/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "chatgpt-web",
+      messages: [{ role: "user", content: "smoke test" }],
+      temperature: 0.2
+    })
+  });
+  const unsupportedBody = await unsupported.json();
+  if (unsupported.status !== 400 || !String(unsupportedBody.error?.message || "").includes("temperature")) {
+    throw new Error("Unsupported chat parameters were not rejected explicitly");
+  }
+
   const exited = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Runtime process did not stop")), 10000);
     child.once("exit", () => { clearTimeout(timer); resolve(); });
@@ -52,7 +66,7 @@ try {
   });
   if (!stopResponse.ok) throw new Error("Authenticated shutdown endpoint failed");
   await exited;
-  process.stdout.write("Windows runtime smoke test passed: health, local key, auth rejection and shutdown.\n");
+  process.stdout.write("Windows runtime smoke test passed: health, local key, auth rejection, unsupported-parameter rejection and shutdown.\n");
 } finally {
   if (child.exitCode === null) child.kill();
   await fs.rm(tempLocalAppData, { recursive: true, force: true });
