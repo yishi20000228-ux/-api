@@ -731,6 +731,95 @@ async function readJson(req) {
   return JSON.parse(raw || "{}");
 }
 
+async function readMultipartForm(req) {
+  const contentType = req.headers["content-type"] || "";
+  const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+  if (!contentType.toLowerCase().startsWith("multipart/form-data") || !boundaryMatch) throw new Error("Expected multipart/form-data with a boundary");
+  const boundary = Buffer.from("--" + (boundaryMatch[1] || boundaryMatch[2]).trim());
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new Error("Audio upload exceeds 20 MiB");
+    chunks.push(chunk);
+  }
+  const body = Buffer.concat(chunks);
+  const fields = {};
+  let file = null;
+  let cursor = body.indexOf(boundary);
+  while (cursor !== -1) {
+    const headerStart = cursor + boundary.length + 2;
+    if (body.subarray(cursor + boundary.length, cursor + boundary.length + 2).toString() === "--") break;
+    const headerEnd = body.indexOf(Buffer.from("\r\n\r\n"), headerStart);
+    if (headerEnd === -1) break;
+    const nextBoundary = body.indexOf(boundary, headerEnd + 4);
+    if (nextBoundary === -1) break;
+    const headers = body.subarray(headerStart, headerEnd).toString("utf8");
+    const dataEnd = nextBoundary >= 2 && body.subarray(nextBoundary - 2, nextBoundary).toString() === "\r\n" ? nextBoundary - 2 : nextBoundary;
+    const data = body.subarray(headerEnd + 4, dataEnd);
+    const disposition = headers.match(/content-disposition:\s*form-data;([^\r\n]+)/i)?.[1] || "";
+    const name = disposition.match(/name="([^"]+)"/i)?.[1] || "";
+    const filename = disposition.match(/filename="([^"]*)"/i)?.[1] || "";
+    const mime = headers.match(/content-type:\s*([^\r\n]+)/i)?.[1]?.trim().toLowerCase() || "application/octet-stream";
+    if (filename || name === "file") file = { filename: path.basename(filename || "audio-upload"), mime, bytes: Buffer.from(data) };
+    else if (name) fields[name] = data.toString("utf8");
+    cursor = nextBoundary;
+  }
+  if (!file || !file.bytes.length) throw new Error("Multipart request must include a non-empty 'file' field");
+  return { fields, file };
+}
+
+async function handleAudioTranscription(req, res) {
+  if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+  if (selectedProvider !== "gemini") return apiError(res, 501, "unsupported_parameter", "Audio transcription upload is currently implemented only for the Gemini visible web adapter");
+  let upload;
+  try { upload = await readMultipartForm(req); }
+  catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid audio upload"); }
+  const fields = upload.fields;
+  if (fields.model && fields.model !== modelId()) return apiError(res, 400, "invalid_request_error", "Available model: " + modelId());
+  const responseFormat = fields.response_format || "json";
+  if (!["json", "text"].includes(responseFormat)) return apiError(res, 400, "unsupported_parameter", "Only response_format=json and response_format=text are supported");
+  const extensions = {
+    "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav",
+    "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/ogg": ".ogg",
+    "audio/flac": ".flac", "audio/mp4": ".m4a", "audio/aac": ".aac",
+    "audio/webm": ".webm"
+  };
+  const extension = extensions[upload.file.mime];
+  if (!extension) return apiError(res, 400, "invalid_request_error", "Unsupported audio MIME type: " + upload.file.mime);
+  if (upload.file.bytes.length > 20 * 1024 * 1024) return apiError(res, 413, "invalid_request_error", "Audio file must not exceed 20 MiB");
+  const releaseSlot = await acquireRequestSlot();
+  busy = true;
+  const controller = new AbortController();
+  activeAbort = controller;
+  res.on("close", () => { if (!res.writableEnded) controller.abort(); });
+  const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "api-hub-audio-"));
+  const filePath = path.join(tempDir, "input" + extension);
+  try {
+    await fs.promises.writeFile(filePath, upload.file.bytes, { mode: 0o600 });
+    const instructions = [
+      "Transcribe the attached audio accurately.",
+      "Return only the spoken words as plain text. Do not summarize, translate, add commentary or use markdown.",
+      fields.language ? "The spoken language is: " + fields.language + "." : "",
+      fields.prompt ? "Additional transcription guidance: " + fields.prompt : ""
+    ].filter(Boolean).join("\n");
+    const chunks = [];
+    await sendConfiguredWebPrompt("gemini", instructions, text => chunks.push(text), controller.signal, [filePath]);
+    const transcript = chunks.join("").trim();
+    if (responseFormat === "text") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Content-Length": Buffer.byteLength(transcript) });
+      res.end(transcript);
+    } else sendJson(res, 200, { text: transcript });
+  } catch (error) {
+    if (!res.writableEnded) apiError(res, 500, "server_error", error.message || "Gemini audio transcription failed");
+  } finally {
+    await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    busy = false;
+    activeAbort = null;
+    releaseSlot();
+  }
+}
+
 function authorized(req) {
   const header = req.headers.authorization || "";
   if (!header.toLowerCase().startsWith("bearer ")) return false;
@@ -957,6 +1046,11 @@ async function handle(req, res) {
     }
     if (!ready) return apiError(res, 503, "server_error", "Open the selected provider and complete official login first");
     return sendJson(res, 200, { object: "list", data: [{ id: modelId(), object: "model", created: Math.floor(Date.now() / 1000), owned_by: selectedProvider + "-web" }] });
+  }
+  if (req.method === "POST" && route === "/v1/audio/transcriptions") return handleAudioTranscription(req, res);
+  if (req.method === "POST" && route.startsWith("/v1/audio/")) {
+    if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+    return apiError(res, 501, "unsupported_parameter", "This audio endpoint is not implemented for the selected website adapter");
   }
   if (req.method === "POST" && route === "/v1/chat/completions") return handleChat(req, res);
 
