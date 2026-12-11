@@ -13,6 +13,7 @@ let serverProcess = null;
 let quitting = false;
 let starting = null;
 let qqView = null;
+let personalQQView = null;
 
 const resource = (...parts) => path.join(process.resourcesPath, ...parts);
 const logFile = path.join(app.getPath("userData"), "desktop.log");
@@ -95,6 +96,67 @@ function qqConsoleHealth() {
     req.on("error", () => resolve({ available: false, status: 0 }));
     req.on("timeout", () => { req.destroy(); resolve({ available: false, status: 0 }); });
   });
+}
+function personalQQHealth() {
+  return new Promise((resolve) => {
+    const req = http.get("http://127.0.0.1:5099/", { timeout: 1000 }, (res) => {
+      res.resume();
+      resolve({ available: res.statusCode >= 200 && res.statusCode < 500, status: res.statusCode });
+    });
+    req.on("error", () => resolve({ available: false, status: 0 }));
+    req.on("timeout", () => { req.destroy(); resolve({ available: false, status: 0 }); });
+  });
+}
+async function openPersonalQQView(bounds) {
+  const health = await personalQQHealth();
+  if (!health.available) return { opened: false, error: "未检测到个人 QQ 协议端控制台（127.0.0.1:5099）。请先启动你选择的 OneBot v11 兼容协议端。" };
+  if (!mainWindow || mainWindow.isDestroyed()) return { opened: false, error: "API Hub 主窗口尚未就绪。" };
+  const safeBounds = {
+    x: Math.max(0, Math.round(bounds?.x || 0)),
+    y: Math.max(0, Math.round(bounds?.y || 0)),
+    width: Math.max(320, Math.round(bounds?.width || 640)),
+    height: Math.max(240, Math.round(bounds?.height || 480))
+  };
+  if (!personalQQView) {
+    personalQQView = new WebContentsView({ webPreferences: { partition: "persist:apihub-personal-qq", contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
+    mainWindow.contentView.addChildView(personalQQView);
+    const isProtocolConsoleUrl = (value) => {
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && parsed.port === "5099";
+      } catch { return false; }
+    };
+    personalQQView.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith("https://")) shell.openExternal(url);
+      return { action: "deny" };
+    });
+    personalQQView.webContents.on("will-navigate", (event, url) => {
+      if (isProtocolConsoleUrl(url)) return;
+      event.preventDefault();
+      if (url.startsWith("https://")) shell.openExternal(url);
+    });
+    personalQQView.webContents.on("render-process-gone", () => { log("Personal QQ protocol console renderer exited"); });
+    await personalQQView.webContents.loadURL("http://127.0.0.1:5099/");
+  }
+  if (qqView) qqView.setVisible(false);
+  personalQQView.setBounds(safeBounds);
+  personalQQView.setVisible(true);
+  return { opened: true };
+}
+function hidePersonalQQView() {
+  if (personalQQView) personalQQView.setVisible(false);
+  return true;
+}
+function resizePersonalQQView(bounds) {
+  if (!personalQQView || !bounds) return false;
+  personalQQView.setBounds({
+    x: Math.max(0, Math.round(bounds.x || 0)),
+    y: Math.max(0, Math.round(bounds.y || 0)),
+    width: Math.max(320, Math.round(bounds.width || 320)),
+    height: Math.max(240, Math.round(bounds.height || 240))
+  });
+  personalQQView.setVisible(true);
+  return true;
 }
 async function openQQView(bounds) {
   const health = await qqConsoleHealth();
@@ -207,6 +269,10 @@ else {
 ipcMain.handle("api-hub:status", async () => ({ running: !!(await health()) }));
 ipcMain.handle("api-hub:show", () => { showWindow(); return true; });
 ipcMain.handle("api-hub:open-qq", (_event, bounds) => openQQView(bounds));
+ipcMain.handle("api-hub:open-personal-qq", (_event, bounds) => openPersonalQQView(bounds));
+ipcMain.handle("api-hub:hide-personal-qq", () => hidePersonalQQView());
+ipcMain.handle("api-hub:resize-personal-qq", (_event, bounds) => resizePersonalQQView(bounds));
+ipcMain.handle("api-hub:personal-qq-status", () => personalQQHealth());
 ipcMain.handle("api-hub:hide-qq", () => hideQQView());
 ipcMain.handle("api-hub:resize-qq", (_event, bounds) => resizeQQView(bounds));
 ipcMain.handle("api-hub:qq-status", () => qqConsoleHealth());
