@@ -741,6 +741,15 @@ async function readMultipartForm(req) {
   }
   const boundary = Buffer.from("--" + boundaryText, "ascii");
   const delimiter = Buffer.from("\r\n--" + boundaryText, "ascii");
+  const findDelimiter = (buffer, from) => {
+    let at = buffer.indexOf(delimiter, from);
+    while (at >= 0) {
+      const suffix = buffer.subarray(at + delimiter.length, at + delimiter.length + 2).toString("ascii");
+      if (suffix === "--" || suffix === "\r\n") return at;
+      at = buffer.indexOf(delimiter, at + 1);
+    }
+    return -1;
+  };
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -768,7 +777,7 @@ async function readMultipartForm(req) {
     const headerEnd = body.indexOf(Buffer.from("\r\n\r\n"), cursor);
     if (headerEnd < 0 || headerEnd - cursor > 16384) throw new Error("Malformed or oversized multipart headers");
     const headers = body.subarray(cursor, headerEnd).toString("latin1");
-    const nextDelimiter = body.indexOf(delimiter, headerEnd + 4);
+    const nextDelimiter = findDelimiter(body, headerEnd + 4);
     if (nextDelimiter < 0) throw new Error("Multipart closing boundary is missing");
     const data = body.subarray(headerEnd + 4, nextDelimiter);
     const disposition = headers.match(/^content-disposition:\s*form-data\s*;([^\r\n]+)$/im)?.[1] || "";
@@ -817,7 +826,7 @@ async function handleAudioTranscription(req, res) {
   if (!["json", "text"].includes(responseFormat)) return apiError(res, 400, "unsupported_parameter", "Only response_format=json and response_format=text are supported");
   const extensions = {
     "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav",
-    "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/ogg": ".ogg",
+    "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/ogg": ".ogg", "application/ogg": ".ogg",
     "audio/flac": ".flac", "audio/mp4": ".m4a", "audio/aac": ".aac",
     "audio/webm": ".webm"
   };
