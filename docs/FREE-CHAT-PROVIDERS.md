@@ -1,46 +1,48 @@
-# Official free-chat provider integration
+# Official free-chat integration
 
-## Scope
+## What this feature means
 
-This feature targets **free conversational access offered by official provider websites/apps**. It is not a catalogue of paid developer APIs, third-party relay services, or unrelated free API keys.
+The target is the free consumer chat experience offered by official provider websites/apps—not paid developer APIs, third-party relay keys, or arbitrary free API-key lists.
 
-The registry is intentionally a candidate list. A listed service is not automatically usable through an API. Each adapter must pass a separate compatibility and policy review before it can be marked supported.
+**Current implementation status: discovery only.** `GET /free-chat/providers` returns candidates and evidence fields. It does not send prompts, sign in, launch a browser, inspect private endpoints, or provide a working chat adapter. Do not present any candidate as callable.
 
-## Initial discovery catalogue
+## Candidate evidence model
 
-Global candidates: ChatGPT, Claude, Gemini, Grok, Perplexity, Microsoft Copilot, Mistral Le Chat, Meta AI.
+Each entry includes:
+- `status`: currently `research_required`; later values may be `blocked`, `authorized`, or `available`.
+- `access_method`: `unknown` until an official, user-authorized transport is documented.
+- `auth_required`, `session_dependent`, `headless_supported`: nullable evidence, not guesses.
+- `free_tier_verified` and `verification`: explicit evidence state.
 
-China candidates: DeepSeek, 豆包, Kimi, 通义千问, 智谱清言, 小米 MiMo, 腾讯元宝, 讯飞星火, 文小言.
+A consumer website being free to use does not establish a supported API, unlimited quota, or permission to automate its private web endpoints. The candidate list excludes Xiaomi MiMo for now because a standalone consumer-chat product/entry point has not been established in this project.
 
-This list is extensible. Availability, regional access, free-tier limits, and product names can change; verify them before enabling an adapter.
+## Adapter admission checklist
 
-## Adapter acceptance rules
+A provider can move beyond research only when all of the following are documented and tested:
 
-An adapter may be enabled only after documenting:
+1. Officially supported access method and applicable terms.
+2. Explicit user authorization; no credential extraction or borrowing another session.
+3. Whether a visible browser or live browser session is required.
+4. Streaming, multi-turn, model selection, capability gaps, and error semantics.
+5. Free-tier limits and rate-limit handling; no CAPTCHA, access-control, or quota bypass.
+6. Local credential storage/deletion; secrets excluded from logs, telemetry, and backups.
+7. Deterministic tests plus a real end-to-end test against an authorized account.
 
-1. An official, user-authorized access method and its applicable terms.
-2. Whether authentication is required and how the user explicitly authorizes it.
-3. Whether requests can run without opening a visible provider website or browser window.
-4. Streaming, multi-turn conversation, model selection, attachments/tools, and error semantics.
-5. Free-tier limits and rate-limit behavior, without bypassing them.
-6. Credential storage and deletion behavior. Secrets must remain local and must never enter logs, exports, telemetry, or chat backups.
+If the only available route is browser automation against a private consumer-web endpoint, label it session-dependent and experimental. It does not satisfy the requested no-popup/headless requirement and must not be enabled as a normal API provider.
 
-Private web endpoints are not treated as stable public APIs. Do not extract credentials, bypass CAPTCHA/anti-bot checks, defeat access controls, or evade provider quotas. If a provider requires a live browser session, mark it as session-dependent and do not claim headless support.
+## Architecture decision
 
-## Runtime architecture
+- Keep existing LiteLLM and user-configured developer API providers unchanged and separate.
+- Keep the free-chat registry metadata-only until an approved transport exists.
+- When a provider qualifies, implement it as an isolated adapter behind the existing gateway; normalize messages, SSE, model metadata, usage/limit errors, and cancellation.
+- Never silently switch providers after response generation starts.
+- The UI must not show a candidate as selectable until its adapter is genuinely available.
 
-- The provider registry is metadata only; it does not call providers.
-- Each approved provider gets an isolated adapter behind the existing OpenAI-compatible gateway.
-- Adapters normalize message roles, streaming chunks, usage/limit errors, and model metadata.
-- The UI should distinguish **候选**, **需授权**, **可用**, **暂不可用** and show the reason.
-- Do not automatically retry a generation after response tokens have started; do not silently switch providers mid-answer.
-- The current LiteLLM routing and existing user-configured API providers remain separate from this free-chat feature.
+## GitHub references
 
-## Reference projects
+- [andeya/token-free-gateway](https://github.com/andeya/token-free-gateway): useful reference for adapter separation and an OpenAI-compatible façade. Its Chrome/CDP and logged-in session approach is not headless and does not meet the no-browser requirement.
+- [jeffrey-nz/browser-ai-bridge](https://github.com/jeffrey-nz/browser-ai-bridge): useful for provider abstraction/capability mapping; browser automation must remain explicitly session-dependent.
+- [BerriAI/litellm](https://github.com/BerriAI/litellm): retain for configured developer API routes; it is not a converter for consumer web-chat free tiers.
+- [maximhq/bifrost](https://github.com/maximhq/bifrost): reference for health checks, routing, observability, and failure isolation.
 
-- [andeya/token-free-gateway](https://github.com/andeya/token-free-gateway): study its provider-adapter boundaries and OpenAI-compatible façade. Its browser/session dependency must be evaluated; do not copy credential extraction or access-control workarounds.
-- [jeffrey-nz/browser-ai-bridge](https://github.com/jeffrey-nz/browser-ai-bridge): study its provider abstraction and capability mapping.
-- [BerriAI/litellm](https://github.com/BerriAI/litellm): retain as the existing protocol gateway for configured API upstreams.
-- [maximhq/bifrost](https://github.com/maximhq/bifrost): study health, routing, observability, and failure isolation.
-
-No third-party implementation code is copied into this repository.
+No third-party source code or private provider protocol is copied into this repository.
