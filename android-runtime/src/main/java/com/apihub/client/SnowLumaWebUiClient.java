@@ -274,6 +274,9 @@ public final class SnowLumaWebUiClient {
             Matcher matcher = INITIAL_PASSWORD.matcher(tail);
             String password = "";
             while (matcher.find()) password = matcher.group(1);
+            // Advance only to the length observed before reading. If SnowLuma
+            // appends concurrently, the new bytes are safely scanned next time.
+            writeOffset(context, length);
             return password;
         }
     }
@@ -304,6 +307,21 @@ public final class SnowLumaWebUiClient {
         }
     }
 
+    private static void writeOffset(Context context, long offset) throws Exception {
+        File file = offsetFile(context);
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new IllegalStateException("无法创建 SnowLuma 凭据目录");
+        }
+        File staged = new File(file.getAbsolutePath() + ".part");
+        try (FileOutputStream output = new FileOutputStream(staged, false)) {
+            output.write(Long.toString(Math.max(0L, offset)).getBytes(StandardCharsets.UTF_8));
+            output.getFD().sync();
+        }
+        if (file.exists() && !file.delete()) throw new IllegalStateException("无法更新 SnowLuma 日志游标");
+        if (!staged.renameTo(file)) throw new IllegalStateException("无法提交 SnowLuma 日志游标");
+    }
+
     private static void savePassword(Context context, String password) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, secretKey());
@@ -317,11 +335,8 @@ public final class SnowLumaWebUiClient {
             output.write(value.getBytes(StandardCharsets.UTF_8));
             output.getFD().sync();
         }
-        File log = new File(context.getFilesDir(), "snowluma-runtime.log");
-        try (FileOutputStream output = new FileOutputStream(offsetFile(context), false)) {
-            output.write(Long.toString(log.isFile() ? log.length() : 0L).getBytes(StandardCharsets.UTF_8));
-            output.getFD().sync();
-        }
+        File log = new File(context.getNoBackupFilesDir(), "snowluma-runtime.log");
+        writeOffset(context, log.isFile() ? log.length() : 0L);
     }
 
     private static String loadPassword(Context context) throws Exception {
