@@ -100,6 +100,45 @@ $("#open-settings").addEventListener("click", () => setPage("settings"));
 $("#refresh-all").addEventListener("click", refreshDashboard);
 $("#reload-models").addEventListener("click", loadModels);
 $("#run-diagnostics").addEventListener("click", runDiagnostics);
+
+const apiRuntime = () => window.Capacitor?.Plugins?.ApiRuntime;
+async function refreshProviderStatus() {
+  const card = $("#provider-login-card");
+  if (!isNative() || !apiRuntime()) { if (card) card.hidden = true; return; }
+  if (card) card.hidden = false;
+  try {
+    const local = await apiRuntime().getStatus();
+    const connected = local?.providerStatus === "connected";
+    $("#provider-status").textContent = connected ? "已连接" : "未登录";
+    $("#provider-status").className = connected ? "subtle good-text" : "subtle";
+    $("#provider-hint").textContent = connected
+      ? "ChatGPT 网页会话已保存在本机。API 服务可通过 web-chatgpt 模型调用。"
+      : "点“登录 / 连接”，在应用内完成网页登录，再点登录页右上角“完成登录”。";
+  } catch (error) {
+    $("#provider-status").textContent = "状态读取失败";
+    $("#provider-hint").textContent = error.message || "无法读取本机服务商状态";
+  }
+}
+$("#connect-chatgpt").addEventListener("click", async () => {
+  if (!apiRuntime()) return alert("此功能仅在 Android 原生应用中可用。");
+  try {
+    await apiRuntime().connectProvider({ provider: "chatgpt" });
+    $("#provider-hint").textContent = "请在登录页完成 ChatGPT 登录，再点右上角“完成登录”。";
+    setTimeout(refreshProviderStatus, 1500);
+  } catch (error) {
+    $("#provider-hint").textContent = error.message || "无法打开网页登录";
+  }
+});
+$("#disconnect-chatgpt").addEventListener("click", async () => {
+  if (!apiRuntime()) return;
+  if (!confirm("确定清除本机保存的 ChatGPT 登录态？")) return;
+  try {
+    await apiRuntime().disconnectProvider();
+    await refreshProviderStatus();
+    await refreshDashboard();
+  } catch (error) { $("#provider-hint").textContent = error.message || "断开失败"; }
+});
+
 $("#copy-base").addEventListener("click", (event) => {
   if (!publicBase()) { alert("请先在“网关连接”中填写服务器地址。"); return; }
   copyText(publicBase(), event.currentTarget);
@@ -159,7 +198,7 @@ async function loadModels() {
     const previous = $("#test-model").value;
     setRequestModel(previous);
     const localRuntime = isNative() && /^https?:\/\/127\.0\.0\.1:4010$/i.test(serverBase());
-    status(models.length ? "已连接 · " + models.length + " 个模型" : (localRuntime ? "本机服务运行中 · 等待服务商适配" : "已连接 · 暂无模型"), true);
+    status(models.length ? "已连接 · " + models.length + " 个模型" : (localRuntime ? "本机服务运行中 · 请先登录 ChatGPT" : "已连接 · 暂无模型"), true);
     return models;
   } catch (error) {
     verified = false; $("#copy-key").disabled = true; $("#key-preview").textContent = "验证失败";
@@ -177,7 +216,7 @@ async function refreshDashboard() {
     const localRuntime = health.service === "android-local-api-runtime";
     const good = response.ok && health.status === "ok" && (health.litellm === "reachable" || localRuntime);
     $("#health-value").textContent = localRuntime ? "本机服务运行中" : (good ? "运行正常" : "部分异常");
-    $("#health-detail").textContent = localRuntime ? "127.0.0.1:4010 · 等待网页服务商适配器" : ("API 服务：" + (health.litellm || "未知") + " · 记忆：" + (health.memory || "未知"));
+    $("#health-detail").textContent = localRuntime ? "127.0.0.1:4010 · Android 本机服务" : ("API 服务：" + (health.litellm || "未知") + " · 记忆：" + (health.memory || "未知"));
     if (!apiKey()) status("等待 API Key");
     else if (!good) status("服务异常");
   } catch (error) {
