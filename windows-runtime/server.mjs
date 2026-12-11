@@ -161,15 +161,20 @@ async function openLogin(provider = "chatgpt") {
 
 function buildPrompt(messages) {
   if (!Array.isArray(messages) || messages.length === 0) throw new Error("messages must be a non-empty array");
-  const parts = [];
+  const systems = [];
+  let latestUser = "";
   for (const message of messages) {
     if (!message || !["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string") {
       throw new Error("仅支持纯文本 system、user、assistant 消息");
     }
-    const prefix = message.role === "system" ? "System instructions: "
-      : message.role === "assistant" ? "Previous assistant response: " : "User: ";
-    parts.push(prefix + message.content);
+    if (message.role === "system" && message.content.trim()) systems.push(message.content);
+    if (message.role === "user") latestUser = message.content;
   }
+  if (!latestUser.trim()) throw new Error("messages must contain a non-empty user message");
+  const parts = systems.map(value => "System instructions: " + value);
+  parts.push("User: " + latestUser);
+  // The provider page itself stores the pinned conversation history. Re-sending
+  // prior assistant/user turns from OpenAI clients would duplicate the transcript.
   return parts.join("\n\n");
 }
 
