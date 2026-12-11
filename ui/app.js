@@ -584,6 +584,7 @@ window.addEventListener("scroll", positionPersonalQQConsole, true);
 async function refreshPersonalQQStatus() {
   const result = await window.apiHubDesktop?.personalQQStatus?.();
   if (!result) throw new Error("个人 QQ 运行时管理仅在 Windows 桌面版可用。");
+  if ($("#qq-protocol-port")) $("#qq-protocol-port").value = String(result.port || 5099);
   $("#qq-status").textContent = result.available ? "协议端运行中" : result.configured ? "已配置，未启动" : "未配置";
   $("#qq-account-name").textContent = result.available ? "个人 QQ 协议端可访问" : "等待协议端启动";
   $("#qq-account-detail").textContent = result.configured
