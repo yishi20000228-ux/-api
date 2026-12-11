@@ -136,7 +136,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="AI API Hub Memory-Aware Gateway",
     version="0.2.0",
-    description="OpenAI-compatible proxy with optional, local memory retrieval.",
+    description="OpenAI-compatible API gateway with opt-in local memory retrieval.",
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -235,6 +235,11 @@ def extract_last_user_text(messages: Any) -> str:
             ]
             return " ".join(parts).strip()[:500]
     return ""
+
+
+def memory_recall_requested(header_value: str | None) -> bool:
+    """Memory is opt-in so API calls preserve normal model API semantics."""
+    return (header_value or "").strip().lower() == "true"
 
 
 def build_memory_system_message(records: Any) -> dict[str, str] | None:
@@ -572,7 +577,7 @@ async def chat_completions(request: Request, _: Auth) -> Response:
         raise HTTPException(status_code=400, detail="Request body must be a JSON object.")
 
     query = extract_last_user_text(payload.get("messages"))
-    recall_enabled = request.headers.get("x-memory-recall", "true").lower() != "false"
+    recall_enabled = memory_recall_requested(request.headers.get("x-memory-recall"))
     records = await retrieve_memory(query) if recall_enabled else []
     memory_message = build_memory_system_message(records)
     if memory_message:
