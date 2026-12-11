@@ -13,7 +13,14 @@ const PROFILE_DIR = path.join(DATA_DIR, "ChromeProfile");
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const HOST = "127.0.0.1";
 const PORT = 3456;
-const MODEL_ID = "chatgpt-web";
+let selectedProvider = "chatgpt";
+
+function providerUrl(provider) {
+  if (provider === "deepseek") return "https://chat.deepseek.com/";
+  return "https://chatgpt.com/";
+}
+
+function modelId() { return selectedProvider + "-web"; }
 const MAX_BODY = 1024 * 1024;
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
@@ -52,11 +59,12 @@ let page = null;
 let busy = false;
 let activeAbort = null;
 
-async function ensureBrowser(openLoginPage = false) {
+async function ensureBrowser(openLoginPage = false, provider = selectedProvider) {
+  if (openLoginPage) selectedProvider = provider;
   if (context) {
     const pages = context.pages();
     if (!page || page.isClosed()) page = pages[0] || await context.newPage();
-    if (openLoginPage) await page.goto("https://chatgpt.com/", { waitUntil: "domcontentloaded" });
+    if (openLoginPage) await page.goto(providerUrl(provider), { waitUntil: "domcontentloaded" });
     return page;
   }
 
@@ -71,23 +79,28 @@ async function ensureBrowser(openLoginPage = false) {
   });
   context.on("close", () => { context = null; page = null; });
   page = context.pages()[0] || await context.newPage();
-  if (openLoginPage || !page.url().startsWith("https://chatgpt.com")) {
-    await page.goto("https://chatgpt.com/", { waitUntil: "domcontentloaded" });
+  if (openLoginPage || !page.url().startsWith(providerUrl(selectedProvider))) {
+    await page.goto(providerUrl(selectedProvider), { waitUntil: "domcontentloaded" });
   }
   return page;
 }
 
 async function sessionStatus() {
   const current = await ensureBrowser(false);
-  const input = current.locator("#prompt-textarea,[contenteditable=true][data-placeholder],textarea[placeholder]").first();
+  const selector = selectedProvider === "deepseek"
+    ? "#chat-input,textarea,[contenteditable=true]"
+    : "#prompt-textarea,[contenteditable=true][data-placeholder],textarea[placeholder]";
+  const input = current.locator(selector).first();
   const ready = await input.count().catch(() => 0) > 0;
-  return { provider: "chatgpt", page_ready: ready, url: current.url(), title: await current.title().catch(() => "") };
+  return { provider: selectedProvider, page_ready: ready, url: current.url(), title: await current.title().catch(() => "") };
 }
 
-async function openLogin() {
-  const current = await ensureBrowser(true);
+async function openLogin(provider = "chatgpt") {
+  if (!["chatgpt", "deepseek"].includes(provider)) throw new Error("Unsupported provider");
+  selectedProvider = provider;
+  const current = await ensureBrowser(true, provider);
   await current.bringToFront().catch(() => {});
-  return { opened: true, provider: "chatgpt", url: current.url() };
+  return { opened: true, provider, url: current.url() };
 }
 
 function buildPrompt(messages) {
@@ -104,7 +117,7 @@ function buildPrompt(messages) {
   return parts.join("\n\n");
 }
 
-async function sendPrompt(prompt, onChunk, signal) {
+async function sendChatGPTPrompt(prompt, onChunk, signal) {
   const current = await ensureBrowser(false);
   if (signal?.aborted) throw new Error("Request cancelled");
 
@@ -159,6 +172,73 @@ async function sendPrompt(prompt, onChunk, signal) {
   throw new Error("Provider response timed out after 180 seconds");
 }
 
+async function sendDeepSeekPrompt(prompt, onChunk, signal) {
+  const current = await ensureBrowser(false, "deepseek");
+  if (signal?.aborted) throw new Error("Request cancelled");
+
+  const fresh = current.locator('[aria-label*="New chat" i],[title*="New chat" i],div._5a8ac7a').first();
+  if (await fresh.count().catch(() => 0)) await fresh.click().catch(() => {});
+  await current.waitForTimeout(600);
+
+  const messages = () => current.locator(".ds-markdown, [class*='markdown']");
+  const before = await messages().count().catch(() => 0);
+  const input = current.locator("#chat-input,textarea,[contenteditable=true]").first();
+  await input.waitFor({ state: "visible", timeout: 30000 });
+  await input.fill(prompt);
+
+  const send = current.locator('button[aria-label*="Send" i],[role="button"][aria-label*="Send" i],[role="button"][data-state="enabled"][aria-label*="send" i],button[title*="Send" i],div.ds-button.ds-button--primary[role="button"]').first();
+  if (await send.count().catch(() => 0)) await send.click();
+  else await input.press("Enter");
+
+  let lastText = "";
+  let stableSince = 0;
+  const started = Date.now();
+  while (Date.now() - started < 180000) {
+    if (signal?.aborted) {
+      const stop = current.locator('button[aria-label*="Stop" i],[role="button"][aria-label*="Stop" i],button[title*="Stop" i],[data-testid*="stop" i]').first();
+      await stop.click().catch(() => {});
+      throw new Error("Request cancelled");
+    }
+
+    const count = await messages().count().catch(() => 0);
+    if (count > before) {
+      const text = await messages().last().innerText({ timeout: 1000 }).catch(() => "");
+      if (text && text.length >= lastText.length) {
+        if (!text.startsWith(lastText)) throw new Error("DeepSeek revised already streamed text; refusing to emit corrupted deltas");
+        const delta = text.slice(lastText.length);
+        if (delta) {
+          lastText = text;
+          if (Buffer.byteLength(lastText, "utf8") > MAX_OUTPUT) {
+            const stop = current.locator('button[aria-label*="Stop" i],[role="button"][aria-label*="Stop" i],button[title*="Stop" i],[data-testid*="stop" i]').first();
+            await stop.click().catch(() => {});
+            throw new Error("Provider response exceeds 16 MiB");
+          }
+          onChunk(delta);
+        }
+        const stopCount = await current.locator('button[aria-label*="Stop" i],[role="button"][aria-label*="Stop" i],button[title*="Stop" i],[data-testid*="stop" i]').count().catch(() => 0);
+        if (lastText && stopCount === 0) {
+          if (!stableSince) stableSince = Date.now();
+          if (Date.now() - stableSince >= 1800) return lastText;
+        } else stableSince = 0;
+      }
+    }
+    const alerts = await current.locator('[role="alert"],[class*="toast"]').allInnerTexts().catch(() => []);
+    if (alerts.some(text => /too frequent|rate limit|slow down|try again later|请求频繁/i.test(text))) {
+      throw new Error("DeepSeek rate limit or cooldown message detected");
+    }
+    await current.waitForTimeout(120);
+  }
+  const stop = current.locator('button[aria-label*="Stop" i],[role="button"][aria-label*="Stop" i],button[title*="Stop" i],[data-testid*="stop" i]').first();
+  await stop.click().catch(() => {});
+  throw new Error("DeepSeek response timed out after 180 seconds");
+}
+
+async function sendPrompt(prompt, onChunk, signal) {
+  return selectedProvider === "deepseek"
+    ? sendDeepSeekPrompt(prompt, onChunk, signal)
+    : sendChatGPTPrompt(prompt, onChunk, signal);
+}
+
 function sendJson(res, status, value) {
   const body = JSON.stringify(value);
   res.writeHead(status, {
@@ -198,7 +278,7 @@ function sse(res, value) {
 
 function chunk(id, delta, finishReason = null) {
   return {
-    id, object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model: MODEL_ID,
+    id, object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model: modelId(),
     choices: [{ index: 0, delta, finish_reason: finishReason }]
   };
 }
@@ -211,7 +291,7 @@ async function handleChat(req, res) {
   try { body = await readJson(req); }
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid JSON"); }
 
-  if (body.model !== MODEL_ID) return apiError(res, 400, "invalid_request_error", "Available model: " + MODEL_ID);
+  if (body.model !== modelId()) return apiError(res, 400, "invalid_request_error", "Available model: " + modelId());
   if (body.tools || body.functions) return apiError(res, 400, "unsupported_parameter", "Tool calling is not supported");
   const unsupported = ["temperature", "top_p", "max_tokens", "max_completion_tokens", "stop", "presence_penalty",
     "frequency_penalty", "logit_bias", "response_format", "seed", "n"];
@@ -257,7 +337,7 @@ async function handleChat(req, res) {
     await sendPrompt(prompt, text => chunks.push(text), controller.signal);
     const answer = chunks.join("");
     sendJson(res, 200, {
-      id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: MODEL_ID,
+      id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: modelId(),
       choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }]
     });
   } catch (error) {
@@ -294,7 +374,7 @@ async function handle(req, res) {
   if (req.method === "GET" && route === "/health") {
     let ready = false;
     try { ready = (await sessionStatus()).page_ready; } catch {}
-    return sendJson(res, 200, { status: "ok", runtime: "windows-local", provider: "chatgpt", provider_page_ready: ready });
+    return sendJson(res, 200, { status: "ok", runtime: "windows-local", provider: selectedProvider, provider_page_ready: ready });
   }
   if (req.method === "GET" && url.pathname === "/api/runtime/config") {
     return sendJson(res, 200, { api_key: config.apiKey, base_url: "http://" + HOST + ":" + PORT + "/v1" });
@@ -309,7 +389,7 @@ async function handle(req, res) {
     return;
   }
   if (req.method === "GET" && url.pathname === "/api/session/open") {
-    try { return sendJson(res, 200, await openLogin()); }
+    try { return sendJson(res, 200, await openLogin(url.searchParams.get("provider") || "chatgpt")); }
     catch (error) { return sendJson(res, 503, { error: error.message || "Browser could not open" }); }
   }
   if (req.method === "GET" && url.pathname === "/api/session/status") {
@@ -321,7 +401,7 @@ async function handle(req, res) {
     let ready = false;
     try { ready = (await sessionStatus()).page_ready; } catch {}
     if (!ready) return apiError(res, 503, "server_error", "Open ChatGPT and complete official login first");
-    return sendJson(res, 200, { object: "list", data: [{ id: MODEL_ID, object: "model", created: Math.floor(Date.now() / 1000), owned_by: "chatgpt-web" }] });
+    return sendJson(res, 200, { object: "list", data: [{ id: modelId(), object: "model", created: Math.floor(Date.now() / 1000), owned_by: "chatgpt-web" }] });
   }
   if (req.method === "POST" && route === "/v1/chat/completions") return handleChat(req, res);
 
