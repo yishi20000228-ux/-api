@@ -385,6 +385,81 @@ public final class ProviderSessionWebView extends WebView {
         main.post(() -> evaluateJavascript(script, null));
     }
 
+    /** Generic normal-website UI adapter for Qwen, Kimi and Doubao. */
+    public void sendDomesticProviderPrompt(String requestId, String prompt, StreamCallback callback) {
+        final String inputSelector;
+        final String messageSelector;
+        final String sendSelector;
+        final String stopSelector;
+        final String newChatSelector;
+        if ("qwen".equals(providerId)) {
+            inputSelector = "[role=textbox][contenteditable=true],#chat-input,textarea.text-area-box-web,textarea.message-input-textarea,[contenteditable=true],textarea";
+            messageSelector = ".chat-answers-card-wrap,.answer-common-card,.qk-markdown-react,.markdown-pc-special-class,[class*=message-select-wrapper-answer]";
+            sendSelector = "button[aria-label=发送消息],button[aria-label*=发送],button[type=submit],[data-testid*=send]";
+            stopSelector = "button[aria-label*=停止],button[title*=停止]";
+            newChatSelector = "[aria-label*=新对话],[title*=新对话]";
+        } else if ("kimi".equals(providerId)) {
+            inputSelector = "[data-testid=msh-chatinput-editor],[role=textbox][contenteditable=true],[data-testid=chat-input][contenteditable=true],div[contenteditable=true],textarea[name=message],textarea";
+            messageSelector = ".chat-content-item-assistant,.segment-assistant";
+            sendSelector = "button[aria-label=Submit],button[aria-label*=发送],button[type=submit],button[data-testid*=send]";
+            stopSelector = "button[aria-label*=Stop i],button[aria-label*=停止],button[title*=停止]";
+            newChatSelector = "[aria-label*=New i],[title*=New i],[aria-label*=新对话]";
+        } else if ("doubao".equals(providerId)) {
+            inputSelector = "textarea,[role=textbox],[contenteditable=true]";
+            messageSelector = "[data-message-author-role=assistant],[data-testid*=assistant],[class*=assistant][class*=message],[class*=message][class*=assistant],[class*=markdown]";
+            sendSelector = "button[data-testid=chat_input_send_button],button[data-testid*=send],button[aria-label*=发送],button[title*=发送]";
+            stopSelector = "button[aria-label*=停止],button[title*=停止]";
+            newChatSelector = "[aria-label*=新对话],[title*=新对话]";
+        } else {
+            callback.onComplete("Unsupported domestic provider adapter");
+            return;
+        }
+
+        streams.put(requestId, callback);
+        callback.onResponse(200);
+        String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
+            + "const inputSelector=" + JSONObject.quote(inputSelector) + ";"
+            + "const messageSelector=" + JSONObject.quote(messageSelector) + ";"
+            + "const sendSelector=" + JSONObject.quote(sendSelector) + ";"
+            + "const stopSelector=" + JSONObject.quote(stopSelector) + ";"
+            + "const newChatSelector=" + JSONObject.quote(newChatSelector) + ";"
+            + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
+            + "let observer=null,timer=null,stableTimer=null,lastText='',finished=false;"
+            + "const visible=el=>!!el&&el.getClientRects().length>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';"
+            + "const nodes=()=>[...document.querySelectorAll(messageSelector)].filter(el=>"
+            + "!el.parentElement.closest(messageSelector)&&!el.closest('[contenteditable=true],[role=textbox]')"
+            + "&&(el.innerText||el.textContent||'').trim().length>0);"
+            + "const stopButton=()=>[...document.querySelectorAll(stopSelector)].find(visible)||"
+            + "[...document.querySelectorAll('button,[role=button]')].find(el=>visible(el)&&/^(停止|停止生成|Stop|Stop generating)$/i.test((el.getAttribute('aria-label')||el.innerText||'').trim()));"
+            + "const finish=error=>{if(finished)return;finished=true;if(error){const stop=stopButton();if(stop)stop.click();}"
+            + "if(observer)observer.disconnect();clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
+            + "ApiHubNative.onStreamDone(id,error||'');};"
+            + "try{let fresh=[...document.querySelectorAll(newChatSelector)].find(visible);"
+            + "if(!fresh)fresh=[...document.querySelectorAll('button,[role=button]')].find(el=>visible(el)&&/^(新对话|开启新对话|New Chat)$/i.test((el.innerText||'').trim()));"
+            + "if(fresh)fresh.click();await new Promise(resolve=>setTimeout(resolve,500));"
+            + "const before=nodes();const previous=before.length?before[before.length-1]:null;"
+            + "const input=[...document.querySelectorAll(inputSelector)].find(visible);"
+            + "if(!input){finish('Provider composer is unavailable. Sign in or complete verification.');return;}"
+            + "input.focus();const value=" + JSONObject.quote(prompt) + ";"
+            + "if(input instanceof HTMLTextAreaElement){const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
+            + "setter.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}"
+            + "else{input.textContent='';document.execCommand('insertText',false,value);"
+            + "input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));}"
+            + "await new Promise(resolve=>setTimeout(resolve,350));"
+            + "const send=[...document.querySelectorAll(sendSelector)].find(visible);"
+            + "if(send)send.click();else input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));"
+            + "const readNew=()=>{const current=nodes();if(!current.length||current[current.length-1]===previous)return '';return String(current[current.length-1].innerText||current[current.length-1].textContent||'').trim();};"
+            + "const update=()=>{if(finished)return;const text=readNew();if(text&&text.length>=lastText.length){"
+            + "if(!text.startsWith(lastText)){finish('Provider revised previously streamed text');return;}"
+            + "const delta=text.slice(lastText.length);if(delta){lastText=text;if(lastText.length>16777216){finish('Provider response exceeds 16 MiB');return;}ApiHubNative.onStreamChunk(id,delta);}"
+            + "if(!stopButton()){clearTimeout(stableTimer);stableTimer=setTimeout(()=>finish(''),1800);}else clearTimeout(stableTimer);}};"
+            + "observer=new MutationObserver(update);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});"
+            + "window.__apiHubDomAborters[id]=()=>{const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
+            + "timer=setTimeout(()=>finish('Provider response timed out after 180 seconds'),180000);update();"
+            + "}catch(e){finish(String(e&&e.message||e));}})();";
+        main.post(() -> evaluateJavascript(script, null));
+    }
+
     public void cancel(String requestId) {
         main.post(() -> evaluateJavascript(
             "window.__apiHubAborters&&window.__apiHubAborters[" + JSONObject.quote(requestId) + "]"
