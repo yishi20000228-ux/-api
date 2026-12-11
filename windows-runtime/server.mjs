@@ -522,6 +522,7 @@ async function handle(req, res) {
     return;
   }
   if (req.method === "POST" && url.pathname === "/api/runtime/shutdown") {
+    if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Shutdown is available only on this device");
     if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
     sendJson(res, 200, { stopping: true });
     setTimeout(async () => {
