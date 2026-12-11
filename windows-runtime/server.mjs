@@ -294,27 +294,35 @@ function collectImageInputs(messages) {
   return images;
 }
 
-async function attachDeepSeekImages(current, images) {
+async function attachDeepSeekImages(current, images, signal) {
   if (!images?.length) return;
+  const ensureActive = () => { if (signal?.aborted) throw new Error("Request cancelled"); };
   const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "api-hub-images-"));
   try {
     const extensions = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif" };
     const files = [];
     for (let i = 0; i < images.length; i++) {
+      ensureActive();
       const file = path.join(tempDir, "image-" + i + (extensions[images[i].mime] || ".img"));
       await fs.promises.writeFile(file, images[i].bytes, { mode: 0o600 });
       files.push(file);
     }
+    const evidence = 'img[src^="blob:" i],[class*="file-preview" i],[class*="uploaded-file" i],[class*="attachment" i],[data-testid*="file" i]';
+    const baseline = await current.locator(evidence).count().catch(() => 0);
     let input = current.locator('input[type="file"]').first();
     if (!(await input.count().catch(() => 0))) {
       const attach = current.locator('button[aria-label*="Attach" i]:visible,button[aria-label*="Upload" i]:visible,button[title*="Upload" i]:visible,[role="button"][aria-label*="Attach" i]:visible').first();
       if (await attach.count().catch(() => 0)) await attach.click();
       await current.waitForTimeout(500);
+      ensureActive();
       input = current.locator('input[type="file"]').first();
     }
     await input.waitFor({ state: "attached", timeout: 5000 });
+    ensureActive();
     await input.setInputFiles(files);
-    await current.waitForTimeout(800);
+    if (!await waitForAttachmentGrowth(current, evidence, baseline, 12000, signal)) {
+      throw new Error("DeepSeek accepted the file input but no new attachment preview appeared; refusing to send text-only");
+    }
   } finally { await fs.promises.rm(tempDir, { recursive: true, force: true }); }
 }
 
@@ -458,7 +466,7 @@ async function sendDeepSeekPrompt(prompt, onChunk, signal, images = []) {
 
   // Reuse the provider's pinned conversation; do not create a new chat per API request.
   await current.waitForTimeout(300);
-  if (images.length) await attachDeepSeekImages(current, images);
+  if (images.length) await attachDeepSeekImages(current, images, signal);
 
   const messages = () => current.locator(".ds-markdown");
   const before = await messages().count().catch(() => 0);
