@@ -115,21 +115,32 @@ async function api(path,opts={}) {
   return data;
 }
 async function loadModels() {
-  const data=await api("/api/v1/models");
-  const available=data.data||data.models||[];
-  state.models=connectionMode()==="standalone" && providerModel()
-    ? (available.some(m=>m.id===providerModel())?[{id:providerModel()}]:[{id:providerModel()}])
-    : available;
-  const select=$("#model-select"); select.innerHTML="";
-  state.models.forEach((m)=>{const o=document.createElement("option");o.value=m.id;o.textContent=m.id;select.append(o);});
-  if(!state.models.length) select.innerHTML='<option value="">服务商未返回可用模型</option>';
-  if(connectionMode()==="standalone" && !available.length) throw new Error("模型服务未返回可用模型列表");
-  setStatus("已连接",true);
+  let available = [], listVerified = true;
+  try {
+    const data = await api("/api/v1/models");
+    available = data.data || data.models || [];
+  } catch (error) {
+    if (connectionMode() !== "standalone" || !providerModel()) throw error;
+    // Some compatible providers support chat completions but omit GET /models.
+    listVerified = false;
+  }
+  state.models = connectionMode() === "standalone" && providerModel()
+    ? [{ id: providerModel() }] : available;
+  if (available.some((model) => model.id === providerModel())) listVerified = true;
+  const select = $("#model-select"); select.innerHTML = "";
+  state.models.forEach((model) => {
+    const option = document.createElement("option");
+    option.value = model.id; option.textContent = model.id; select.append(option);
+  });
+  if (!state.models.length) select.innerHTML = '<option value="">服务商未返回可用模型</option>';
+  if (connectionMode() === "standalone" && !providerModel()) throw new Error("请填写模型名称");
+  setStatus(listVerified ? "模型列表已读取" : "模型已配置（列表接口不可用）", listVerified);
+  return { listVerified };
 }
 async function checkHealth() {
   if(connectionMode()==="standalone") {
     const ready=!!(providerBase()&&providerModel()&&key());
-    $("#health-list").innerHTML=[["模型连接",ready?"已配置":"等待配置"],["记忆存储","本机独立保存"],["数据同步","未启用"]].map(([n,v])=>'<div class="health-row"><span>'+n+'</span><b class="'+(ready?"ok":"")+'">'+esc(v)+"</b></div>").join("");
+    $("#health-list").innerHTML=[["模型配置",ready?"已配置（待请求验证）":"等待配置"],["记忆存储","本机独立保存"],["数据同步","未启用"]].map(([n,v])=>'<div class="health-row"><span>'+n+'</span><b class="'+(ready?"ok":"")+'">'+esc(v)+"</b></div>").join("");
     return;
   }
   try {
@@ -140,9 +151,10 @@ async function checkHealth() {
 async function testConnection() {
   if(!key()) throw new Error("请先输入模型 API 密钥");
   if(connectionMode()==="standalone" && !providerModel()) throw new Error("请填写模型名称");
-  await loadModels();
+  const modelList = await loadModels();
   if(connectionMode()==="gateway") await api("/memory/v1/memories?limit=1");
   await checkHealth();
+  return modelList;
 }
 $("#save-settings").addEventListener("click",async()=>{
   const v=$("#api-key").value.trim(); const server=$("#server-url").value.trim().replace(/\/+$/, "");
@@ -154,7 +166,11 @@ $("#save-settings").addEventListener("click",async()=>{
   try {
     if(v) await saveSecureKey(v);
     if(!v && !key()) throw new Error("请填写模型 API 密钥");
-    await testConnection(); $("#settings-status").textContent="连接成功"; $("#settings-status").classList.add("success"); $("#settings-status").classList.remove("error");
+    const result = await testConnection();
+    $("#settings-status").textContent = connectionMode() === "standalone" && !result.listVerified
+      ? "设置已保存；上游没有提供模型列表接口。已使用手动填写的模型名，请发送一条消息验证实际连接。"
+      : "模型列表读取成功，配置已保存。";
+    $("#settings-status").classList.add("success"); $("#settings-status").classList.remove("error");
   } catch(e) { $("#settings-status").textContent=e.message; $("#settings-status").classList.add("error"); $("#settings-status").classList.remove("success"); setStatus("连接失败"); }
 });
 $("#forget-settings").addEventListener("click",async()=>{
@@ -163,12 +179,46 @@ $("#forget-settings").addEventListener("click",async()=>{
   setStatus("尚未连接"); $("#settings-status").textContent="已清除本机密钥";
 });
 $("#refresh-health").addEventListener("click",checkHealth);
+function renderMessageContent(value) {
+  const lines = String(value ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const blocks = []; let paragraph = [], list = [], code = [], inCode = false;
+  const fence = String.fromCharCode(96).repeat(3);
+  const inline = (value) => {
+    let out = esc(value);
+    out = out.replace(/\x60([^\x60\n]+)\x60/g, "<code>$1</code>");
+    out = out.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return out;
+  };
+  const flushP = () => { if (paragraph.length) blocks.push("<p>" + paragraph.map(inline).join("<br>") + "</p>"); paragraph = []; };
+  const flushL = () => { if (list.length) { const ordered = /^\d+[.)]\s/.test(list[0]); const tag = ordered ? "ol" : "ul"; blocks.push("<" + tag + ">" + list.map(x => "<li>" + inline(x.replace(/^(?:[-*+]\s+|\d+[.)]\s+)/, "")) + "</li>").join("") + "</" + tag + ">"); list = []; } };
+  const flushC = () => { blocks.push("<pre><code>" + esc(code.join("\n")) + "</code></pre>"); code = []; };
+  for (const line of lines) {
+    if (line.trimStart().startsWith(fence)) {
+      if (inCode) { flushC(); inCode = false; } else { flushP(); flushL(); inCode = true; }
+      continue;
+    }
+    if (inCode) { code.push(line); continue; }
+    if (!line.trim()) { flushP(); flushL(); continue; }
+    if (/^\s{0,3}#{1,4}\s+/.test(line)) { flushP(); flushL(); const level = Math.min(4, (line.match(/^\s{0,3}(#+)/) || ["",""])[1].length); blocks.push("<h" + level + ">" + inline(line.replace(/^\s{0,3}#{1,4}\s+/, "")) + "</h" + level + ">"); continue; }
+    if (/^\s*(?:[-*+]\s+|\d+[.)]\s+)/.test(line)) { flushP(); list.push(line.trim()); continue; }
+    flushL(); paragraph.push(line);
+  }
+  if (inCode) flushC(); flushP(); flushL();
+  return blocks.join("");
+}
+function updateStreamingAssistant() {
+  const root = $("#messages");
+  const content = root.lastElementChild?.querySelector(".message-content");
+  if (content) content.innerHTML = renderMessageContent(state.messages[state.messages.length - 1]?.content || "");
+  root.scrollTop = root.scrollHeight;
+}
 function renderMessages() {
   const root=$("#messages");
   if(state.messages.length>120) state.messages=state.messages.slice(-120);
   try { localStorage.setItem("api-hub-messages", JSON.stringify(state.messages)); } catch { /* Keep the current chat usable if browser storage is full. */ }
   root.innerHTML=state.messages.length
-    ? state.messages.map((m)=>'<div class="bubble '+(m.role==="user"?"user":"assistant")+'"><div class="role">'+(m.role==="user"?"你":"AI")+"</div>"+esc(m.content)+"</div>").join("")
+    ? state.messages.map((m)=>'<article class="bubble '+(m.role==="user"?"user":"assistant")+'"><div class="role">'+(m.role==="user"?"你":"AI")+'</div><div class="message-content">'+renderMessageContent(m.content)+'</div></article>').join("")
     : '<div class="welcome"><div class="welcome-icon">✳</div><h2>准备好开始了</h2><p>连接一个模型服务商，就可以在这里聊天。</p></div>';
   root.scrollTop=root.scrollHeight;
 }
@@ -229,7 +279,7 @@ async function sendChat(e) {
       body:JSON.stringify({model:$("#model-select").value,messages:requestMessages,stream:streaming})
     });
     if(streaming) {
-      await consumeSSE(response,(token)=>{assistant.content+=token;renderMessages();});
+      await consumeSSE(response,(token)=>{assistant.content+=token;updateStreamingAssistant();});
     } else {
       const answer=response.choices?.[0]?.message?.content??"（模型没有返回文本内容）";
       assistant.content=typeof answer==="string"?answer:JSON.stringify(answer);
