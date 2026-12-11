@@ -5,6 +5,7 @@ const SERVER_NAME = "api-hub-server";
 let runtimeKey = "";
 let verified = false;
 let models = [];
+let qqConsoleOpened = false;
 const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 const isDesktopRuntime = () => !isNative() && window.location.hostname === "127.0.0.1" && window.location.port === "3456";
 const secureStore = () => window.Capacitor?.Plugins?.SecureStorage;
@@ -144,6 +145,8 @@ function setPage(name) {
   document.querySelectorAll(".nav").forEach((button) => button.classList.toggle("active", button.dataset.page === name));
   $("#page-title").textContent = name === "settings" ? "网关连接" : name === "qq" ? "QQ" : "概览与接口";
   if (name === "console") refreshDashboard();
+  if (name !== "qq") window.apiHubDesktop?.hideQQ?.();
+  else if (qqConsoleOpened) positionQQConsole();
 }
 document.querySelectorAll(".nav").forEach((button) => button.addEventListener("click", () => setPage(button.dataset.page)));
 $("#open-settings").addEventListener("click", () => setPage("settings"));
@@ -471,16 +474,34 @@ loadSecureKey().then(async () => {
   await runDiagnostics();
 }).catch((error) => { status(error.message || "初始化失败"); });
 
+function qqConsoleBounds() {
+  const rect = $("#qq-console-area")?.getBoundingClientRect();
+  if (!rect) return null;
+  return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+}
+function positionQQConsole() {
+  if (!qqConsoleOpened || !isDesktopRuntime()) return;
+  const bounds = qqConsoleBounds();
+  if (bounds) window.apiHubDesktop?.resizeQQ?.(bounds);
+}
+window.addEventListener("resize", positionQQConsole);
+window.addEventListener("scroll", positionQQConsole, true);
 $("#qq-open-console")?.addEventListener("click", async () => {
   const message = $("#qq-message");
-  message.textContent = "正在打开本机 QQ 控制台…";
+  message.textContent = "正在连接本机 QQ 控制台…";
   try {
-    if (window.apiHubDesktop?.openQQ) {
-      const result = await window.apiHubDesktop.openQQ();
-      if (!result?.opened) throw new Error(result?.error || "QQ 控制台尚未启动");
-      message.textContent = "已打开独立 QQ 控制台。请在窗口中完成登录。";
-      $("#qq-status").textContent = "控制台已打开";
-    } else message.textContent = "当前运行环境尚未接入 QQ 原生窗口。";
+    if (!isDesktopRuntime() || !window.apiHubDesktop?.openQQ) {
+      throw new Error(isNative()
+        ? "Android 版的内嵌 QQ WebView 尚未接入；当前版本不会伪装成已登录。"
+        : "请在 API Hub Windows 桌面版中使用内嵌 QQ 控制台。");
+    }
+    const bounds = qqConsoleBounds();
+    const result = await window.apiHubDesktop.openQQ(bounds);
+    if (!result?.opened) throw new Error(result?.error || "QQ 控制台尚未启动");
+    qqConsoleOpened = true;
+    $("#qq-console-area").classList.add("active");
+    $("#qq-status").textContent = "控制台已打开";
+    message.textContent = "控制台已嵌入当前页面。请在其中完成 QQ 接入端登录。";
   } catch (error) {
     message.textContent = error.message || "无法打开 QQ 控制台";
     $("#qq-status").textContent = "未连接";
