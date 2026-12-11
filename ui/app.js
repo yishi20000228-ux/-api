@@ -366,9 +366,9 @@ $("#provider-check").addEventListener("click", async () => {
     $("#provider-status").className = "form-status error-text";
   }
 });
-$("#server-url").value = serverBase();
+$("#server-url").value = serverBase() || (isNative() ? "http://127.0.0.1:3456" : "");
 loadSecureKey().then(async () => {
-  $("#server-url").value = serverBase();
+  $("#server-url").value = serverBase() || (isNative() ? "http://127.0.0.1:3456" : "");
   if (apiKey()) $("#api-key").value = apiKey();
   await refreshDashboard();
   await runDiagnostics();
