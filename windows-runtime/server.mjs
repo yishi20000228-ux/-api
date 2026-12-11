@@ -397,12 +397,13 @@ function completionPayload(id, answer, tools, toolChoice = "auto") {
     choices: [{ index: 0, message: calls ? { role: "assistant", content: null, tool_calls: calls } : { role: "assistant", content: answer }, finish_reason: calls ? "tool_calls" : "stop" }] };
 }
 
-async function sendChatGPTPrompt(prompt, onChunk, signal) {
+async function sendChatGPTPrompt(prompt, onChunk, signal, images = []) {
   const current = await ensureBrowser(false);
   if (signal?.aborted) throw new Error("Request cancelled");
 
   // Reuse the provider's pinned conversation; do not create a new chat per API request.
   await current.waitForTimeout(300);
+  if (images.length) await withTempImageFiles(images, files => attachChatGPTImages(current, images));
 
   const input = current.locator("#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible").first();
   await input.waitFor({ state: "visible", timeout: 30000 });
@@ -568,12 +569,96 @@ async function sendClaudePrompt(prompt, onChunk, signal) {
   throw new Error("Claude response timed out after 180 seconds");
 }
 
-async function sendConfiguredWebPrompt(provider, prompt, onChunk, signal) {
+async function withTempImageFiles(images, callback) {
+  if (!images?.length) return callback([]);
+  const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "api-hub-images-"));
+  try {
+    const extensions = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif" };
+    const files = [];
+    for (let i = 0; i < images.length; i++) {
+      const file = path.join(tempDir, "image-" + i + (extensions[images[i].mime] || ".img"));
+      await fs.promises.writeFile(file, images[i].bytes, { mode: 0o600 });
+      files.push(file);
+    }
+    return await callback(files);
+  } finally { await fs.promises.rm(tempDir, { recursive: true, force: true }); }
+}
+
+async function waitForAttachmentGrowth(current, selector, baseline, timeoutMs = 10000) {
+  const locator = current.locator(selector);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const count = await locator.count().catch(() => 0);
+    if (count > baseline) return true;
+    await current.waitForTimeout(250);
+  }
+  return false;
+}
+
+async function attachChatGPTImages(current, images) {
+  await withTempImageFiles(images, async files => {
+    const evidence = 'button[aria-label*="uploaded image" i],img[src^="blob:" i],img[src*="backend-api/estuary" i],img[src*="backend-api/files" i]';
+    const baseline = await current.locator(evidence).count().catch(() => 0);
+    const input = current.locator('input[type="file"][accept*="image" i],input[type="file"]').first();
+    await input.waitFor({ state: "attached", timeout: 8000 });
+    await input.setInputFiles(files);
+    if (!await waitForAttachmentGrowth(current, evidence, baseline, 12000)) {
+      throw new Error("ChatGPT accepted the file input but no new image attachment evidence appeared; refusing to send text-only");
+    }
+  });
+}
+
+async function attachGeminiFiles(current, files) {
+  const evidence = 'img[src^="blob:" i],[data-test-id*="file-preview" i],[class*="file-preview" i],[class*="uploaded-file" i],[class*="attachment-chip" i]';
+  const baseline = await current.locator(evidence).count().catch(() => 0);
+  const menuSelectors = [
+    'gem-icon-button[aria-label="Upload & tools"]',
+    'button[aria-label="Upload & tools"]',
+    '[aria-label="Open upload file menu"]',
+    'button[aria-label*="upload file menu" i]'
+  ];
+  let menu = null;
+  for (let attempt = 0; attempt < 8 && !menu; attempt++) {
+    for (const selector of menuSelectors) {
+      const candidate = current.locator(selector).first();
+      if (await candidate.isVisible().catch(() => false)) { menu = candidate; break; }
+    }
+    if (!menu) await current.waitForTimeout(500);
+  }
+  if (!menu) throw new Error("Gemini upload menu is unavailable");
+  await menu.click({ force: true });
+  const items = current.locator('[role="menuitem"]:has-text("Upload files"),button:has-text("Upload from computer"),[role="menuitem"]:has-text("Upload from computer"),button:text-is("Files"),[role="menuitem"]:text-is("Files"),button:has-text("Files")');
+  let item = null;
+  for (let waited = 0; waited < 6000 && !item; waited += 250) {
+    for (const candidate of await items.all()) {
+      if (await candidate.isVisible().catch(() => false)) { item = candidate; break; }
+    }
+    if (!item) await current.waitForTimeout(250);
+  }
+  if (!item) throw new Error("Gemini upload menu opened but no visible file item was found");
+  const [chooser] = await Promise.all([
+    current.waitForEvent("filechooser", { timeout: 10000 }),
+    item.click({ force: true })
+  ]);
+  await chooser.setFiles(files);
+  const size = await Promise.all(files.map(file => fs.promises.stat(file).then(stat => stat.size)));
+  const settle = Math.min(30000, 1500 + Math.round(size.reduce((a,b)=>a+b,0) / 1024 / 1024) * 1000);
+  await current.waitForTimeout(settle);
+  if (!await waitForAttachmentGrowth(current, evidence, baseline, 8000)) {
+    throw new Error("Gemini accepted the file chooser but no new attachment preview appeared; refusing to send text-only");
+  }
+}
+
+async function sendConfiguredWebPrompt(provider, prompt, onChunk, signal, attachments = []) {
   const cfg = PROVIDERS[provider];
   if (!cfg) throw new Error("Unsupported provider adapter: " + provider);
   const current = await ensureBrowser(false, provider);
   if (signal?.aborted) throw new Error("Request cancelled");
   await current.waitForTimeout(300);
+  if (attachments.length) {
+    if (provider !== "gemini") throw new Error("This provider has no verified file upload adapter");
+    await attachGeminiFiles(current, attachments);
+  }
   const messages = () => current.locator(cfg.messages);
   const before = await messages().count().catch(() => 0);
   const input = current.locator(cfg.input).first();
@@ -609,10 +694,15 @@ async function sendConfiguredWebPrompt(provider, prompt, onChunk, signal) {
 }
 
 async function sendPrompt(prompt, onChunk, signal, images = []) {
-  if (images.length && selectedProvider !== "deepseek") throw new Error("Image upload is currently implemented for the DeepSeek web adapter only");
+  if (images.length && !["deepseek", "chatgpt", "gemini"].includes(selectedProvider)) {
+    throw new Error("Image input is currently implemented only for DeepSeek, ChatGPT and Gemini web adapters");
+  }
   if (selectedProvider === "deepseek") return sendDeepSeekPrompt(prompt, onChunk, signal, images);
   if (selectedProvider === "claude") return sendClaudePrompt(prompt, onChunk, signal);
-  if (selectedProvider === "chatgpt") return sendChatGPTPrompt(prompt, onChunk, signal);
+  if (selectedProvider === "chatgpt") return sendChatGPTPrompt(prompt, onChunk, signal, images);
+  if (selectedProvider === "gemini" && images.length) {
+    return withTempImageFiles(images, files => sendConfiguredWebPrompt(selectedProvider, prompt, onChunk, signal, files));
+  }
   return sendConfiguredWebPrompt(selectedProvider, prompt, onChunk, signal);
 }
 
