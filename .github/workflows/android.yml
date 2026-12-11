@@ -72,7 +72,7 @@ jobs:
           grep -F 'spec.name' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'Doubao attachment button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'for(let n=0;n<attachmentSpecs.length;n++){const spec=attachmentSpecs[n];' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
-          grep -F 'if(imageSpecs.length){const evidence=' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F "if(attachmentSpecs.length){const evidence='img" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'for(let n=0;n<imageSpecs.length;n++){const spec=imageSpecs[n];' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'DeepSeek accepted the file input but no new attachment preview appeared' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F "let cancelled=false;window.__apiHubDomAborters[id]=" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
