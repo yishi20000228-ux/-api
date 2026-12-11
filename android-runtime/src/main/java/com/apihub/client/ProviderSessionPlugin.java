@@ -175,6 +175,8 @@ public class ProviderSessionPlugin extends Plugin {
     @PluginMethod
     public void clear(PluginCall call) {
         getActivity().runOnUiThread(() -> {
+            // Stop the listener before destroying the WebView it uses for provider requests.
+            getActivity().stopService(new android.content.Intent(getContext(), ApiGatewayService.class));
             ProviderSessionWebView session = activeSession;
             activeSession = null;
             if (parkingHost != null) {
@@ -182,7 +184,12 @@ public class ProviderSessionPlugin extends Plugin {
                 if (parent != null) parent.removeView(parkingHost);
                 parkingHost = null;
             }
-            if (session != null) session.destroy();
+            if (session != null) {
+                session.stopLoading();
+                session.destroy();
+            }
+            android.webkit.CookieManager.getInstance().removeAllCookies(null);
+            android.webkit.CookieManager.getInstance().flush();
             call.resolve();
         });
     }
