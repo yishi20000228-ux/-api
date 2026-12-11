@@ -4,7 +4,7 @@ The standalone stack exposes three public application ports by default on loopba
 
 | Service | Default URL | Purpose |
 |---|---|---|
-| Web UI / PWA | http://127.0.0.1:8080 | API gateway console, model discovery, memory controls and connection settings |
+| Web UI / PWA | http://127.0.0.1:8080 | API-only console, model discovery, Base URL / API Key copy, raw JSON/SSE request testing and gateway connection settings |
 | Direct model API | http://127.0.0.1:4000/v1 | Localhost-only LiteLLM endpoint for administration/debugging |
 | Memory-aware API | http://127.0.0.1:4010/v1 | Authenticated gateway with optional recall and opt-in capture |
 | Raw memory API | http://127.0.0.1:8010 | Internal memory service; UI should use the gateway proxy |
@@ -51,7 +51,7 @@ The gateway accepts the client bearer key and forwards supported OpenAI-compatib
 - Saves only the latest user text when `X-Memory-Capture: true` is set and the request succeeds with a non-streaming response. The memory write runs after the model response is sent, so optional capture latency is not added to the response path. Capture is opt-in in the UI and filters common secret-like patterns; this is a safety filter, not a complete DLP system.
 - Uses separate model and memory HTTP connection pools. Model calls are limited to `UPSTREAM_MAX_CONCURRENCY` in-flight requests per gateway worker (default 48); if the slot is not available within `UPSTREAM_QUEUE_TIMEOUT_SECONDS` (default 0.25s), the gateway returns an OpenAI-style `429` with `Retry-After: 1`. A streaming request holds its slot until the stream ends, times out, or is closed.
 
-The UI's **记忆召回** switch controls recall independently from **保存我的发言**. If capture is enabled while stream mode is selected, the UI switches that request to non-streaming so it can confirm success before saving the user turn.
+The UI does not inject memory or capture request content. Memory recall and capture are API-only opt-ins controlled by explicit request headers from the calling client.
 
 ## Memory proxy endpoints
 
