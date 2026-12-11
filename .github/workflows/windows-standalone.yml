@@ -26,13 +26,9 @@ jobs:
           node --check windows-runtime/server.mjs
           node --check ui/app.js
           node --check windows-runtime/smoke-test.mjs
-          Select-String -Path ui/app.js -Pattern 'function updateResetAvailability','Windows 当前仅支持 ChatGPT、DeepSeek、Claude'
-        run: |
-          node --check windows-runtime/server.mjs
-          node --check ui/app.js
-          node --check windows-runtime/smoke-test.mjs
           Select-String -Path windows-runtime/server.mjs -Pattern 'resetProviderConversation','/api/session/reset'
           Select-String -Path ui/index.html -Pattern '清理上下文并删除旧会话'
+          Select-String -Path ui/app.js -Pattern 'function updateResetAvailability','Windows 当前仅支持 ChatGPT、DeepSeek、Claude'
       - name: Validate PowerShell launchers
         shell: pwsh
         run: |
