@@ -51,7 +51,8 @@ def test_generator_rejects_partial_provider_config(tmp_path, monkeypatch):
 
 
 def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
-    config = (Path(__file__).parents[1] / "ui" / "nginx.conf").read_text(encoding="utf-8")
+    root = Path(__file__).parents[1]
+    config = (root / "ui" / "nginx.conf").read_text(encoding="utf-8")
     assert "location /api/" in config
     assert "proxy_pass http://chat-gateway:4010/;" in config
     assert "location /direct/" not in config
@@ -63,23 +64,25 @@ def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
     assert 'map $http_origin $cors_origin' in config
     assert '"http://localhost" $http_origin;' in config
     assert "X-Memory-Recall" in config
-
-    app_js = (Path(__file__).parents[1] / "ui" / "app.js").read_text(encoding="utf-8")
-    assert "const secureStore = () => window.Capacitor?.Plugins?.SecureStorage" in app_js
-    assert "await secureStore().set({ key: KEY_NAME, value })" in app_js
-    assert "localStorage.setItem(KEY_NAME" not in app_js
-    assert "if (isNative())" in app_js
-    assert 'const key = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || ""' in app_js
-    assert 'const route="/api/v1/chat/completions"' in app_js
-    assert 'X-Memory-Recall' in app_js
-    assert 'connectionMode()==="standalone"?{}:' in app_js
-    assert 'readLocalMemories()' in app_js
-    assert 'AbortController()' in app_js
-    assert '"/direct/v1/chat/completions"' not in app_js
     assert "location /memory/" in config
     assert "proxy_pass http://chat-gateway:4010/memory/;" in config
 
-
+    app_js = (root / "ui" / "app.js").read_text(encoding="utf-8")
+    index_html = (root / "ui" / "index.html").read_text(encoding="utf-8")
+    assert "const secureStore = () => window.Capacitor?.Plugins?.SecureStorage" in app_js
+    assert "await secureStore().set({ key: KEY_NAME, value })" in app_js
+    assert "localStorage.setItem(KEY_NAME" not in app_js
+    assert "const apiKey = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || \"\"" in app_js
+    assert 'apiEndpoint("/api/v1/chat/completions")' in app_js
+    assert 'apiEndpoint("/api/v1/models")' in app_js
+    assert 'id="request-json"' in index_html
+    assert 'id="send-test"' in index_html
+    assert 'id="copy-curl"' in index_html
+    assert 'id="page-chat"' not in index_html
+    assert 'id="chat-form"' not in index_html
+    assert 'data-page="chat"' not in index_html
+    assert "api-hub-messages" not in app_js
+    assert "messages" in app_js  # OpenAI Chat Completions request payload only
 
 def test_generator_discovers_live_tfg_models_and_builds_api_routes(tmp_path, monkeypatch):
     import json
