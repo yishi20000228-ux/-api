@@ -670,7 +670,7 @@ $("#qq-snowluma-install")?.addEventListener("click", async () => {
   const button = $("#qq-snowluma-install");
   button.disabled = true;
   button.textContent = "正在下载 SnowLuma…";
-  $("#qq-message").textContent = "正在下载 52.5 MB ARM64 完整版并校验 SHA-256，然后在 Ubuntu 中解压。";
+  $("#qq-message").textContent = "正在下载并校验 SnowLuma ARM64 完整版与 Node.js 24.24.0 ARM64 运行时，然后在 Ubuntu 中解压。";
   try {
     const plugin = providerPlugin();
     const result = await plugin.installSnowLumaRuntime();
