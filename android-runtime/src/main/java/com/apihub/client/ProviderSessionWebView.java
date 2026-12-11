@@ -318,7 +318,7 @@ public final class ProviderSessionWebView extends WebView {
             + "const delta=text.slice(lastText.length);if(delta){lastText=text;if(lastText.length>16777216){finish('Provider response exceeds 16 MiB');return;}"
             + "ApiHubNative.onStreamChunk(id,delta);}"
             + "if(!stopButton()){clearTimeout(stableTimer);stableTimer=setTimeout(()=>finish(''),1800);}else clearTimeout(stableTimer);}};"
-            + "try{const fresh=[...document.querySelectorAll('[aria-label*=\\"New chat\\" i],[title*=\\"New chat\\" i],div._5a8ac7a')].find(visible);"
+            + "try{const fresh=[...document.querySelectorAll('[aria-label*=\"New chat\" i],[title*=\"New chat\" i],div._5a8ac7a')].find(visible);"
             + "if(fresh)fresh.click();await new Promise(resolve=>setTimeout(resolve,600));"
             + "const before=messages();const previous=before.length?before[before.length-1]:null;"
             + "const input=[...document.querySelectorAll('#chat-input,textarea,[contenteditable=true]')].find(el=>el.getClientRects().length>0);"
