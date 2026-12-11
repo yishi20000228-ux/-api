@@ -480,7 +480,7 @@ function qqConsoleBounds() {
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
 }
 function positionQQConsole() {
-  if (!qqConsoleOpened || !isDesktopRuntime()) return;
+  if (!qqConsoleOpened || !isDesktopRuntime() || !$("#page-qq").classList.contains("active")) return;
   const bounds = qqConsoleBounds();
   if (bounds) window.apiHubDesktop?.resizeQQ?.(bounds);
 }
