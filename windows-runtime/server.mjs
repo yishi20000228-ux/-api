@@ -357,11 +357,12 @@ async function handleChat(req, res) {
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid JSON"); }
 
   if (body.model !== modelId()) return apiError(res, 400, "invalid_request_error", "Available model: " + modelId());
-  if (body.tools || body.functions) return apiError(res, 400, "unsupported_parameter", "Tool calling is not supported");
-  const unsupported = ["temperature", "top_p", "max_tokens", "max_completion_tokens", "stop", "presence_penalty",
-    "frequency_penalty", "logit_bias", "response_format", "seed", "n"];
-  const used = unsupported.find(key => Object.hasOwn(body, key));
-  if (used) return apiError(res, 400, "unsupported_parameter", "Parameter '" + used + "' is not supported");
+  const allowedFields = new Set(["model", "messages", "stream"]);
+  const unsupported = Object.keys(body).find(key => !allowedFields.has(key));
+  if (unsupported) return apiError(res, 400, "unsupported_parameter", "Parameter '" + unsupported + "' is not supported by the website UI adapter");
+  if (body.stream !== undefined && typeof body.stream !== "boolean") {
+    return apiError(res, 400, "invalid_request_error", "'stream' must be a boolean");
+  }
 
   let prompt;
   try { prompt = buildPrompt(body.messages); }
