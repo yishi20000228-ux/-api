@@ -31,7 +31,7 @@ if dependency not in gradle_text:
     match = re.search(r"dependencies\s*\{", gradle_text)
     if not match:
         raise SystemExit("Could not locate dependencies block in generated Android build.gradle.")
-    gradle_text = gradle_text[:match.end()] + "\\n    " + dependency + gradle_text[match.end():]
+    gradle_text = gradle_text[:match.end()] + chr(10) + "    " + dependency + gradle_text[match.end():]
     gradle.write_text(gradle_text, encoding="utf-8")
 
 # A user-enabled local HTTP gateway is a foreground service on modern Android.
@@ -51,7 +51,7 @@ for permission in permissions:
         )
         manifest_text = manifest_text.replace(
             "<application",
-            f'<uses-permission android:name="{permission}" />\\n    <application',
+            f'<uses-permission android:name="{permission}" />' + chr(10) + "    <application",
             1
         )
 
