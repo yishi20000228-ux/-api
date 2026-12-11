@@ -39,7 +39,7 @@ Windows and Android have an experimental `POST /v1/audio/transcriptions` adapter
 The dashboard exposes **Clear context and delete old conversation**. This is separate from OpenAI message-history replay: the provider website itself owns the active conversation context.
 
 - Android invokes the app-owned WebView's visible-UI reset flow. It identifies the current conversation, uses the provider's visible conversation menu to delete it, opens a clean conversation and verifies that the old ID and messages are gone.
-- Windows currently implements this verified delete-and-recreate flow for ChatGPT, DeepSeek and Claude. Other Windows providers return an explicit unsupported error rather than claiming the old conversation was deleted.
+- Windows now attempts the same visible-UI delete-and-recreate flow for ChatGPT, DeepSeek, Claude, Doubao, Gemini, Kimi and Qwen. Provider-specific URL IDs and message/composer selectors are used; if the current URL does not expose a recognized conversation ID or the sidebar deletion cannot be verified, the operation fails closed.
 - If the UI cannot identify the current conversation, find its menu, confirm deletion, or verify a blank new conversation, reset fails closed. Android keeps the API service stopped on failure; Windows blocks subsequent requests until reset succeeds.
 - The provider's deletion operation is irreversible from API Hub. The confirmation dialog warns the user before the action.
 
