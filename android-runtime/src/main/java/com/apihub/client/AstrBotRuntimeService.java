@@ -61,8 +61,6 @@ public final class AstrBotRuntimeService extends Service {
             if (installing) throw new IOException("AstrBot 正在安装，请等待安装结束");
             stopProcess();
             File files = getFilesDir();
-            StatFs storage = new StatFs(files.getAbsolutePath());
-            if (storage.getAvailableBytes() < 1536L * 1024L * 1024L) throw new IOException("可用空间不足，安装 AstrBot 建议至少预留 1.5 GB");
             File rootfs = new File(files, "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
             File nativeDir = ensureProotRuntimeAssets();
             File proot = new File(nativeDir, "proot");
@@ -126,6 +124,8 @@ public final class AstrBotRuntimeService extends Service {
         installing = true;
         try {
             File files = getFilesDir();
+            StatFs storage = new StatFs(files.getAbsolutePath());
+            if (storage.getAvailableBytes() < 1536L * 1024L * 1024L) throw new IOException("可用空间不足，安装 AstrBot 建议至少预留 1.5 GB");
             File rootfs = new File(files, "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
             File nativeDir = ensureProotRuntimeAssets();
             File proot = new File(nativeDir, "proot");
