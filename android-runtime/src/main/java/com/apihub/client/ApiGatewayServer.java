@@ -10,13 +10,13 @@ import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -29,6 +29,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
 
     private final String apiKey;
     private final ProviderSessionWebView providerSession;
+    private final Semaphore chatSemaphore = new Semaphore(1);
 
     public ApiGatewayServer(int port, String apiKey, ProviderSessionWebView providerSession) {
         super("127.0.0.1", port);
@@ -146,11 +147,16 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
 
         String requestId = "chatcmpl-" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+        if (!chatSemaphore.tryAcquire()) {
+            return jsonError(Response.Status.TOO_MANY_REQUESTS, "rate_limit_error",
+                "The local website session is busy. Retry after the active request finishes.");
+        }
         if (request.optBoolean("stream", false)) return streamChat(requestId, prompt);
         return completeChat(requestId, prompt);
     }
 
     private Response completeChat(String requestId, String prompt) {
+        try {
         CountDownLatch done = new CountDownLatch(1);
         StringBuilder text = new StringBuilder();
         AtomicReference<String> error = new AtomicReference<>("");
@@ -180,6 +186,9 @@ public final class ApiGatewayServer extends NanoHTTPD {
         String answer;
         synchronized (text) { answer = text.toString(); }
         return json(Response.Status.OK, completionJson(requestId, answer));
+        } finally {
+            chatSemaphore.release();
+        }
     }
 
     private Response streamChat(String requestId, String prompt) {
@@ -187,6 +196,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
             PipedInputStream input = new PipedInputStream(64 * 1024);
             PipedOutputStream output = new PipedOutputStream(input);
             LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
+            AtomicBoolean released = new AtomicBoolean(false);
+            Runnable release = () -> { if (released.compareAndSet(false, true)) chatSemaphore.release(); };
             final String END = new String("API_HUB_STREAM_END");
 
             Thread writer = new Thread(() -> {
@@ -199,6 +210,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
                     }
                 } catch (Exception ignored) {
                     providerSession.cancel(requestId);
+                    release.run();
                 }
             }, "api-hub-sse-writer");
             writer.setDaemon(true);
@@ -217,6 +229,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
                     queue.offer(sseEvent(chunkJson(requestId, null, chunk)));
                 }
                 @Override public void onComplete(String error) {
+                    release.run();
                     if (error != null && !error.isEmpty()) queue.offer(sseEvent(errorJson(error)));
                     queue.offer(sseEvent(chunkJson(requestId, null, "" , "stop")));
                     queue.offer("data: [DONE]\n\n");
@@ -230,6 +243,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             addCors(response);
             return response;
         } catch (IOException error) {
+            chatSemaphore.release();
             return jsonError(Response.Status.INTERNAL_ERROR, "server_error", "Could not open SSE response");
         }
     }
