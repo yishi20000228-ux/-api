@@ -79,7 +79,8 @@ public final class SnowLumaRuntimeService extends Service {
     private void migrateLegacyLog() {
         File legacy = new File(getFilesDir(), "snowluma-runtime.log");
         File secure = new File(getNoBackupFilesDir(), "snowluma-runtime.log");
-        if (!legacy.isFile() || secure.exists()) return;
+        if (!legacy.isFile()) return;
+        if (secure.exists()) { legacy.delete(); return; }
         try (InputStream input = new java.io.FileInputStream(legacy);
              FileOutputStream output = new FileOutputStream(secure, false)) {
             byte[] buffer = new byte[8192];
