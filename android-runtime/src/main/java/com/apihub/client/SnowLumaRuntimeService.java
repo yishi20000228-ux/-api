@@ -170,6 +170,7 @@ public final class SnowLumaRuntimeService extends Service {
         builder.environment().put("PROOT_NO_SECCOMP", "1");
         builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
         builder.redirectErrorStream(true);
+        rotateLog(log);
         builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log));
         return builder;
     }
@@ -227,6 +228,14 @@ public final class SnowLumaRuntimeService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         return builder.setContentTitle("API Hub · 个人 QQ").setContentText(message)
             .setSmallIcon(android.R.drawable.stat_notify_sync).setContentIntent(pending).setOngoing(true).build();
+    }
+
+    private void rotateLog(File log) {
+        if (log.isFile() && log.length() > 8L * 1024L * 1024L) {
+            File previous = new File(log.getAbsolutePath() + ".1");
+            previous.delete();
+            log.renameTo(previous);
+        }
     }
 
     private void appendLog(String line) {
