@@ -1,5 +1,8 @@
 package com.apihub.client;
 
+import android.os.Handler;
+import android.os.Looper;
+
 import android.app.Dialog;
 import android.view.Gravity;
 import android.view.View;
@@ -157,6 +160,40 @@ public class ProviderSessionPlugin extends Plugin {
         } catch (Exception error) {
             call.reject("无法启动本机 API 服务", error);
         }
+    }
+
+    @PluginMethod
+    public void resetConversation(PluginCall call) {
+        ProviderSessionWebView session = activeSession;
+        if (session == null || !session.isProviderPageReady()) {
+            call.reject("服务商网页未就绪，无法安全重置会话");
+            return;
+        }
+        boolean wasRunning = ApiGatewayService.isRunning();
+        if (wasRunning) {
+            android.content.Intent stop = new android.content.Intent(getContext(), ApiGatewayService.class);
+            stop.setAction(ApiGatewayService.ACTION_STOP);
+            getActivity().startService(stop);
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            session.resetConversation((success, message, url) -> {
+                if (!success) {
+                    call.reject(message == null ? "会话删除或新建未能确认；API 服务保持停止" : message);
+                    return;
+                }
+                try {
+                    if (wasRunning) startLocalServer();
+                    JSObject result = new JSObject();
+                    result.put("reset", true);
+                    result.put("message", message == null ? "会话已重置" : message);
+                    result.put("url", url == null ? "" : url);
+                    result.put("restarted", wasRunning);
+                    call.resolve(result);
+                } catch (Exception error) {
+                    call.reject("会话已重置，但 API 服务重启失败", error);
+                }
+            });
+        }, wasRunning ? 700 : 250);
     }
 
     @PluginMethod
