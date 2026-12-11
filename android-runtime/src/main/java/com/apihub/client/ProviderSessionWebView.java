@@ -408,13 +408,18 @@ public final class ProviderSessionWebView extends WebView {
         main.post(() -> evaluateJavascript(script, null));
     }
 
-    /** Generic normal-website UI adapter for Qwen, Kimi and Doubao. */
+    /** Provider-specific visible-UI adapters for Gemini, Qwen, Kimi and Doubao. */
     public void sendDomesticProviderPrompt(String requestId, String prompt, StreamCallback callback) {
         final String inputSelector;
         final String messageSelector;
         final String sendSelector;
         final String stopSelector;
-        if ("qwen".equals(providerId)) {
+        if ("gemini".equals(providerId)) {
+            inputSelector = "rich-textarea [contenteditable=true],[contenteditable=true][role=textbox],textarea";
+            messageSelector = "model-response .markdown,.model-response-text,message-content";
+            sendSelector = "button[aria-label*=Send i],button[aria-label*=发送]";
+            stopSelector = "button[aria-label*=Stop i],button[aria-label*=停止]";
+        } else if ("qwen".equals(providerId)) {
             inputSelector = "[role=textbox][contenteditable=true],#chat-input,textarea.text-area-box-web,textarea.message-input-textarea,[contenteditable=true],textarea";
             messageSelector = ".chat-answers-card-wrap,.answer-common-card,.qk-markdown-react,.markdown-pc-special-class,[class*=message-select-wrapper-answer]";
             sendSelector = "button[aria-label=发送消息],button[aria-label*=发送],button[type=submit],[data-testid*=send]";
