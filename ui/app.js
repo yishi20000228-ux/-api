@@ -510,64 +510,67 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
   const button = $("#qq-one-click-start");
   const message = $("#qq-message");
   const plugin = providerPlugin();
-  if (!isNative() || !plugin?.startAstrBotRuntime || !plugin?.startSnowLumaRuntime || !plugin?.openPersonalQQConsole) {
-    message.textContent = "一键启动需要在 API Hub Android App 中运行。";
+  if (!isNative() || !plugin?.linuxQQDesktopStatus || !plugin?.installLinuxQQDesktop || !plugin?.startLinuxDesktop || !plugin?.startLinuxQQ || !plugin?.openLinuxQQDesktop) {
+    message.textContent = "Linux QQ 桌面需要在 API Hub Android App 中运行。";
     return;
   }
   button.disabled = true;
   const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
   try {
-    message.textContent = "正在检查 Ubuntu、AstrBot 和个人 QQ 协议端…";
-    const [astrbot, protocol] = await Promise.all([plugin.astrBotRuntimeStatus(), plugin.snowLumaRuntimeStatus()]);
-    if (!astrbot.prootAvailable || !astrbot.ubuntuAvailable || !astrbot.astrbotAvailable || !protocol.installed) {
-      throw new Error("运行环境尚未准备完整。请先安装 Ubuntu、AstrBot 和个人 QQ 协议端；不会自动覆盖或重装现有数据。");
-    }
-    if (!astrbot.running) {
-      message.textContent = "正在启动 AstrBot…";
-      await plugin.startAstrBotRuntime();
-      let ready = false;
-      for (let i = 0; i < 30; i++) {
-        await wait(1000);
-        const state = await plugin.astrBotRuntimeStatus();
-        if (state.running) { ready = true; break; }
+    let state = await plugin.linuxQQDesktopStatus();
+    if (!state.ubuntuAvailable) throw new Error("请先完成 Ubuntu 与 PRoot 初始化。");
+    if (!state.qqInstalled) {
+      message.textContent = "首次准备：正在从腾讯官方源下载 Linux QQ，并安装桌面依赖。安装包约 208 MB，请保持网络连接。";
+      await plugin.installLinuxQQDesktop();
+      let done = false;
+      for (let i = 0; i < 360; i++) {
+        await wait(2000);
+        state = await plugin.linuxQQDesktopStatus();
+        if (!state.installing && state.qqInstalled) { done = true; break; }
+        if (!state.installing && !state.qqInstalled) {
+          const log = await plugin.readLinuxQQDesktopLog().catch(() => null);
+          throw new Error(log?.log?.split("\n").slice(-8).join("\n") || "桌面与 QQ 安装失败。");
+        }
       }
-      if (!ready) throw new Error("AstrBot 未能在 30 秒内启动。请查看 AstrBot 本机日志。");
+      if (!done) throw new Error("安装超过 12 分钟仍未完成。可查看本机安装日志后重试。");
     }
-    if (!protocol.running) {
-      message.textContent = "正在启动个人 QQ 协议端…";
-      await plugin.startSnowLumaRuntime();
-      let ready = false;
-      for (let i = 0; i < 30; i++) {
-        await wait(1000);
-        const state = await plugin.snowLumaRuntimeStatus();
-        if (state.running) { ready = true; break; }
-      }
-      if (!ready) throw new Error("个人 QQ 协议端未能在 30 秒内启动。请查看协议端本机日志。");
+    message.textContent = "正在启动 Linux 图形桌面…";
+    await plugin.startLinuxDesktop();
+    let desktopReady = false;
+    for (let i = 0; i < 30; i++) {
+      await wait(700);
+      try { await plugin.openLinuxQQDesktop(); desktopReady = true; break; }
+      catch (_) {}
     }
-    message.textContent = "服务已启动，正在打开个人 QQ 登录窗口…";
-    const port = Number($("#qq-protocol-port")?.value || protocol.webUiPort || 5099);
-    let opened = false;
-    let lastOpenError = null;
-    for (let attempt = 0; attempt < 20 && !opened; attempt++) {
-      try {
-        await plugin.openPersonalQQConsole({ port });
-        opened = true;
-      } catch (error) {
-        lastOpenError = error;
-        await wait(750);
-      }
-    }
-    if (!opened) throw lastOpenError || new Error("个人 QQ 协议端 WebUI 尚未就绪。");
-    $("#qq-protocol-area")?.classList.add("active");
-    $("#qq-status").textContent = "等待扫码登录";
-    message.textContent = "协议端 WebUI 已打开。QQ 扫码需要兼容的原生 QQ 客户端接入；完成后再检查 OneBot 连接状态。";
+    if (!desktopReady) throw new Error("noVNC 桌面未能在 21 秒内就绪。");
+    await plugin.startLinuxQQ();
+    $("#qq-status").textContent = "等待 QQ 扫码";
+    message.textContent = "Linux QQ 已启动。请在当前内嵌桌面中使用手机 QQ 扫码登录；登录成功后返回 API Hub。";
     await refreshAstrBotRuntimeStatus();
     await refreshSnowLumaRuntimeStatus();
   } catch (error) {
-    message.textContent = error.message || "一键启动失败";
-    await refreshAstrBotRuntimeStatus();
-    await refreshSnowLumaRuntimeStatus();
+    message.textContent = error.message || "启动 QQ 扫码桌面失败";
   } finally { button.disabled = false; }
+});
+$("#qq-linux-desktop-install")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  const message = $("#qq-message");
+  if (!isNative() || !plugin?.installLinuxQQDesktop) { message.textContent = "请在 Android App 中安装桌面。"; return; }
+  try {
+    const state = await plugin.linuxQQDesktopStatus();
+    if (!state.ubuntuAvailable) throw new Error("请先安装 Ubuntu。");
+    if (state.qqInstalled) { message.textContent = "Linux QQ 已安装。"; return; }
+    await plugin.installLinuxQQDesktop();
+    message.textContent = "已开始安装桌面依赖与腾讯官方 Linux QQ。请稍后查看状态或日志。";
+  } catch (error) { message.textContent = error.message || "安装失败"; }
+});
+$("#qq-linux-desktop-stop")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  try {
+    await plugin.stopLinuxQQDesktop();
+    $("#qq-status").textContent = "桌面已停止";
+    $("#qq-message").textContent = "已请求停止 Linux QQ 与桌面。";
+  } catch (error) { $("#qq-message").textContent = error.message || "停止失败"; }
 });
 $("#qq-open-personal")?.addEventListener("click", async () => {
   const button = $("#qq-open-personal");
