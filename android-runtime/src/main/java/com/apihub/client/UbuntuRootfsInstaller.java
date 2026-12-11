@@ -166,9 +166,10 @@ public final class UbuntuRootfsInstaller {
     private static final java.util.Map<String, String> symlinkOriginalTargets = new java.util.LinkedHashMap<>();
 
     private static String normalizeArchiveName(String raw) throws IOException {
-        String name = raw.replace('\\\\', '/');
-        if (name.startsWith("ubuntu-noble-aarch64/")) name = name.substring("ubuntu-noble-aarch64/".length());
+        String name = raw.replace('\\', '/');
         while (name.startsWith("./")) name = name.substring(2);
+        if (name.equals("ubuntu-noble-aarch64")) return "";
+        if (name.startsWith("ubuntu-noble-aarch64/")) name = name.substring("ubuntu-noble-aarch64/".length());
         if (name.startsWith("/") || name.matches("^[A-Za-z]:.*")) throw new IOException("Ubuntu 压缩包包含绝对路径");
         java.util.ArrayDeque<String> parts = new java.util.ArrayDeque<>();
         for (String part : name.split("/")) {
