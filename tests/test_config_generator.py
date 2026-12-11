@@ -82,15 +82,14 @@ def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
 
 
 def test_generator_discovers_live_tfg_models_and_builds_api_routes(tmp_path, monkeypatch):
-    import io
     import json
 
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "LITELLM_MASTER_KEY=local-test-master-key\\n"
-        "TFG_ENABLED=true\\n"
-        "TFG_API_KEY=local-tfg-key\\n"
-        "TFG_BASE_URL=http://127.0.0.1:3456/v1\\n",
+        "LITELLM_MASTER_KEY=local-test-master-key\n"
+        "TFG_ENABLED=true\n"
+        "TFG_API_KEY=local-tfg-key\n"
+        "TFG_BASE_URL=http://127.0.0.1:3456/v1\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(generate_config, "ROOT", tmp_path)
@@ -124,8 +123,8 @@ def test_generator_discovers_live_tfg_models_and_builds_api_routes(tmp_path, mon
 def test_generator_rejects_tfg_when_not_ready(tmp_path, monkeypatch):
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "LITELLM_MASTER_KEY=local-test-master-key\\n"
-        "TFG_ENABLED=true\\n",
+        "LITELLM_MASTER_KEY=local-test-master-key\n"
+        "TFG_ENABLED=true\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(generate_config, "ROOT", tmp_path)
