@@ -94,6 +94,7 @@ export async function installAstrBot(source = "china") {
   if (installJob) return installJob;
   if (!["china", "official"].includes(source)) throw new Error("不支持的下载源");
   ensureDirs();
+  if (fs.existsSync(UV) && fs.existsSync(ASTRBOT)) return astrbotStatus();
   installJob = (async () => {
     append(INSTALL_LOG, "开始通过 AstrBot 官方安装脚本准备本机运行环境。");
     const env = {
@@ -113,7 +114,9 @@ export async function installAstrBot(source = "china") {
       `& $installer -Language zh-CN -DownloadSource ${source} -NonInteractive`,
       "if (-not $?) { throw 'AstrBot 官方安装脚本执行失败' }",
       `$uv = Join-Path $env:LOCALAPPDATA 'APIHub\\AstrBot\\bin\\uv.exe'`,
-      "if (-not (Test-Path $uv)) { throw '未找到隔离安装目录中的 uv.exe' }",
+      `if (-not (Test-Path $uv)) { $candidates = @((Join-Path $env:USERPROFILE '.local\\bin\\uv.exe'), (Join-Path $env:USERPROFILE '.cargo\\bin\\uv.exe'), (Join-Path $env:APPDATA 'uv\\bin\\uv.exe')); $uv = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1 }`,
+      "if (-not $uv -or -not (Test-Path $uv)) { throw '未找到 uv.exe；请查看安装日志' }",
+      `if ($uv -ne (Join-Path $env:LOCALAPPDATA 'APIHub\\AstrBot\\bin\\uv.exe')) { Copy-Item $uv (Join-Path $env:LOCALAPPDATA 'APIHub\\AstrBot\\bin\\uv.exe') -Force; $uv = Join-Path $env:LOCALAPPDATA 'APIHub\\AstrBot\\bin\\uv.exe' }`,
       `& $uv tool install astrbot --python 3.12 --force`,
       "if ($LASTEXITCODE -ne 0) { throw 'AstrBot 安装失败' }",
       `$astrbot = Join-Path $env:LOCALAPPDATA 'APIHub\\AstrBot\\bin\\astrbot.exe'`,
