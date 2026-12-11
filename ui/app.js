@@ -500,6 +500,26 @@ $("#onebot-copy-url")?.addEventListener("click", async () => {
     $("#qq-message").textContent = "请手动复制地址：" + value;
   }
 });
+$("#qq-open-personal")?.addEventListener("click", async () => {
+  const button = $("#qq-open-personal");
+  const message = $("#qq-message");
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin?.openPersonalQQConsole) {
+    message.textContent = "个人 QQ 协议端内嵌窗口需要在 API Hub Android App 中运行。";
+    return;
+  }
+  button.disabled = true;
+  message.textContent = "正在检查本机个人 QQ 协议端（127.0.0.1:5099）…";
+  try {
+    await plugin.openPersonalQQConsole();
+    $("#qq-protocol-area")?.classList.add("active");
+    $("#qq-status").textContent = "个人 QQ 登录窗口已打开";
+    message.textContent = "请在个人 QQ 协议端窗口完成扫码登录。登录态由协议端本机保存。";
+  } catch (error) {
+    message.textContent = error.message || "无法打开个人 QQ 协议端";
+    $("#qq-status").textContent = "未连接";
+  } finally { button.disabled = false; }
+});
 $("#qq-open-console")?.addEventListener("click", async () => {
   const button = $("#qq-open-console");
   const message = $("#qq-message");
