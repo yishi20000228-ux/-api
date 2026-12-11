@@ -548,8 +548,16 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
       if (!done) throw new Error("安装超过 12 分钟仍未完成。可查看本机安装日志后重试。");
     }
     let protocolState = await plugin.snowLumaRuntimeStatus();
-    if (!protocolState.installed) {
-      message.textContent = "正在自动安装 SnowLuma ARM64 协议端、Node.js，并配置 QQ 原生兼容启动文件…";
+    if (!protocolState.installed || !state.compatProfileAvailable) {
+      if (protocolState.running) {
+        await plugin.stopSnowLumaRuntime();
+        for (let i = 0; i < 10; i++) {
+          await wait(500);
+          protocolState = await plugin.snowLumaRuntimeStatus();
+          if (!protocolState.running) break;
+        }
+      }
+      message.textContent = "正在准备 SnowLuma ARM64 协议端、Node.js，并配置 QQ 原生兼容启动文件…";
       await plugin.installSnowLumaRuntime();
       let installed = false;
       for (let i = 0; i < 600; i++) {
