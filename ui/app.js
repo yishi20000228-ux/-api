@@ -519,15 +519,15 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
   try {
     let state = await plugin.linuxQQDesktopStatus();
     if (!state.ubuntuAvailable) throw new Error("请先完成 Ubuntu 与 PRoot 初始化。");
-    if (!state.qqInstalled) {
+    if (!state.qqInstalled || !state.desktopReady) {
       message.textContent = "首次准备：正在从腾讯官方源下载 Linux QQ，并安装桌面依赖。安装包约 208 MB，请保持网络连接。";
       await plugin.installLinuxQQDesktop();
       let done = false;
       for (let i = 0; i < 360; i++) {
         await wait(2000);
         state = await plugin.linuxQQDesktopStatus();
-        if (!state.installing && state.qqInstalled) { done = true; break; }
-        if (!state.installing && !state.qqInstalled) {
+        if (!state.installing && state.qqInstalled && state.desktopReady) { done = true; break; }
+        if (!state.installing && (!state.qqInstalled || !state.desktopReady)) {
           const log = await plugin.readLinuxQQDesktopLog().catch(() => null);
           throw new Error(log?.log?.split("\n").slice(-8).join("\n") || "桌面与 QQ 安装失败。");
         }
@@ -559,7 +559,7 @@ $("#qq-linux-desktop-install")?.addEventListener("click", async () => {
   try {
     const state = await plugin.linuxQQDesktopStatus();
     if (!state.ubuntuAvailable) throw new Error("请先安装 Ubuntu。");
-    if (state.qqInstalled) { message.textContent = "Linux QQ 已安装。"; return; }
+    if (state.qqInstalled && state.desktopReady) { message.textContent = "Linux QQ 与桌面依赖已安装。"; return; }
     await plugin.installLinuxQQDesktop();
     message.textContent = "已开始安装桌面依赖与腾讯官方 Linux QQ。请稍后查看状态或日志。";
   } catch (error) { message.textContent = error.message || "安装失败"; }
