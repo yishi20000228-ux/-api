@@ -144,7 +144,7 @@ export async function startAstrBot() {
   if (!fs.existsSync(ASTRBOT)) throw new Error("尚未安装 AstrBot，请先点击“一键部署”。");
   if (child && child.exitCode === null) return astrbotStatus();
   const out = fs.openSync(LOG, "a");
-  child = spawn(ASTRBOT, ["run"], {
+  const launched = spawn(ASTRBOT, ["run"], {
     cwd: DATA,
     detached: true,
     windowsHide: true,
@@ -152,13 +152,14 @@ export async function startAstrBot() {
     env: { ...process.env, UV_TOOL_DIR: TOOLS, UV_TOOL_BIN_DIR: BIN, UV_PYTHON_INSTALL_DIR: PYTHON, UV_CACHE_DIR: CACHE, PATH: BIN + path.delimiter + process.env.PATH }
   });
   fs.closeSync(out);
-  fs.writeFileSync(PID, String(child.pid), "utf8");
-  child.once("error", error => append(LOG, "启动失败：" + error.message));
-  child.once("exit", code => {
+  child = launched;
+  fs.writeFileSync(PID, String(launched.pid), "utf8");
+  launched.once("error", error => append(LOG, "启动失败：" + error.message));
+  launched.once("exit", code => {
     append(LOG, "AstrBot 进程退出，代码：" + code);
-    if (readPid() === child?.pid) { try { fs.unlinkSync(PID); } catch {} }
+    if (readPid() === launched.pid) { try { fs.unlinkSync(PID); } catch {} }
   });
-  child.unref();
+  launched.unref();
   for (let i = 0; i < 50; i++) {
     await new Promise(resolve => setTimeout(resolve, 600));
     const status = await probe();
