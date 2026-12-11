@@ -10,6 +10,9 @@ import android.os.Build;
 import android.os.StatFs;
 import android.os.IBinder;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -122,6 +125,7 @@ public final class SnowLumaRuntimeService extends Service {
         installing = false;
         appendLog("SnowLuma 安装完成，exit=" + exit);
         if (exit != 0) throw new IOException("SnowLuma 解压失败，exit=" + exit + "，请查看本机日志");
+        configureAstrBotReverseClient(rootfs);
         archive.delete();
         nodeArchive.delete();
         ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID, notification("SnowLuma 已安装 · WebUI 已配置"));
@@ -134,6 +138,7 @@ public final class SnowLumaRuntimeService extends Service {
         File rootfs = rootfs();
         File launcher = new File(rootfs, "root/SnowLuma/launcher.sh");
         if (!launcher.isFile()) throw new IOException("尚未安装 SnowLuma，请先点击安装个人 QQ 协议端");
+        configureAstrBotReverseClient(rootfs);
         File log = new File(getFilesDir(), "snowluma-runtime.log");
         Process child = buildProotCommand(rootfs, proot(), loader(), new File(getFilesDir(), "downloads"),
             "cd /root/SnowLuma && exec ./launcher.sh", log).start();
@@ -151,6 +156,85 @@ public final class SnowLumaRuntimeService extends Service {
         }, "api-hub-snowluma-watch");
         watcher.setDaemon(true);
         watcher.start();
+    }
+
+    /**
+     * Merge the API Hub-managed reverse WebSocket client into SnowLuma's
+     * documented OneBot JSON configuration. Existing user adapters/settings
+     * are preserved; the account-specific files are updated as well because
+     * SnowLuma treats per-UIN snapshots as authoritative over global defaults.
+     */
+    private void configureAstrBotReverseClient(File rootfs) throws Exception {
+        File configDir = new File(rootfs, "root/SnowLuma/config");
+        if (!configDir.isDirectory() && !configDir.mkdirs()) {
+            throw new IOException("无法创建 SnowLuma 配置目录");
+        }
+        JSONObject client = new JSONObject();
+        client.put("name", "api-hub-astrbot");
+        client.put("enabled", true);
+        client.put("url", "ws://127.0.0.1:6199/ws");
+        client.put("role", "Universal");
+        client.put("reconnectIntervalMs", 5000);
+        client.put("messageFormat", "array");
+        client.put("reportSelfMessage", false);
+
+        File global = new File(configDir, "onebot.json");
+        mergeOneBotClient(global, client);
+        File[] accountConfigs = configDir.listFiles((dir, name) ->
+            name.matches("onebot_[0-9]+\\.json"));
+        if (accountConfigs != null) {
+            for (File accountConfig : accountConfigs) mergeOneBotClient(accountConfig, client);
+        }
+        appendLog("SnowLuma OneBot 反向客户端已配置：ws://127.0.0.1:6199/ws");
+    }
+
+    private void mergeOneBotClient(File file, JSONObject client) throws Exception {
+        JSONObject root = new JSONObject();
+        if (file.isFile()) {
+            byte[] bytes;
+            try (InputStream input = new java.io.FileInputStream(file)) {
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                bytes = output.toByteArray();
+            }
+            String raw = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+            if (!raw.trim().isEmpty()) root = new JSONObject(raw);
+        }
+        JSONObject networks = root.optJSONObject("networks");
+        if (networks == null) {
+            networks = new JSONObject();
+            root.put("networks", networks);
+        }
+        JSONArray clients = networks.optJSONArray("wsClients");
+        if (clients == null) {
+            clients = new JSONArray();
+            networks.put("wsClients", clients);
+        }
+        JSONArray merged = new JSONArray();
+        for (int i = 0; i < clients.length(); i++) {
+            JSONObject existing = clients.optJSONObject(i);
+            if (existing == null || !"api-hub-astrbot".equals(existing.optString("name"))) {
+                merged.put(clients.get(i));
+            }
+        }
+        merged.put(new JSONObject(client.toString()));
+        networks.put("wsClients", merged);
+
+        File temporary = new File(file.getParentFile(), file.getName() + ".api-hub.tmp");
+        try (FileOutputStream output = new FileOutputStream(temporary, false)) {
+            output.write((root.toString(2) + "\\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.getFD().sync();
+        }
+        if (file.exists() && !file.delete()) {
+            temporary.delete();
+            throw new IOException("无法替换 SnowLuma 配置：" + file.getName());
+        }
+        if (!temporary.renameTo(file)) {
+            temporary.delete();
+            throw new IOException("无法保存 SnowLuma 配置：" + file.getName());
+        }
     }
 
     private ProcessBuilder buildProotCommand(File rootfs, File proot, File loader, File downloads, String command, File log) throws Exception {
