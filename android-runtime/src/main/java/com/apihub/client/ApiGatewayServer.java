@@ -25,7 +25,24 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class ApiGatewayServer extends NanoHTTPD {
     private static final int MAX_BODY_BYTES = 1024 * 1024;
-    private static final String MODEL_ID = "chatgpt-web";
+    private String modelId() {
+        return providerSession != null && "deepseek".equals(providerSession.getProviderId())
+            ? "deepseek-web" : "chatgpt-web";
+    }
+
+    private boolean supportedProvider() {
+        if (providerSession == null || !providerSession.isProviderPageReady()) return false;
+        String provider = providerSession.getProviderId();
+        return "chatgpt".equals(provider) || "deepseek".equals(provider);
+    }
+
+    private void sendPrompt(String requestId, String prompt, ProviderSessionWebView.StreamCallback callback) {
+        if ("deepseek".equals(providerSession.getProviderId())) {
+            providerSession.sendDeepSeekPrompt(requestId, prompt, callback);
+        } else {
+            providerSession.sendChatGPTPrompt(requestId, prompt, callback);
+        }
+    }
 
     private final String apiKey;
     private final ProviderSessionWebView providerSession;
@@ -67,8 +84,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         if (!authorized(session)) return jsonError(Response.Status.UNAUTHORIZED, "authentication_error", "Invalid API key");
 
         if ("GET".equals(method) && "/v1/models".equals(path)) {
-            if (providerSession == null || !providerSession.isProviderPageReady()
-                    || !"chatgpt".equals(providerSession.getProviderId())) {
+            if (!supportedProvider()) {
                 return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error",
                     "No supported provider session is ready. Sign in to ChatGPT in the app first.");
             }
@@ -76,10 +92,10 @@ public final class ApiGatewayServer extends NanoHTTPD {
             JSONObject data = new JSONObject();
             JSONArray models = new JSONArray();
             try {
-                model.put("id", MODEL_ID);
+                model.put("id", modelId());
                 model.put("object", "model");
                 model.put("created", System.currentTimeMillis() / 1000L);
-                model.put("owned_by", "chatgpt-web");
+                model.put("owned_by", providerSession.getProviderId() + "-web");
                 models.put(model);
                 data.put("object", "list");
                 data.put("data", models);
@@ -95,8 +111,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
     }
 
     private Response handleChat(IHTTPSession session) {
-        if (providerSession == null || !providerSession.isProviderPageReady()
-                || !"chatgpt".equals(providerSession.getProviderId())) {
+        if (!supportedProvider()) {
             return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error",
                 "ChatGPT is not logged in. Use the in-app official login first.");
         }
@@ -119,7 +134,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
 
         String model = request.optString("model", "");
-        if (!MODEL_ID.equals(model)) {
+        if (!modelId().equals(model)) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
                 "Unsupported model. Available model: " + MODEL_ID);
         }
@@ -160,7 +175,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         CountDownLatch done = new CountDownLatch(1);
         StringBuilder text = new StringBuilder();
         AtomicReference<String> error = new AtomicReference<>("");
-        providerSession.sendChatGPTPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
+        sendPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
             @Override public void onResponse(int status) {
                 if (status < 200 || status >= 300) error.set("Provider request failed: HTTP " + status);
             }
@@ -284,7 +299,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             root.put("id", id);
             root.put("object", "chat.completion");
             root.put("created", System.currentTimeMillis() / 1000L);
-            root.put("model", MODEL_ID);
+            root.put("model", modelId());
             root.put("choices", choices);
         } catch (Exception ignored) {}
         return root;
@@ -309,7 +324,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             root.put("id", id);
             root.put("object", "chat.completion.chunk");
             root.put("created", System.currentTimeMillis() / 1000L);
-            root.put("model", MODEL_ID);
+            root.put("model", modelId());
             root.put("choices", choices);
         } catch (Exception ignored) {}
         return root;
