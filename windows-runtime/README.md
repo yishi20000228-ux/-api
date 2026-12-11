@@ -22,7 +22,7 @@ The browser profile is stored under `%LOCALAPPDATA%\APIHub\ChromeProfile`. The A
 - Text responses support JSON and SSE.
 - Tools use prompt-mediated emulation; the client executes the returned tool call and sends the tool result back.
 - Image input: DeepSeek implemented; ChatGPT, Claude, Gemini, Doubao and Kimi experimental; Qwen unsupported.
-- Gemini-only experimental audio transcription: `POST /v1/audio/transcriptions`.
+- Experimental Gemini and Doubao audio transcription: `POST /v1/audio/transcriptions` (prompt-mediated; Doubao file acceptance remains unverified).
 - Speech generation, audio translation and generated audio streaming are not implemented and return HTTP 501.
 
 Image input accepts base64 data URLs only. Tool and image responses may be buffered before returning, including for SSE requests.
