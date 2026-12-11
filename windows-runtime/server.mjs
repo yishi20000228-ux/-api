@@ -760,7 +760,7 @@ async function readMultipartForm(req) {
     const disposition = headers.match(/content-disposition:\s*form-data;([^\r\n]+)/i)?.[1] || "";
     const name = disposition.match(/name="([^"]+)"/i)?.[1] || "";
     const filename = disposition.match(/filename="([^"]*)"/i)?.[1] || "";
-    const mime = headers.match(/content-type:\s*([^\r\n]+)/i)?.[1]?.trim().toLowerCase() || "application/octet-stream";
+    const mime = (headers.match(/content-type:\s*([^\r\n]+)/i)?.[1]?.trim().toLowerCase() || "application/octet-stream").split(";")[0].trim();
     if (filename || name === "file") file = { filename: path.basename(filename || "audio-upload"), mime, bytes: Buffer.from(data) };
     else if (name) fields[name] = data.toString("utf8");
     cursor = nextBoundary;
@@ -776,6 +776,8 @@ async function handleAudioTranscription(req, res) {
   try { upload = await readMultipartForm(req); }
   catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid audio upload"); }
   const fields = upload.fields;
+  const unsupportedField = Object.keys(fields).find(key => !["model", "prompt", "language", "response_format"].includes(key));
+  if (unsupportedField) return apiError(res, 400, "unsupported_parameter", "Multipart field '" + unsupportedField + "' is not supported");
   if (!fields.model || fields.model !== modelId()) return apiError(res, 400, "invalid_request_error", "Required model: " + modelId());
   const responseFormat = fields.response_format || "json";
   if (!["json", "text"].includes(responseFormat)) return apiError(res, 400, "unsupported_parameter", "Only response_format=json and response_format=text are supported");
