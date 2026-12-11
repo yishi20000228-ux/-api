@@ -6,6 +6,7 @@ let runtimeKey = "";
 let verified = false;
 let models = [];
 let qqConsoleOpened = false;
+let personalQQConsoleOpened = false;
 const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 const isDesktopRuntime = () => !isNative() && window.location.hostname === "127.0.0.1" && window.location.port === "3456";
 const secureStore = () => window.Capacitor?.Plugins?.SecureStorage;
@@ -561,6 +562,40 @@ $("#onebot-copy-url")?.addEventListener("click", async () => {
   } catch {
     $("#qq-message").textContent = "请手动复制地址：" + value;
   }
+});
+function personalQQConsoleBounds() {
+  const rect = $("#qq-protocol-area")?.getBoundingClientRect();
+  if (!rect) return null;
+  return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+}
+function positionPersonalQQConsole() {
+  if (!personalQQConsoleOpened || !isDesktopRuntime() || !$("#page-qq").classList.contains("active")) return;
+  const bounds = personalQQConsoleBounds();
+  if (bounds) window.apiHubDesktop?.resizePersonalQQ?.(bounds);
+}
+window.addEventListener("resize", positionPersonalQQConsole);
+window.addEventListener("scroll", positionPersonalQQConsole, true);
+$("#qq-open-personal")?.addEventListener("click", async () => {
+  const button = $("#qq-open-personal");
+  const message = $("#qq-message");
+  if (!isDesktopRuntime() || !window.apiHubDesktop?.openPersonalQQ) {
+    message.textContent = isNative()
+      ? "Android 个人 QQ 协议端内嵌窗口尚未接入。"
+      : "个人 QQ 协议端窗口仅在 API Hub Windows 桌面版中可用。";
+    return;
+  }
+  button.disabled = true;
+  message.textContent = "正在打开本机个人 QQ 协议端控制台（127.0.0.1:5099）…";
+  try {
+    const result = await window.apiHubDesktop.openPersonalQQ(personalQQConsoleBounds());
+    if (!result?.opened) throw new Error(result?.error || "个人 QQ 协议端尚未启动");
+    personalQQConsoleOpened = true;
+    $("#qq-protocol-area").classList.add("active");
+    $("#qq-status").textContent = "个人 QQ 登录窗口已打开";
+    message.textContent = "请在个人 QQ 协议端窗口完成扫码登录。登录态由协议端本机保存。";
+  } catch (error) {
+    message.textContent = error.message || "无法打开个人 QQ 协议端";
+  } finally { button.disabled = false; }
 });
 $("#qq-open-console")?.addEventListener("click", async () => {
   const message = $("#qq-message");
