@@ -86,6 +86,9 @@ public final class ProviderSessionWebView extends WebView {
         getSettings().setJavaScriptEnabled(true);
         getSettings().setDomStorageEnabled(true);
         getSettings().setDatabaseEnabled(true);
+        getSettings().setAllowFileAccess(false);
+        getSettings().setAllowContentAccess(false);
+        getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
         addJavascriptInterface(new NativeCallbacks(), "ApiHubNative");
@@ -146,6 +149,10 @@ public final class ProviderSessionWebView extends WebView {
             callback.onResult(0, "", "Only same-origin relative paths are allowed");
             return;
         }
+        if (!isAllowedMethod(method)) {
+            callback.onResult(0, "", "Unsupported HTTP method");
+            return;
+        }
         if (pageOrigin.isEmpty()) {
             callback.onResult(0, "", "Provider login page is not ready");
             return;
@@ -164,6 +171,8 @@ public final class ProviderSessionWebView extends WebView {
                 + "headers:h,credentials:'include',"
                 + (body == null ? "" : "body:" + JSONObject.quote(body) + ",")
                 + "});"
+                + "const n=Number(r.headers.get('content-length')||0);"
+                + "if(n>2097152){delete window.__apiHubAborters[id];ApiHubNative.onResult(id,413,'','Provider response exceeds 2 MiB');return;}"
                 + "const t=await r.text();"
                 + "delete window.__apiHubAborters[id];"
                 + "if(t.length>2097152){ApiHubNative.onResult(id,413,'','Provider response exceeds 2 MiB');return;}"
@@ -182,6 +191,10 @@ public final class ProviderSessionWebView extends WebView {
                             String headersJson, String body, StreamCallback callback) {
         if (!isSafeRelativePath(path)) {
             callback.onComplete("Only same-origin relative paths are allowed");
+            return;
+        }
+        if (!isAllowedMethod(method)) {
+            callback.onComplete("Unsupported HTTP method");
             return;
         }
         if (pageOrigin.isEmpty()) {
@@ -203,9 +216,11 @@ public final class ProviderSessionWebView extends WebView {
                 + "ApiHubNative.onStreamResponse(id,r.status);"
                 + "if(!r.ok){delete window.__apiHubAborters[id];ApiHubNative.onStreamDone(id,'HTTP '+r.status+': '+(await r.text()));return;}"
                 + "if(!r.body){delete window.__apiHubAborters[id];ApiHubNative.onStreamDone(id,'Response has no stream body');return;}"
-                + "const reader=r.body.getReader();const decoder=new TextDecoder();"
+                + "const reader=r.body.getReader();const decoder=new TextDecoder();let total=0;"
                 + "while(true){const x=await reader.read();if(x.done)break;"
-                + "ApiHubNative.onStreamChunk(id,decoder.decode(x.value,{stream:true}));}"
+                + "const chunk=decoder.decode(x.value,{stream:true});total+=x.value.byteLength;"
+                + "if(total>16777216){await reader.cancel();ctl.abort();delete window.__apiHubAborters[id];ApiHubNative.onStreamDone(id,'Provider stream exceeds 16 MiB');return;}"
+                + "ApiHubNative.onStreamChunk(id,chunk);}"
                 + "const tail=decoder.decode();if(tail)ApiHubNative.onStreamChunk(id,tail);"
                 + "delete window.__apiHubAborters[id];ApiHubNative.onStreamDone(id,'');"
                 + "}catch(e){delete window.__apiHubAborters[" + JSONObject.quote(requestId) + "];ApiHubNative.onStreamDone(id,String(e&&e.message||e));}})();";
@@ -224,6 +239,14 @@ public final class ProviderSessionWebView extends WebView {
         if (result != null) result.onResult(0, "", "Request cancelled");
         StreamCallback stream = streams.remove(requestId);
         if (stream != null) stream.onComplete("Request cancelled");
+    }
+
+    private boolean isAllowedMethod(String method) {
+        if (method == null) return true;
+        String normalized = method.toUpperCase();
+        return "GET".equals(normalized) || "POST".equals(normalized)
+            || "PUT".equals(normalized) || "PATCH".equals(normalized)
+            || "DELETE".equals(normalized);
     }
 
     private boolean isSafeRelativePath(String path) {
