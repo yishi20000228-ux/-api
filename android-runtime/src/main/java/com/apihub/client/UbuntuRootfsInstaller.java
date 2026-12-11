@@ -96,6 +96,7 @@ public final class UbuntuRootfsInstaller {
     }
 
     private static void extract(File archive, File root) throws Exception {
+        symlinkOriginalTargets.clear();
         java.util.Map<String, String> symlinks = new java.util.LinkedHashMap<>();
         java.util.Map<String, String> hardlinks = new java.util.LinkedHashMap<>();
         try (InputStream file = new FileInputStream(archive);
@@ -146,7 +147,6 @@ public final class UbuntuRootfsInstaller {
             boolean pathExists = false;
             try { Os.lstat(link.getAbsolutePath()); pathExists = true; } catch (Exception ignored) {}
             if (pathExists) throw new IOException("Ubuntu 符号链接路径已存在：" + name);
-            String rawTarget = item.getValue();
             String originalTarget = symlinkOriginalTargets.get(name);
             Os.symlink(originalTarget, link.getAbsolutePath());
         }
