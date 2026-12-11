@@ -27,6 +27,7 @@ function buildPrompt(messages, tools = []) {
 
 function collectImageInputs(messages) {
   const images = [];
+  let totalBytes = 0;
   for (const message of messages || []) {
     if (message?.role !== "user" || !Array.isArray(message.content)) continue;
     for (const part of message.content) {
@@ -39,6 +40,8 @@ function collectImageInputs(messages) {
       if (!match) throw new Error("Unsupported image data URL. Use PNG, JPEG, WEBP or GIF base64.");
       const bytes = Buffer.from(match[2], "base64");
       if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error("Each image must be between 1 byte and 10 MiB");
+      totalBytes += bytes.length;
+      if (totalBytes > 20 * 1024 * 1024) throw new Error("Combined image payload must not exceed 20 MiB");
       images.push({ mime: match[1].toLowerCase(), bytes });
       if (images.length > 4) throw new Error("At most 4 images can be sent in one request");
     }
