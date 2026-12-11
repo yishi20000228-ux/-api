@@ -30,6 +30,9 @@ public final class SnowLumaRuntimeService extends Service {
     private static final String ARCHIVE_URL = "https://github.com/XingYunStar/snowluma/releases/download/v2.4.2/SnowLuma-v2.4.2-linux-arm64.tar.gz";
     private static final String ARCHIVE_SHA256 = "c4bcff22828fb465d6fbd8caa375e82432fd3af684b297c43f2c428a2de2200c";
     private static final long ARCHIVE_SIZE = 52545976L;
+    private static final String NODE_URL = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz";
+    private static final String NODE_SHA256 = "1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31";
+    private static final long NODE_SIZE = 31173808L;
     private static volatile boolean running;
     private static volatile boolean installing;
     private Process process;
@@ -85,21 +88,24 @@ public final class SnowLumaRuntimeService extends Service {
         File downloads = new File(getFilesDir(), "downloads");
         if (!downloads.exists() && !downloads.mkdirs()) throw new IOException("无法创建下载目录");
         File archive = new File(downloads, "SnowLuma-v2.4.2-linux-arm64.tar.gz");
-        download(archive);
-        if (!ARCHIVE_SHA256.equals(sha256(archive))) {
-            archive.delete();
-            throw new IOException("SnowLuma SHA-256 校验失败，已拒绝安装");
-        }
+        File nodeArchive = new File(downloads, "node-v24.24.0-linux-arm64.tar.xz");
+        download(archive, ARCHIVE_URL, ARCHIVE_SHA256, ARCHIVE_SIZE, "SnowLuma");
+        download(nodeArchive, NODE_URL, NODE_SHA256, NODE_SIZE, "Node.js 24.24.0");
         File log = new File(getFilesDir(), "snowluma-runtime.log");
         String command = "set -e; mkdir -p /root/SnowLuma; "
             + "first=$(tar -tzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz | head -n 1); "
             + "case \"$first\" in */*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma --strip-components=1 ;; "
             + "*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma ;; esac; "
-            + "test -f /root/SnowLuma/launcher.sh; test -x /root/SnowLuma/node; test -f /root/SnowLuma/index.mjs; chmod 700 /root/SnowLuma/launcher.sh; "
-            + "apt-get update; apt-get install -y ca-certificates libstdc++6 libatomic1; "
+            + "test -f /root/SnowLuma/launcher.sh; test -f /root/SnowLuma/index.mjs; chmod 700 /root/SnowLuma/launcher.sh; "
+            + "apt-get update; apt-get install -y ca-certificates libstdc++6 libatomic1 xz-utils; "
+            + "mkdir -p /opt/node-v24.24.0; tar -xJf /downloads/node-v24.24.0-linux-arm64.tar.xz -C /opt/node-v24.24.0 --strip-components=1; "
+            + "ln -sf /opt/node-v24.24.0/bin/node /usr/local/bin/node; "
+            + "ln -sf /opt/node-v24.24.0/bin/npm /usr/local/bin/npm; "
+            + "ln -sf /opt/node-v24.24.0/bin/npx /usr/local/bin/npx; "
+            + "node --version; "
             + "mkdir -p /root/SnowLuma/config; "
             + "if [ ! -f /root/SnowLuma/config/runtime.json ]; then printf '%s' 'eyJ3ZWJ1aVBvcnQiOjUwOTl9' | base64 -d > /root/SnowLuma/config/runtime.json; fi; "
-            + "cd /root/SnowLuma; if [ -x ./node ]; then ./node -e \"const fs=require('fs');const p='config/runtime.json';let c={};try{c=JSON.parse(fs.readFileSync(p,'utf8'))}catch(e){};c.webuiPort=5099;fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\n')\"; fi; "
+            + "cd /root/SnowLuma; node -e \"const fs=require('fs');const p='config/runtime.json';let c={};try{c=JSON.parse(fs.readFileSync(p,'utf8'))}catch(e){};c.webuiPort=5099;fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\n')\"; fi; "
             + "if [ ! -f /root/SnowLuma/config/onebot.json ]; then "
             + "printf '%s' 'eyJuZXR3b3JrcyI6eyJ3c0NsaWVudHMiOlt7Im5hbWUiOiJhcGktaHViLWFzdHJib3QiLCJ1cmwiOiJ3czovLzEyNy4wLjAuMTo2MTk5L3dzIiwicm9sZSI6IlVuaXZlcnNhbCIsInJlY29ubmVjdEludGVydmFsTXMiOjUwMDAsIm1lc3NhZ2VGb3JtYXQiOiJhcnJheSIsInJlcG9ydFNlbGZNZXNzYWdlIjpmYWxzZX1dfX0=' | base64 -d > /root/SnowLuma/config/onebot.json; fi";
         if (cancelRequested) throw new IOException("SnowLuma 安装已取消");
@@ -111,6 +117,7 @@ public final class SnowLumaRuntimeService extends Service {
         appendLog("SnowLuma 安装完成，exit=" + exit);
         if (exit != 0) throw new IOException("SnowLuma 解压失败，exit=" + exit + "，请查看本机日志");
         archive.delete();
+        nodeArchive.delete();
         ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID, notification("SnowLuma 已安装 · WebUI 5099"));
         stopForeground(true);
         stopSelf();
@@ -161,30 +168,31 @@ public final class SnowLumaRuntimeService extends Service {
         return builder;
     }
 
-    private void download(File target) throws Exception {
-        if (target.isFile() && target.length() == ARCHIVE_SIZE && ARCHIVE_SHA256.equals(sha256(target))) return;
+    private void download(File target, String url, String expectedSha, long expectedSize, String label) throws Exception {
+        if (target.isFile() && target.length() == expectedSize && expectedSha.equals(sha256(target))) return;
         target.delete();
-        HttpURLConnection connection = (HttpURLConnection)new URL(ARCHIVE_URL).openConnection();
+        HttpURLConnection connection = (HttpURLConnection)new URL(url).openConnection();
         connection.setConnectTimeout(20000);
         connection.setReadTimeout(60000);
         connection.setInstanceFollowRedirects(true);
         connection.setRequestProperty("User-Agent", "API-Hub-Android/1.0");
         try {
             int status = connection.getResponseCode();
-            if (status != 200) throw new IOException("SnowLuma 下载失败，HTTP " + status);
+            if (status != 200) throw new IOException(label + " 下载失败，HTTP " + status);
             try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(target)) {
                 byte[] buffer = new byte[65536];
                 int count;
                 long total = 0;
                 while ((count = input.read(buffer)) != -1) {
-                    if (cancelRequested) throw new IOException("SnowLuma 下载已取消");
+                    if (cancelRequested) throw new IOException(label + " 下载已取消");
                     total += count;
-                    if (total > ARCHIVE_SIZE) throw new IOException("SnowLuma 下载大小超过预期");
+                    if (total > expectedSize) throw new IOException(label + " 下载大小超过预期");
                     output.write(buffer, 0, count);
                 }
                 output.getFD().sync();
-                if (total != ARCHIVE_SIZE) throw new IOException("SnowLuma 下载不完整：" + total + "/" + ARCHIVE_SIZE);
+                if (total != expectedSize) throw new IOException(label + " 下载不完整：" + total + "/" + expectedSize);
             }
+            if (!expectedSha.equals(sha256(target))) throw new IOException(label + " SHA-256 校验失败，已拒绝安装");
         } catch (Exception error) {
             target.delete();
             throw error;
