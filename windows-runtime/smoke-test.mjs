@@ -38,6 +38,10 @@ if (!serverSource.includes("if (body.stream === true && tools.length === 0) {") 
     !serverSource.includes("controller.signal, images);")) {
   throw new Error("Windows chat API must stream image-only completions through the selected provider adapter");
 }
+if (!serverSource.includes("if (!stillListed) return { ok: true };") ||
+    serverSource.includes("if (!stillListed || location.href !== oldUrl)")) {
+  throw new Error("Windows conversation reset must verify old sidebar entry removal, not just navigation");
+}
 if (!serverSource.includes("async function attachClaudeImages") ||
     !serverSource.includes("Claude accepted the file input but no new attachment preview appeared; refusing to send text-only") ||
     !serverSource.includes("async function sendClaudePrompt(prompt, onChunk, signal, images = [])")) {
