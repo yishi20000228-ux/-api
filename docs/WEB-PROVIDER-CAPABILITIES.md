@@ -24,7 +24,7 @@ This is not native provider-side tool calling, does not execute arbitrary client
 
 ## Image input
 
-DeepSeek image upload is implemented. Windows additionally has evidence-checked, experimental visible-UI image upload paths for ChatGPT and Gemini, using the normal page file chooser/input and requiring a new attachment preview before sending. Other providers return an explicit unsupported-capability error. The OpenAI-compatible image request accepts base64 data URLs only; limits are four images, 10 MiB per image and 20 MiB combined. ChatGPT/Gemini uploads are not yet verified against live accounts in this repository's E2E suite. A provider supporting images in its consumer product is not sufficient evidence that this adapter works.
+DeepSeek image upload is implemented. Windows and Android additionally have evidence-checked, experimental visible-UI image upload paths for ChatGPT, Gemini and Doubao, using the normal page file chooser/input and requiring a new attachment preview before sending. Claude, Kimi and Qwen return an explicit unsupported-capability error. The OpenAI-compatible image request accepts base64 data URLs only; limits are four images, 10 MiB per image and 20 MiB combined. ChatGPT/Gemini uploads are not yet verified against live accounts in this repository's E2E suite. A provider supporting images in its consumer product is not sufficient evidence that this adapter works.
 
 ## Capability discovery
 
@@ -32,7 +32,7 @@ Both runtimes expose `GET /v1/capabilities` so clients can inspect the selected 
 
 ## Audio and voice
 
-Windows has an experimental `POST /v1/audio/transcriptions` adapter for Gemini only. It accepts standard multipart form data, uploads the audio through Gemini's visible file menu, and asks the website model for a plain-text transcript. This is prompt-mediated transcription, not a native audio API; live account E2E is still pending. Android does not implement this route. Microphone capture, audio translation, speech generation and generated-audio streaming remain unsupported. Do not treat browser text-to-speech as model-generated speech.
+Windows and Android have an experimental `POST /v1/audio/transcriptions` adapter for Gemini only. Both accept multipart form data, upload the audio through Gemini's visible file menu, and ask the website model for a plain-text transcript. This is prompt-mediated transcription, not a native audio API; live account E2E is still pending. Microphone capture, audio translation, speech generation and generated-audio streaming remain unsupported. Do not treat browser text-to-speech as model-generated speech.
 
 ## Validation status
 
