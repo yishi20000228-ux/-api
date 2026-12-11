@@ -494,18 +494,18 @@ $("#qq-open-console")?.addEventListener("click", async () => {
   const message = $("#qq-message");
   const plugin = providerPlugin();
   if (!isNative() || !plugin?.openQQConsole) {
-    message.textContent = "QQ 内嵌控制台需要在 API Hub Android App 中运行。";
+    message.textContent = "AstrBot 内嵌控制台需要在 API Hub Android App 中运行。";
     return;
   }
   button.disabled = true;
-  message.textContent = "正在检查并打开本机 QQ 控制台…";
+  message.textContent = "正在检查并打开本机 AstrBot 控制台…";
   try {
     await plugin.openQQConsole();
     $("#qq-status").textContent = "控制台已打开";
-    message.textContent = "已在 API Hub 内打开本机 QQ 控制台。请在其中完成登录。";
+    message.textContent = "已在 API Hub 内打开本机 AstrBot 控制台。请在 AstrBot 中完成 QQ 官方机器人扫码绑定。";
   } catch (error) {
     $("#qq-status").textContent = "未连接";
-    message.textContent = error.message || "无法打开 QQ 控制台";
+    message.textContent = error.message || "无法打开 AstrBot 控制台";
   } finally { button.disabled = false; }
 });
 $("#qq-check-status")?.addEventListener("click", async () => {
@@ -519,8 +519,8 @@ $("#qq-check-status")?.addEventListener("click", async () => {
     const result = await plugin.qqConsoleStatus();
     $("#qq-status").textContent = result.available ? "服务可访问" : "未启动";
     message.textContent = result.available
-      ? "本机 QQ 控制台可访问；请在控制台确认 QQ 账号登录和连接状态。"
-      : "未检测到本机 QQ 控制台。请先单独安装并启动 QQ 接入端。";
+      ? "本机 AstrBot 控制台可访问；请在控制台确认 QQ 账号登录和连接状态。"
+      : "未检测到本机 AstrBot 控制台。请先单独安装并启动 AstrBot 服务。";
   } catch (error) {
     $("#qq-status").textContent = "未检测";
     message.textContent = error.message || "检查 QQ 状态失败";
