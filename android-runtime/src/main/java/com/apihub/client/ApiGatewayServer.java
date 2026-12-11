@@ -242,7 +242,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             response.addHeader("X-Accel-Buffering", "no");
             addCors(response);
             return response;
-        } catch (IOException error) {
+        } catch (Exception error) {
             chatSemaphore.release();
             return jsonError(Response.Status.INTERNAL_ERROR, "server_error", "Could not open SSE response");
         }
