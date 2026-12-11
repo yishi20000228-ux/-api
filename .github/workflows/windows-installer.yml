@@ -1,0 +1,69 @@
+name: Windows Setup Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/windows-one-click-installer]
+
+permissions:
+  contents: read
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout SHA-256 repository
+        shell: pwsh
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "$env:GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install runtime dependencies
+        run: npm install --prefix windows-runtime --omit=dev
+
+      - name: Assemble standalone application
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD "dist/API-Hub-Windows"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $out "runtime") | Out-Null
+          Copy-Item (Get-Command node.exe).Source (Join-Path $out "runtime/node.exe")
+          Copy-Item "windows-runtime" (Join-Path $out "windows-runtime") -Recurse
+          Copy-Item "ui" (Join-Path $out "ui") -Recurse
+          Copy-Item "windows-runtime/launcher.ps1" (Join-Path $out "launcher.ps1")
+          Copy-Item "windows-runtime/app.vbs" (Join-Path $out "app.vbs")
+          Copy-Item "windows-runtime/stop.ps1" (Join-Path $out "stop.ps1")
+          Copy-Item "windows-runtime/stop.cmd" (Join-Path $out "stop.cmd")
+          Copy-Item "windows-runtime/uninstall.ps1" (Join-Path $out "uninstall.ps1")
+          Copy-Item "windows-runtime/README.md" (Join-Path $out "README.md")
+          if (!(Test-Path (Join-Path $out "runtime/node.exe"))) { throw "Bundled Node runtime missing" }
+          if (!(Test-Path (Join-Path $out "windows-runtime/server.mjs"))) { throw "API server missing" }
+          Compress-Archive -Path (Join-Path $out "*") -DestinationPath "dist/API-Hub-Windows-Portable.zip" -Force
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Compile setup executable
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found" }
+          & $iscc "windows-runtime/installer/API-Hub.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
+          if (!(Test-Path "dist/API-Hub-Setup.exe")) { throw "Setup executable was not produced" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-hub-windows-installer
+          path: |
+            dist/API-Hub-Setup.exe
+            dist/API-Hub-Windows-Portable.zip
+          if-no-files-found: error
+          retention-days: 14

@@ -30,4 +30,14 @@ if (!$existing) {
     }
     if (!$ready) { throw "API Hub did not start. Check logs at $stdoutLog and $stderrLog" }
 }
-Start-Process "http://127.0.0.1:3456"
+$edgeCandidates = @(
+    (Join-Path $env:ProgramFiles "Microsoft\Edge\Application\msedge.exe"),
+    (Join-Path ${env:ProgramFiles(x86)} "Microsoft\Edge\Application\msedge.exe"),
+    (Join-Path $env:LOCALAPPDATA "Microsoft\Edge\Application\msedge.exe")
+)
+$edge = $edgeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($edge) {
+    Start-Process -FilePath $edge -ArgumentList @("--app=http://127.0.0.1:3456", "--no-first-run")
+} else {
+    Start-Process "http://127.0.0.1:3456"
+}

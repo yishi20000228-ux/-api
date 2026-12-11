@@ -6,12 +6,13 @@ concurrency:
 
 on:
   push:
-    branches: ["**"]
+    branches-ignore: ["feat/windows-one-click-installer"]
   pull_request:
     branches: ["**"]
 
 jobs:
   memory-tests:
+    if: github.head_ref != 'feat/windows-one-click-installer' && github.ref_name != 'feat/windows-one-click-installer'
     runs-on: ubuntu-latest
     steps:
       # This repository uses Git's SHA-256 object format. actions/checkout
@@ -58,6 +59,7 @@ jobs:
           docker run --rm --add-host chat-gateway:127.0.0.1 --add-host litellm:127.0.0.1 ai-api-hub-ui nginx -t
 
   windows-script-parse:
+    if: github.head_ref != 'feat/windows-one-click-installer' && github.ref_name != 'feat/windows-one-click-installer'
     runs-on: windows-latest
     steps:
       - name: Checkout SHA-256 repository

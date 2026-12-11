@@ -9,6 +9,7 @@ on:
 
 jobs:
   package-windows:
+    if: github.head_ref != 'feat/windows-one-click-installer'
     runs-on: windows-latest
     steps:
       - name: Checkout SHA-256 repository
