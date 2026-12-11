@@ -52,7 +52,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         } else if ("claude".equals(providerSession.getProviderId())) {
             providerSession.sendClaudePrompt(requestId, prompt, callback);
         } else if ("doubao".equals(providerSession.getProviderId()) || "kimi".equals(providerSession.getProviderId())
-                || "qwen".equals(providerSession.getProviderId())) {
+                || "qwen".equals(providerSession.getProviderId()) || "gemini".equals(providerSession.getProviderId())) {
             providerSession.sendDomesticProviderPrompt(requestId, prompt, callback);
         } else {
             providerSession.sendChatGPTPrompt(requestId, prompt, callback);
