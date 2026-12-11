@@ -26,7 +26,7 @@ UsePreviousAppDir=yes
 Name: "chinesesimp"; MessagesFile: "compiler:Languages\\ChineseSimplified.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式："; 
+Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式："
 
 [Files]
 Source: "..\API-Hub-Windows\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
