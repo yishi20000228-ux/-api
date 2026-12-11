@@ -923,15 +923,38 @@ $("#qq-snowluma-consent")?.addEventListener("click", async () => {
   try {
     const port = Number($("#qq-protocol-port")?.value || 5099);
     const accepted = await plugin.acceptSnowLumaAgreements({ port });
-    $("#qq-message").textContent = accepted.message || "协议确认已记录，正在继续自动配置。";
-    const sync = await plugin.syncSnowLumaOneBot({ port, wsUrl: "ws://127.0.0.1:6199/ws" });
-    if (sync.ok) {
-      button.hidden = true;
-      $("#qq-message").textContent = sync.message || "OneBot 已配置。";
-    } else {
-      if (sync.consentRequired) $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
-      $("#qq-message").textContent = sync.message || "协议已确认，但账号或连接仍未就绪。";
+    $("#qq-message").textContent = accepted.message || "协议确认已记录，正在等待 QQ 扫码登录。";
+    let completed = false;
+    for (let attempt = 0; attempt < 180; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const sync = await plugin.syncSnowLumaOneBot({ port, wsUrl: "ws://127.0.0.1:6199/ws" });
+      if (sync.waitingForQrLogin) {
+        if (attempt % 5 === 0) $("#qq-message").textContent = "协议已确认，正在等待 QQ 扫码登录…";
+        continue;
+      }
+      if (sync.consentRequired) {
+        $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
+        $("#qq-message").textContent = sync.message || "SnowLuma 协议已更新，请重新阅读。";
+        break;
+      }
+      if (sync.ok) {
+        $("#qq-message").textContent = "账号已发现，正在等待 AstrBot 确认 OneBot 连接…";
+        let connected = false;
+        for (let check = 0; check < 30; check++) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          const live = await plugin.qqConsoleStatus();
+          if (live.onebotConnected) { connected = true; break; }
+        }
+        completed = connected;
+        $("#qq-message").textContent = connected
+          ? "QQ 账号已接入，AstrBot 已确认 OneBot 连接。请再进行一次真实私聊往返验证。"
+          : "账号配置已保存，但 AstrBot 尚未确认适配器连接，请检查日志。";
+        break;
+      }
+      $("#qq-message").textContent = sync.message || "QQ 自动接入失败。";
+      break;
     }
+    if (completed) button.hidden = true;
   } catch (error) {
     $("#qq-message").textContent = error.message || "SnowLuma 协议确认失败";
   } finally { button.disabled = false; }
