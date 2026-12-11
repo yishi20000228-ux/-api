@@ -144,11 +144,10 @@ public final class SnowLumaWebUiClient {
                     networks = new JSONObject();
                     config.put("networks", networks);
                 }
-                JSONArray clients = networks.optJSONArray("wsClients");
-                if (clients == null) {
-                    clients = new JSONArray();
-                    networks.put("wsClients", clients);
+                for (String key : new String[] {"httpServers", "httpClients", "wsServers", "wsClients"}) {
+                    if (networks.optJSONArray(key) == null) networks.put(key, new JSONArray());
                 }
+                JSONArray clients = networks.optJSONArray("wsClients");
                 JSONObject entry = new JSONObject();
                 entry.put("name", "api-hub-astrbot");
                 entry.put("url", wsUrl);
