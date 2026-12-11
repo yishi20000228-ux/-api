@@ -1,32 +1,43 @@
-# Android API 控制台快速开始
+# Android standalone API Hub quick start
 
-Android APK 是 API Hub 的移动控制台，不是聊天客户端，也不会在手机本机启动网页会话转换服务。它用于连接、查看和测试你已经运行的 API Hub 网关。
+This APK runs its own API service on the phone. It does not connect to the Windows installation and does not require Docker, LiteLLM, TFG, an upstream API key, or a cloud relay.
 
-## 1. 安装 APK
+## First use
 
-从 GitHub Actions 的 Android APK 工作流下载 `api-hub-android-debug-apk` 工件，解压后安装 `app-debug.apk`。这是 debug 构建，不是 Play 商店发布版。
+1. Install the APK and open API Hub.
+2. Select ChatGPT, Claude, DeepSeek, Doubao, Gemini, Kimi or Qwen.
+3. Tap **网页登录** and complete the provider's normal official sign-in in the in-app browser.
+4. Tap **完成登录并启动 API**. The app creates its own local API key and starts the foreground service.
+5. Copy the Base URL and API key from the dashboard.
 
-## 2. 连接 Windows API Hub
+## API connection
 
-1. 在 Windows 电脑上按 `docs/QUICKSTART-WINDOWS.md` 启动 API Hub。
-2. 确认手机和电脑连接同一个可信 Wi-Fi。
-3. 打开 Android API Hub，在「网关连接」填写电脑的局域网管理地址，例如 `http://192.168.1.20:8080`。
-4. 粘贴 Windows 启动脚本显示的 **API Hub client key**。不要填写上游模型密钥、`TFG_API_KEY` 或 `LITELLM_MASTER_KEY`。
-5. 点击「保存并验证」。成功后会自动读取模型列表。
+- Base URL: `http://127.0.0.1:3456/v1`
+- Endpoints: `GET /v1/models`, `GET /v1/capabilities` and `POST /v1/chat/completions`
+- Text: JSON and SSE streaming.
+- Tools: OpenAI `tools` / `tool_calls` request and response shape with supported JSON Schema validation and `tool_choice`. This is prompt-mediated emulation, not native provider tool calling. The API client executes tools and sends results back as `tool` messages.
+- Images: DeepSeek implemented; ChatGPT, Claude, Gemini, Doubao and Kimi experimental. Qwen experimental. Send base64 `image_url` data URLs only; remote image URLs are not downloaded. Maximum four images, 10 MiB each and 20 MiB combined.
+- Audio transcription: experimental Gemini-only `POST /v1/audio/transcriptions` using multipart form-data and `response_format=json|text`. This is prompt-mediated transcription, not native audio processing.
+- Speech generation, audio translation and generated-audio streaming are not implemented and return HTTP 501.
 
-手机连接电脑网关时，需要在 Windows 防火墙中仅允许可信的专用网络访问 UI/API 端口；不要把网关端口映射到公网。HTTP 局域网传输会暴露密钥，请只在可信网络中使用。
+Tool-call and image requests may be buffered until the website response finishes, even when the caller requests SSE.
 
-## 3. 使用 API 控制台
+Use the API Hub-generated key as the Bearer token. Same-phone clients use the loopback Base URL. For another device on the same trusted Wi-Fi, explicitly enable **LAN access** in the dashboard and use the phone's LAN IP with port 3456. LAN mode uses HTTP without TLS; do not expose it to the public internet.
 
-- 在「概览与接口」查看网关健康状态和已发布模型。
-- 点击「复制」获取第三方客户端需要的 Base URL 和 API Key。
-- 点击「复制 cURL 示例」，可快速验证命令行调用。
-- 「接口调试」允许编辑原始 JSON 请求并查看 JSON 或 SSE 原始响应；测试请求不会保存聊天历史。
-- 在「网关连接」可重新验证连接或清除本机密钥。
+## Session context
 
-## 4. 本机数据与安全
+The selected provider website owns the active conversation context. API Hub reuses that conversation rather than creating a new one for every request. Use **清理上下文并删除旧会话** to pause the local API, delete the current website conversation, create a new one and verify that it is blank. If deletion or verification fails, the API service remains stopped to avoid sending later requests into the old context.
 
-- Android API Hub client key 使用系统 Android Keystore 安全存储；如果安全存储插件不可用，应用会拒绝保存密钥。
-- 手机与电脑的配置相互独立，不自动同步。
-- 不要将 API Hub client key 分享给他人，也不要暴露 4010、3456 或 Chrome CDP 9222。
-- 本 APK 是 API 控制台客户端；Android 本机独立运行网页会话转换服务并提供 `/v1` API 尚未实现。
+This operation is irreversible from API Hub and depends on the provider's current visible page structure. If the app cannot uniquely identify the current conversation, it fails safely rather than guessing which conversation to delete.
+
+## Privacy and limitations
+
+- Provider cookies remain in the app-owned WebView cookie store.
+- The local API key is encrypted with Android Keystore.
+- No cookies or provider tokens are sent to an API Hub cloud server.
+- CAPTCHA, MFA, login challenges and provider usage limits are handled normally; the app does not bypass them.
+- Unsupported parameters and capabilities are rejected instead of silently ignored.
+- Android may stop the service under memory pressure or after a force-stop. Relaunch the app and start the local API again if it is unavailable.
+- Experimental image and transcription paths require live authorized-account verification before being treated as stable.
+
+See [API surface](API.md) and [provider capability matrix](WEB-PROVIDER-CAPABILITIES.md).

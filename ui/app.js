@@ -7,16 +7,23 @@ let verified = false;
 let models = [];
 const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 const secureStore = () => window.Capacitor?.Plugins?.SecureStorage;
+if (isNative()) {
+  $("#server-url").closest("label").hidden = true;
+  $("#api-key").closest("label").hidden = true;
+  $("#save-settings").hidden = true;
+  $("#forget-key").hidden = true;
+  $("#key-storage-hint").textContent = "Android 本机服务自动生成 API Key，并通过系统 Keystore 保存。";
+}
 const apiKey = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || "";
-const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
-const apiOrigin = () => serverBase() || (isNative() ? "" : window.location.origin);
+const serverBase = () => isNative() ? "http://127.0.0.1:3456" : (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
+const apiOrigin = () => serverBase() || (isNative() ? "http://127.0.0.1:3456" : window.location.origin);
 const apiEndpoint = (path) => apiOrigin() + path;
 const publicBase = () => {
   const configured = serverBase();
   if (!configured && isNative()) return "";
   try {
-    const target = new URL(configured || window.location.origin);
-    target.port = "4010";
+    const target = new URL(configured || (isNative() ? "http://127.0.0.1:3456" : window.location.origin));
+    if (!isNative()) target.port = "4010";
     target.pathname = "/v1";
     target.search = "";
     target.hash = "";
@@ -31,6 +38,34 @@ function status(text, good = false) {
   $("#gateway-status").textContent = text;
   $("#gateway-status").classList.toggle("good", good);
 }
+async function refreshLanAccess() {
+  const toggle = $("#lan-access-toggle");
+  const info = $("#lan-access-info");
+  if (!toggle || !info) return;
+  try {
+    const data = await window.Capacitor?.Plugins?.ProviderSession?.serverStatus?.() || { lan_access: false };
+    toggle.checked = data.lan_access === true;
+    info.textContent = data.lan_access
+      ? "已开启：" + (data.lan_url || "请查看本机网络 IP") + " · 使用本机 API Key"
+      : "默认关闭。开启后，其他设备需使用本机 IP、端口 3456 和 API Key。";
+  } catch (error) { info.textContent = error.message || "读取局域网状态失败"; }
+}
+$("#lan-access-toggle")?.addEventListener("change", async (event) => {
+  const enabled = event.currentTarget.checked;
+  event.currentTarget.disabled = true;
+  try {
+    const data = await window.Capacitor?.Plugins?.ProviderSession?.setLanAccess?.({ enabled });
+    if (!data) throw new Error("Android 局域网设置插件不可用");
+    $("#lan-access-info").textContent = enabled
+      ? "已开启：" + (data.lan_url || "请查看本机网络 IP") + " · 使用本机 API Key"
+      : "已关闭。API 仅允许本机访问。";
+    status(enabled ? "局域网 API 已开启" : "局域网 API 已关闭", true);
+  } catch (error) {
+    event.currentTarget.checked = !enabled;
+    $("#lan-access-info").textContent = error.message || "切换失败";
+  } finally { event.currentTarget.disabled = false; }
+});
+
 async function loadSecureKey() {
   const legacy = localStorage.getItem(KEY_NAME) || "";
   let migrated = !legacy;
@@ -134,6 +169,17 @@ async function getJson(path) {
   if (!response.ok) throw new Error(data?.detail || data?.error?.message || data?.message || ("HTTP " + response.status));
   return data;
 }
+async function waitForLocalApi() {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      const response = await fetch(apiEndpoint("/health"), { cache: "no-store" });
+      const health = await response.json();
+      if (response.ok && health.runtime === "android-local") return health;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error("本机 API 服务启动超时，请重试启动。");
+}
 async function loadModels() {
   $("#model-list").innerHTML = '<div class="empty">正在读取模型…</div>';
   if (!apiKey()) {
@@ -169,9 +215,11 @@ async function refreshDashboard() {
   try {
     const response = await fetch(apiEndpoint("/health"));
     const health = await response.json();
-    const good = response.ok && health.status === "ok" && health.litellm === "reachable";
+    const good = response.ok && health.status === "ok" && (health.litellm === "reachable" || health.runtime === "android-local");
     $("#health-value").textContent = good ? "运行正常" : "部分异常";
-    $("#health-detail").textContent = "API 服务：" + (health.litellm || "未知") + " · 记忆：" + (health.memory || "未知");
+    $("#health-detail").textContent = health.runtime === "android-local"
+      ? "Android 本机服务 · " + (health.provider_page_ready ? "网页会话已加载" : "等待网页登录")
+      : "API 服务：" + (health.litellm || "未知") + " · 记忆：" + (health.memory || "未知");
     if (!apiKey()) status("等待 API Key");
     else if (!good) status("服务异常");
   } catch (error) {
@@ -196,7 +244,7 @@ async function runDiagnostics() {
     const data = await response.json();
     reachable = response.ok;
     rows.push(["网关地址", reachable ? "可访问" : "HTTP " + response.status, reachable]);
-    rows.push(["模型服务", data.litellm || "未知", data.litellm === "reachable"]);
+    rows.push(["模型服务", data.runtime === "android-local" ? "Android 本机" : (data.litellm || "未知"), data.runtime === "android-local" || data.litellm === "reachable"]);
   } catch (error) { rows.push(["网关地址", error.message || "不可访问", false]); }
   if (apiKey()) {
     try { const data = await getJson("/api/v1/models"); rows.push(["API 鉴权", "通过", true]); rows.push(["模型列表", String((data.data || []).length) + " 个模型", true]); }
@@ -286,10 +334,157 @@ $("#send-test").addEventListener("click", async () => {
     $("#response-output").classList.add("error-text");
   } finally { $("#send-test").disabled = false; }
 });
-$("#server-url").value = serverBase();
+const providerPlugin = () => window.Capacitor?.Plugins?.ProviderSession;
+$("#provider-login").addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) {
+    $("#provider-status").textContent = "官方网页登录目前仅接入 Android 原生运行时。";
+    return;
+  }
+  const provider = $("#provider-select").value;
+  const button = $("#provider-login");
+  button.disabled = true;
+  $("#provider-status").textContent = "正在打开官方登录页面…";
+  try {
+    const result = await plugin.login({ provider });
+    if (result?.api_key) {
+      await saveKey(result.api_key);
+      localStorage.setItem(SERVER_NAME, "http://127.0.0.1:3456");
+      $("#server-url").value = "http://127.0.0.1:3456";
+      $("#api-key").value = result.api_key;
+      $("#provider-status").textContent = "网页登录完成，本机 API 正在启动…";
+      await waitForLocalApi();
+      $("#provider-status").textContent = "本机 API 已启动。Base URL：http://127.0.0.1:3456/v1";
+      await refreshDashboard();
+      await runDiagnostics();
+    } else {
+      $("#provider-status").textContent = result?.pageReady
+        ? "网页会话已保留在本机；请启动本机 API。"
+        : "登录窗口已关闭，网页仍在加载；稍后检查状态。";
+    }
+    $("#provider-status").className = "form-status";
+  } catch (error) {
+    $("#provider-status").textContent = "网页登录失败：" + (error.message || "未知错误");
+    $("#provider-status").className = "form-status error-text";
+  } finally {
+    button.disabled = false;
+  }
+});
+$("#start-local-api").addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) {
+    $("#provider-status").textContent = "本机 API 服务仅由 Android 原生应用启动。";
+    return;
+  }
+  const button = $("#start-local-api");
+  button.disabled = true;
+  $("#provider-status").textContent = "正在生成本机密钥并启动 API 服务…";
+  try {
+    const result = await plugin.startServer();
+    await saveKey(result.api_key);
+    localStorage.setItem(SERVER_NAME, "http://127.0.0.1:3456");
+    $("#server-url").value = "http://127.0.0.1:3456";
+    $("#api-key").value = result.api_key;
+    $("#provider-status").textContent = "本机 API 正在启动。Base URL：http://127.0.0.1:3456/v1";
+    $("#provider-status").className = "form-status good-text";
+    await waitForLocalApi();
+    await refreshDashboard();
+    await runDiagnostics();
+  } catch (error) {
+    $("#provider-status").textContent = "启动失败：" + (error.message || "未知错误");
+    $("#provider-status").className = "form-status error-text";
+  } finally {
+    button.disabled = false;
+  }
+});
+let resetAvailabilityRequest = 0;
+async function updateResetAvailability() {
+  const request = ++resetAvailabilityRequest;
+  const button = $("#reset-conversation");
+  let activeProvider = null;
+  if (isDesktopRuntime()) {
+    try {
+      const response = await fetch("/api/session/status");
+      const data = await response.json();
+      if (response.ok) activeProvider = data.provider || null;
+    } catch {}
+  }
+  if (request !== resetAvailabilityRequest) return;
+  const selectedProvider = $("#provider-select").value;
+  const supported = isDesktopRuntime()
+    ? activeProvider === selectedProvider && ["chatgpt", "deepseek", "claude", "doubao", "gemini", "kimi", "qwen"].includes(activeProvider)
+    : isNative();
+  button.disabled = !supported;
+  button.title = supported ? "" : (isDesktopRuntime()
+    ? "请先打开并确认当前服务商；若网页无法识别会话 ID 或验证删除，重置会安全失败"
+    : "请在 API Hub Android App 中执行会话重置");
+  button.textContent = supported ? "清理上下文并删除旧会话" : "当前服务商暂不支持清理";
+}
+$("#provider-select").addEventListener("change", updateResetAvailability);
+updateResetAvailability();
+
+$("#reset-conversation").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  if (!confirm("将删除当前服务商网页中的旧会话，并创建一个全新会话。旧会话删除后无法通过 API Hub 恢复。确定继续吗？")) return;
+  button.disabled = true;
+  const previous = button.textContent;
+  button.textContent = "正在删除并重建会话…";
+  try {
+    let result;
+    if (isDesktopRuntime()) {
+      const response = await fetch("/api/session/reset", { method: "POST", headers: authHeaders() });
+      result = await response.json();
+      if (!response.ok || result.reset === false || result.ok === false) throw new Error(result.error || "会话重置失败");
+    } else if (isNative()) {
+      result = await window.Capacitor?.Plugins?.ProviderSession?.resetConversation?.();
+      if (!result || result.reset !== true) throw new Error(result?.error || "Android 会话重置失败");
+    } else {
+      throw new Error("请在 Windows 本机运行时或 Android App 中执行会话重置");
+    }
+    $("#provider-status").textContent = "已删除旧会话并创建新会话。后续 API 请求将从空白上下文开始。";
+    $("#provider-status").className = "form-status good-text";
+    await refreshDashboard();
+  } catch (error) {
+    $("#provider-status").textContent = "重置失败：" + (error.message || "无法确认删除和新建结果") + "。请检查服务商网页，暂勿继续发送请求。";
+    $("#provider-status").className = "form-status error-text";
+  } finally {
+    button.disabled = false;
+    button.textContent = previous;
+  }
+});
+$("#stop-local-api").addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) return;
+  try {
+    await plugin.stopServer();
+    $("#provider-status").textContent = "本机 API 服务已停止；密钥和网页登录会话仍保留在本机。";
+    await refreshDashboard();
+  } catch (error) {
+    $("#provider-status").textContent = error.message || "停止服务失败";
+  }
+});
+$("#provider-check").addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) {
+    $("#provider-status").textContent = "当前设备没有 Android 原生网页登录组件。";
+    return;
+  }
+  try {
+    const result = await plugin.status();
+    $("#provider-status").textContent = result.connected
+      ? "网页已加载：" + result.provider + "。此状态只代表页面可用，尚未验证账号授权。"
+      : "尚无可用的服务商网页会话。";
+    $("#provider-status").className = "form-status" + (result.connected ? " good-text" : "");
+  } catch (error) {
+    $("#provider-status").textContent = error.message || "读取会话状态失败";
+    $("#provider-status").className = "form-status error-text";
+  }
+});
+$("#server-url").value = serverBase() || (isNative() ? "http://127.0.0.1:3456" : "");
 loadSecureKey().then(async () => {
-  $("#server-url").value = serverBase();
+  $("#server-url").value = serverBase() || (isNative() ? "http://127.0.0.1:3456" : "");
   if (apiKey()) $("#api-key").value = apiKey();
   await refreshDashboard();
+  await refreshLanAccess();
   await runDiagnostics();
 }).catch((error) => { status(error.message || "初始化失败"); });

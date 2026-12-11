@@ -7,9 +7,9 @@ concurrency:
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main, ui/wenku8-inspired-clean]
+    branches: [main, ui/wenku8-inspired-clean, feat/dual-standalone-api-runtime]
   push:
-    branches: [main, feat/unified-web-to-api-gateway]
+    branches: [main, feat/unified-web-to-api-gateway, feat/android-webview-session-runtime, feat/android-multimodal-adapters]
 
 jobs:
   build-android:
@@ -31,6 +31,80 @@ jobs:
           java-version: "21"
       - name: Install Capacitor
         run: npm install
+      - name: Validate API dashboard JavaScript
+        run: |
+          node --check ui/app.js
+          node --check ui/sw.js
+      - name: Verify pinned provider conversation and LAN controls
+        run: |
+          grep -F "if(!gone){fail('服务商未确认旧会话已删除" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          ! grep -F 'newChatSelector' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'new Semaphore(1, true)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'setLanAccess' android-runtime/src/main/java/com/apihub/client/ProviderSessionPlugin.java
+          grep -F 'resetConversation' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'onResetDone' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'resetConversation' android-runtime/src/main/java/com/apihub/client/ProviderSessionPlugin.java
+          grep -F '清理上下文并删除旧会话' ui/index.html
+          grep -F 'ProviderSession?.resetConversation' ui/app.js
+          grep -F 'async function updateResetAvailability()' ui/app.js
+          grep -F 'extractToolCalls' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'completeImageChat' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'extractImages' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'DataTransfer' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'toolResults.length() == 0' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '20 * 1024 * 1024' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '"gemini".equals(providerId)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F '"gemini".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'value="gemini"' ui/index.html
+          grep -F 'public void sendChatGPTPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'public void sendDomesticProviderPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'Image input is currently implemented for DeepSeek and experimental ChatGPT, Claude, Gemini, Doubao, Kimi and Qwen' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'Qwen upload menu has no image/file item' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F '"qwen".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'MAX_BODY_BYTES = 28 * 1024 * 1024' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'validateToolSchema' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'tool_choice required needs at least one function tool' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'The model did not return the required tool call' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '"/v1/capabilities"' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'handleAudioTranscription' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'private Response streamChat(String requestId, String prompt, JSONArray images)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'sendPrompt(requestId, prompt, images, new ProviderSessionWebView.StreamCallback() {' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F "Multipart field '" android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'prompt_mediated_transcription' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '.put("max_bytes", audio ? 20 * 1024 * 1024 : 0)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '.put("operations", audio ? new JSONArray().put("transcriptions") : new JSONArray())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'resetConversation(PluginCall call)' android-runtime/src/main/java/com/apihub/client/ProviderSessionPlugin.java
+          grep -F 'if(!still){gone=true;break;}' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'ProviderSession?.resetConversation' ui/app.js
+          grep -F 'Gemini upload menu has no visible Files item' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'audio/mpeg' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'audio/flac' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'spec.name' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'Kimi file upload menu button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'Kimi upload menu has no supported file item' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'Claude attachment menu button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'Claude attachment menu has no supported upload item' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F '"claude".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'boolean image = "deepseek".equals(provider)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '"kimi".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '.image-thumbnail.success' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'for(let n=0;n<attachmentSpecs.length;n++){const spec=attachmentSpecs[n];' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F "if(attachmentSpecs.length){const evidence='img" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'for(let n=0;n<imageSpecs.length;n++){const spec=imageSpecs[n];' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'DeepSeek accepted the file input but no new attachment preview appeared' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F "let cancelled=false;window.__apiHubDomAborters[id]=" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F '"doubao".equals(provider)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '"doubao".equals(providerSession.getProviderId()) || "kimi".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'sendDomesticProviderPrompt(requestId, prompt, images, callback)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'attachmentSpecs' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          test "$(grep -c 'public void sendDeepSeekPrompt(String requestId, String prompt, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java)" -eq 1
+          test "$(grep -c 'public void sendClaudePrompt(String requestId, String prompt, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java)" -eq 1
+          test "$(grep -c 'public void sendDomesticProviderPrompt(String requestId, String prompt, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java)" -eq 1
+          grep -F 'transcription was interrupted and cancelled' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'if (acquired) chatSemaphore.release()' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'public void resetConversation(ResetCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F "else if(provider==='gemini')oldId=path.match" android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F '旧会话已删除，新会话已创建' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
       - name: Verify npm dependency advisories
         run: |
           npm ls tar --all
@@ -43,6 +117,8 @@ jobs:
         run: python scripts/generate_android_icons.py
       - name: Allow private-LAN HTTP API URL
         run: python scripts/patch_android_manifest.py
+      - name: Install Android provider session transport
+        run: python scripts/install_android_runtime.py
       - name: Sync web assets
         run: npx cap sync android
       - uses: gradle/actions/setup-gradle@v6.4.1
