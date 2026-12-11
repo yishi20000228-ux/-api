@@ -134,3 +134,7 @@ For broadest compatibility today, use `POST /v1/chat/completions`. API Hub now r
 - 固定网页对话会保留服务商网页侧的上下文；不同调用方共用该服务商当前对话，不提供调用方级隔离。需要互不相关的会话时，应使用不同设备/服务商实例或官方 API。
 - 局域网访问默认关闭。用户必须在“网关连接”中显式开启；开启后其他同一局域网设备使用主机 IP、端口 3456 和主机 API Key。关闭后恢复 loopback-only。
 - 局域网模式没有 TLS，不应通过路由器端口转发暴露到公网。API Key 必须保密；网页登录、浏览器会话和密钥配置接口仍留在主机本机。
+
+## 本机网页会话重置
+
+Windows 本机运行时提供受本机回环地址和 API Key 双重限制的 `POST /api/session/reset`。控制台会先要求用户确认。运行时将重置任务排入与聊天请求相同的串行队列，通过服务商网页 UI 删除当前会话，随后打开并验证空白新会话。成功返回 `reset: true`；失败返回 HTTP 409 和 `reset: false`。该操作删除服务商账号中的当前网页会话，不可由 API Hub 恢复。
