@@ -14,7 +14,7 @@
 - Kurolace：首次启动自动下载上游 INT8 ONNX 粗排与精排模型，逐个核验 GitHub Release 发布的 SHA-256；下载失败时自动退回 FTS5/关键词检索。
 - 可选记忆中间件：外部 API 请求默认不注入记忆；调用方显式传入 `X-Memory-Recall: true` 才会检索并注入。记忆捕获也必须由调用方单独 opt-in。
 - API 网关控制台 / PWA：只保留 API 概览、网关连接设置、真实模型列表、Base URL / API Key / cURL 一键复制、JSON/SSE 原始请求调试和连接诊断。没有聊天窗口、聊天记录或聊天导航。Windows 可通过 Edge 安装。
-- 本机 JSON 备份与恢复：单个 versioned JSON 文件，包含记忆和普通设置；API Key、Token、密钥不进入备份；导入前校验，网关记忆恢复使用 SQLite 原子事务。Android 可使用系统分享面板导出。
+- 本机 JSON 备份与恢复：单个 versioned JSON 文件，包含记忆和普通设置；API Key、Token、密钥不进入备份；导入前校验，网关记忆恢复使用 SQLite 原子事务。
 - Android 当前 APK 是 API 网关控制台客户端，可连接用户自己的 Windows/API Hub 网关；API Hub client key 通过 Android Keystore 的 AES-GCM 加密存储。**Android 本机运行网页会话转换服务并对外提供 /v1 API 尚未实现**，不能把 Windows 网关能力视为已移植到 Android。
 - Windows 独立模式：保留 Docker Compose 本地服务（LiteLLM、API 网关、SQLite 记忆、UI），电脑关闭后不影响手机端；手机关闭也不影响电脑端。跨设备同步默认关闭。
 
@@ -23,7 +23,7 @@
 - 网关资源隔离：模型请求与记忆/健康检查使用独立 HTTP 连接池；模型上游有每进程并发上限，超载时短暂等待后返回标准 429 + Retry-After，SSE 流在结束/断开/超时后释放并发槽。
 - 可观测性：4010 网关提供需要 API Hub key 的 Prometheus `/metrics`，只暴露低基数聚合指标，不记录 prompt、completion、密钥或原始 URL。
 - Windows 用户数据与程序文件分离：provider `.env`、生成的 LiteLLM 配置、Kurolace 模型与缓存放在 `%APPDATA%\\APIHub`；SQLite 记忆库使用 Docker 持久卷。
-- 网页回答保护（桌面 Chromium 扩展）：本地 DOM 增量捕获和版本留存，支持 ChatGPT、Claude、Gemini、DeepSeek、Grok；无 Cookie/Token 读取、无网络上传。Android 提供用户主动的系统分享文本接收，不宣称后台自动抓取其他 App。
+- 
 
 ## 快速开始
 
