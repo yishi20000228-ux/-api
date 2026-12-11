@@ -11,6 +11,9 @@ const serverSource = await fs.readFile(serverPath, "utf8");
 if (serverSource.includes("create-new-chat-button") || serverSource.includes("aria-label*=\\\"New chat")) {
   throw new Error("Windows adapter must reuse the pinned provider conversation");
 }
+if (!serverSource.includes("resetProviderConversation") || !serverSource.includes("/api/session/reset")) {
+  throw new Error("Windows adapter must expose the verified conversation reset flow");
+}
 if (!serverSource.includes("pinned conversation history")) {
   throw new Error("Windows adapter must avoid replaying the full API transcript into the pinned chat");
 }
