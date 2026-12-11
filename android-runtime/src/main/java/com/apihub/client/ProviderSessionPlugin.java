@@ -257,7 +257,7 @@ public class ProviderSessionPlugin extends Plugin {
             }
             boolean onebotConnected = false;
             String connectionLog = "";
-            File runtimeLog = new File(getContext().getFilesDir(), "astrbot-runtime.log");
+            java.io.File runtimeLog = new java.io.File(getContext().getFilesDir(), "astrbot-runtime.log");
             if (runtimeLog.isFile()) {
                 try (java.io.RandomAccessFile log = new java.io.RandomAccessFile(runtimeLog, "r")) {
                     long length = log.length();
@@ -267,11 +267,13 @@ public class ProviderSessionPlugin extends Plugin {
                     log.readFully(bytes);
                     String tail = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
                     String marker = "aiocqhttp(OneBot v11) 适配器已连接";
-                    onebotConnected = tail.contains(marker);
                     int markerIndex = tail.lastIndexOf(marker);
-                    if (markerIndex >= 0) {
-                        int lineStart = tail.lastIndexOf('\n', markerIndex);
-                        int lineEnd = tail.indexOf('\n', markerIndex);
+                    int closedIndex = tail.lastIndexOf("aiocqhttp 适配器已被关闭");
+                    onebotConnected = markerIndex >= 0 && markerIndex > closedIndex;
+                    int relevantIndex = onebotConnected ? markerIndex : closedIndex;
+                    if (relevantIndex >= 0) {
+                        int lineStart = tail.lastIndexOf('\n', relevantIndex);
+                        int lineEnd = tail.indexOf('\n', relevantIndex);
                         connectionLog = tail.substring(lineStart < 0 ? 0 : lineStart + 1, lineEnd < 0 ? tail.length() : lineEnd).trim();
                     }
                 } catch (Exception ignored) {}
