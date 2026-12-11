@@ -50,7 +50,18 @@
           <label>网关管理地址<input id="server-url" type="url" autocomplete="url" placeholder="http://127.0.0.1:8080"></label>
           <p class="hint">Windows 本机通常使用 http://127.0.0.1:8080；手机连接电脑时填写电脑局域网 IP，例如 http://192.168.1.20:8080。</p>
           <label>API Hub client key<input id="api-key" type="password" autocomplete="off" placeholder="粘贴 start.ps1 输出的 API Hub client key"></label>
-          <p class="hint" id="key-storage-hint">密钥仅保存在当前设备；Android 使用系统 Keystore。</p>
+          <p class="hint" id="key-storage-hint">密钥仅保存在当前设备；Windows 本机服务会自动生成密钥。</p>
+          <div class="provider-login-panel">
+            <h3>官方网页登录</h3>
+            <p class="hint">Windows 使用独立浏览器配置文件。请在打开的 Chrome 或 Edge 中完成官方登录，不需要上游 API Key。</p>
+            <label for="provider-select">服务商</label>
+            <select id="provider-select"><option value="chatgpt">ChatGPT（首个已接入适配器）</option></select>
+            <div class="settings-actions">
+              <button class="button secondary" id="provider-login">打开官方登录页</button>
+              <button class="button secondary" id="provider-check">检查登录状态</button>
+            </div>
+            <p id="provider-status" class="form-status" role="status">等待启动本机运行时。</p>
+          </div>
           <div class="settings-actions"><button class="button primary" id="save-settings">保存并验证</button><button class="button secondary" id="forget-key">清除本机密钥</button></div>
           <p id="settings-status" class="form-status" role="status"></p>
         </article>
