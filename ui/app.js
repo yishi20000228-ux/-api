@@ -549,7 +549,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
     await plugin.openPersonalQQConsole({ port });
     $("#qq-protocol-area")?.classList.add("active");
     $("#qq-status").textContent = "等待扫码登录";
-    message.textContent = "已打开个人 QQ 协议端窗口。协议端 WebUI 已打开。QQ 扫码需要兼容的原生 QQ 客户端接入；完成后再检查 OneBot 连接状态。";
+    message.textContent = "协议端 WebUI 已打开。QQ 扫码需要兼容的原生 QQ 客户端接入；完成后再检查 OneBot 连接状态。";
     await refreshAstrBotRuntimeStatus();
     await refreshSnowLumaRuntimeStatus();
   } catch (error) {
