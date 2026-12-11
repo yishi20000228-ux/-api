@@ -37,7 +37,17 @@ public final class ApiGatewayServer extends NanoHTTPD {
     }
 
     private void sendPrompt(String requestId, String prompt, ProviderSessionWebView.StreamCallback callback) {
-        if ("deepseek".equals(providerSession.getProviderId())) {
+        sendPrompt(requestId, prompt, new JSONArray(), callback);
+    }
+
+    private void sendPrompt(String requestId, String prompt, JSONArray images, ProviderSessionWebView.StreamCallback callback) {
+        if (images != null && images.length() > 0) {
+            if (!"deepseek".equals(providerSession.getProviderId())) {
+                callback.onComplete("Image upload is currently implemented for the DeepSeek web adapter only");
+                return;
+            }
+            providerSession.sendDeepSeekPrompt(requestId, prompt, images, callback);
+        } else if ("deepseek".equals(providerSession.getProviderId())) {
             providerSession.sendDeepSeekPrompt(requestId, prompt, callback);
         } else if ("claude".equals(providerSession.getProviderId())) {
             providerSession.sendClaudePrompt(requestId, prompt, callback);
@@ -152,6 +162,10 @@ public final class ApiGatewayServer extends NanoHTTPD {
         JSONArray tools = request.optJSONArray("tools");
         if (tools == null) tools = new JSONArray();
         if (tools.length() > 32) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "'tools' may contain at most 32 functions");
+        JSONArray images;
+        try { images = extractImages(messages); } catch (Exception imageError) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", imageError.getMessage());
+        }
         String prompt = buildPrompt(messages, tools);
         if (prompt == null) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
@@ -186,7 +200,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
             Thread.currentThread().interrupt();
             return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Request interrupted while waiting in queue");
         }
-        if (tools.length() > 0) return completeToolChat(requestId, prompt, tools, request.optBoolean("stream", false));
+        if (tools.length() > 0) return completeToolChat(requestId, prompt, tools, request.optBoolean("stream", false), images);
+        if (images.length() > 0) return completeImageChat(requestId, prompt, images, request.optBoolean("stream", false));
         if (request.optBoolean("stream", false)) return streamChat(requestId, prompt);
         return completeChat(requestId, prompt);
     }
@@ -253,7 +268,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             writer.start();
 
             queue.offer(sseEvent(chunkJson(requestId, "assistant", null)));
-            sendPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
+            sendPrompt(requestId, prompt, images, new ProviderSessionWebView.StreamCallback() {
                 @Override public void onResponse(int status) {
                     if (status < 200 || status >= 300) {
                         queue.offer(sseEvent(errorJson("Provider request failed: HTTP " + status)));
@@ -284,6 +299,40 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
     }
 
+    private JSONArray extractImages(JSONArray messages) throws Exception {
+        JSONArray images = new JSONArray();
+        if (messages == null) return images;
+        for (int i = 0; i < messages.length(); i++) {
+            JSONObject message = messages.optJSONObject(i);
+            if (message == null || !"user".equals(message.optString("role"))) continue;
+            Object content = message.opt("content");
+            if (!(content instanceof JSONArray)) continue;
+            JSONArray parts = (JSONArray) content;
+            for (int j = 0; j < parts.length(); j++) {
+                JSONObject part = parts.optJSONObject(j);
+                if (part == null || !"image_url".equals(part.optString("type"))) continue;
+                Object raw = part.opt("image_url");
+                String url = raw instanceof JSONObject ? ((JSONObject) raw).optString("url") : String.valueOf(raw);
+                if (url == null || !url.startsWith("data:image/")) throw new Exception("DeepSeek Vision currently accepts base64 data:image URLs only");
+                int comma = url.indexOf(',');
+                int semi = url.indexOf(';');
+                if (semi < 0 || comma < semi || !url.substring(semi, comma).equals(";base64")) throw new Exception("Image must be a base64 data URL");
+                String mime = url.substring(5, semi).toLowerCase(java.util.Locale.ROOT);
+                if (!"image/png".equals(mime) && !"image/jpeg".equals(mime) && !"image/webp".equals(mime) && !"image/gif".equals(mime))
+                    throw new Exception("Supported image formats: PNG, JPEG, WEBP and GIF");
+                String data = url.substring(comma + 1);
+                byte[] decoded;
+                try { decoded = android.util.Base64.decode(data, android.util.Base64.DEFAULT); }
+                catch (Exception e) { throw new Exception("Invalid base64 image data"); }
+                if (decoded.length == 0 || decoded.length > 10 * 1024 * 1024) throw new Exception("Each image must be between 1 byte and 10 MiB");
+                if (images.length() >= 4) throw new Exception("At most 4 images can be sent in one request");
+                JSONObject item = new JSONObject(); item.put("mime", mime); item.put("data", android.util.Base64.encodeToString(decoded, android.util.Base64.NO_WRAP));
+                images.put(item);
+            }
+        }
+        return images;
+    }
+
     private String buildPrompt(JSONArray messages, JSONArray tools) {
         if (messages == null || messages.length() == 0) return "";
         StringBuilder system = new StringBuilder();
@@ -295,8 +344,23 @@ public final class ApiGatewayServer extends NanoHTTPD {
             String role = message.optString("role", "user");
             if (!"system".equals(role) && !"user".equals(role) && !"assistant".equals(role) && !"tool".equals(role)) return null;
             Object content = message.opt("content");
-            if ("user".equals(role) && !(content instanceof String)) return null;
             String text = content instanceof String ? (String) content : "";
+            if ("user".equals(role) && content instanceof JSONArray) {
+                JSONArray parts = (JSONArray) content;
+                StringBuilder textParts = new StringBuilder();
+                boolean hasImage = false;
+                for (int j = 0; j < parts.length(); j++) {
+                    JSONObject part = parts.optJSONObject(j);
+                    if (part == null) return null;
+                    if ("text".equals(part.optString("type"))) {
+                        if (textParts.length() > 0) textParts.append("\\n");
+                        textParts.append(part.optString("text"));
+                    } else if ("image_url".equals(part.optString("type"))) hasImage = true;
+                    else return null;
+                }
+                text = textParts.toString();
+                if (text.trim().isEmpty() && hasImage) text = "Please inspect the attached image(s) and answer the user's question.";
+            } else if ("user".equals(role) && !(content instanceof String)) return null;
             if ("system".equals(role) && !text.isEmpty()) {
                 if (system.length() > 0) system.append("\\n\\n");
                 system.append("System instructions: ").append(text);
@@ -373,7 +437,33 @@ public final class ApiGatewayServer extends NanoHTTPD {
         return result;
     }
 
-    private Response completeToolChat(String requestId, String prompt, JSONArray tools, boolean stream) {
+    private Response completeImageChat(String requestId, String prompt, JSONArray images, boolean stream) {
+        try {
+            CountDownLatch done = new CountDownLatch(1);
+            StringBuilder text = new StringBuilder();
+            AtomicReference<String> error = new AtomicReference<>("");
+            sendPrompt(requestId, prompt, images, new ProviderSessionWebView.StreamCallback() {
+                @Override public void onResponse(int status) { if (status < 200 || status >= 300) error.set("Provider request failed: HTTP " + status); }
+                @Override public void onChunk(String chunk) { synchronized (text) { text.append(chunk); } }
+                @Override public void onComplete(String message) { if (message != null && !message.isEmpty()) error.set(message); done.countDown(); }
+            });
+            if (!done.await(190, TimeUnit.SECONDS)) { providerSession.cancel(requestId); return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Provider response timed out"); }
+            if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
+            String answer; synchronized (text) { answer = text.toString(); }
+            if (!stream) return json(Response.Status.OK, completionJson(requestId, answer));
+            StringBuilder events = new StringBuilder();
+            events.append(sseEvent(chunkJson(requestId, "assistant", null)));
+            events.append(sseEvent(chunkJson(requestId, null, answer)));
+            events.append(sseEvent(chunkJson(requestId, null, "", "stop")));
+            events.append("data: [DONE]\\n\\n");
+            Response response = newFixedLengthResponse(Response.Status.OK, "text/event-stream; charset=utf-8", events.toString());
+            response.addHeader("Cache-Control", "no-cache, no-transform"); addCors(response); return response;
+        } catch (Exception error) {
+            return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.getMessage() == null ? "Image adapter failed" : error.getMessage());
+        } finally { chatSemaphore.release(); }
+    }
+
+    private Response completeToolChat(String requestId, String prompt, JSONArray tools, boolean stream, JSONArray images) {
         try {
             CountDownLatch done = new CountDownLatch(1);
             StringBuilder text = new StringBuilder();
