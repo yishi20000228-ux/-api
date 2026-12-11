@@ -412,11 +412,11 @@ async function updateResetAvailability() {
   if (request !== resetAvailabilityRequest) return;
   const selectedProvider = $("#provider-select").value;
   const supported = isDesktopRuntime()
-    ? activeProvider === selectedProvider && ["chatgpt", "deepseek", "claude"].includes(activeProvider)
+    ? activeProvider === selectedProvider && ["chatgpt", "deepseek", "claude", "doubao", "gemini", "kimi", "qwen"].includes(activeProvider)
     : isNative();
   button.disabled = !supported;
   button.title = supported ? "" : (isDesktopRuntime()
-    ? "请先打开并确认当前服务商；Windows 仅支持 ChatGPT、DeepSeek、Claude 的旧会话删除"
+    ? "请先打开并确认当前服务商；若网页无法识别会话 ID 或验证删除，重置会安全失败"
     : "请在 API Hub Android App 中执行会话重置");
   button.textContent = supported ? "清理上下文并删除旧会话" : "当前服务商暂不支持清理";
 }
