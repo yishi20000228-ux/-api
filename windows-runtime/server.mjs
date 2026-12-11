@@ -16,11 +16,16 @@ let HOST = "127.0.0.1";
 const PORT = 3456;
 let selectedProvider = "chatgpt";
 
-function providerUrl(provider) {
-  if (provider === "deepseek") return "https://chat.deepseek.com/";
-  if (provider === "claude") return "https://claude.ai/new";
-  return "https://chatgpt.com/";
-}
+const PROVIDERS = Object.freeze({
+  chatgpt: { url: "https://chatgpt.com/", input: "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible", messages: '[data-message-author-role="assistant"]', send: 'button[data-testid="send-button"]:visible,button[aria-label*="Send"]:visible,form button[type="submit"]:visible', stop: 'button[data-testid="stop-button"]:visible,button[aria-label*="Stop"]:visible' },
+  deepseek: { url: "https://chat.deepseek.com/", input: "#chat-input:visible,textarea:visible,[contenteditable=true]:visible", messages: ".ds-markdown", send: 'button[aria-label*="Send" i]:visible,[role="button"][aria-label*="Send" i]:visible,button[title*="Send" i]:visible,div.ds-button.ds-button--primary[role="button"]:visible', stop: 'button[aria-label*="Stop" i]:visible,[role="button"][aria-label*="Stop" i]:visible,button[title*="Stop" i]:visible,[data-testid*="stop" i]:visible' },
+  claude: { url: "https://claude.ai/new", input: 'div[data-testid="chat-input"] [contenteditable="true"]:visible,[contenteditable="true"]:visible,textarea:visible', messages: "div.font-claude-response,[data-is-streaming]", send: 'button[aria-label*="Send" i]:visible,button[data-testid="send-button"]:visible', stop: 'button[data-testid="stop-button"]:visible,button[aria-label*="Stop"]:visible' },
+  doubao: { url: "https://www.doubao.com/chat/", input: "textarea:visible,[role=textbox]:visible,[contenteditable=true]:visible", messages: '[data-message-author-role="assistant"],[data-testid*=assistant],[class*=assistant][class*=message],[class*=message][class*=assistant],[class*=markdown]', send: 'button[data-testid="chat_input_send_button"]:visible,button[data-testid*=send]:visible,button[aria-label*=发送]:visible,button[title*=发送]:visible', stop: 'button[aria-label*=停止]:visible,button[title*=停止]:visible' },
+  gemini: { url: "https://gemini.google.com/app", input: 'rich-textarea [contenteditable="true"]:visible,[contenteditable="true"][role="textbox"]:visible,textarea:visible', messages: "model-response .markdown, .model-response-text, message-content", send: 'button[aria-label*="Send" i]:visible,button[aria-label*="发送"]:visible', stop: 'button[aria-label*="Stop" i]:visible,button[aria-label*="停止"]:visible' },
+  kimi: { url: "https://www.kimi.com/", input: '[data-testid=msh-chatinput-editor]:visible,[role=textbox][contenteditable=true]:visible,[data-testid=chat-input][contenteditable=true]:visible,div[contenteditable=true]:visible,textarea[name=message]:visible,textarea:visible', messages: ".chat-content-item-assistant,.segment-assistant", send: 'button[aria-label=Submit]:visible,button[aria-label*=发送]:visible,button[type=submit]:visible,button[data-testid*=send]:visible', stop: 'button[aria-label*=Stop i]:visible,button[aria-label*=停止]:visible,button[title*=停止]:visible' },
+  qwen: { url: "https://chat.qwen.ai/", input: '[role=textbox][contenteditable=true]:visible,#chat-input:visible,textarea.text-area-box-web:visible,textarea.message-input-textarea:visible,[contenteditable=true]:visible,textarea:visible', messages: ".chat-answers-card-wrap,.answer-common-card,.qk-markdown-react,.markdown-pc-special-class,[class*=message-select-wrapper-answer]", send: 'button[aria-label=发送消息]:visible,button[aria-label*=发送]:visible,button[type=submit]:visible,[data-testid*=send]:visible', stop: 'button[aria-label*=停止]:visible,button[title*=停止]:visible' }
+});
+function providerUrl(provider) { return PROVIDERS[provider]?.url || PROVIDERS.chatgpt.url; }
 
 function modelId() { return selectedProvider + "-web"; }
 const MAX_BODY = 20 * 1024 * 1024;
@@ -143,18 +148,14 @@ async function ensureBrowser(openLoginPage = false, provider = selectedProvider)
 
 async function sessionStatus() {
   const current = await ensureBrowser(false);
-  const selector = selectedProvider === "deepseek"
-    ? "#chat-input:visible,textarea:visible,[contenteditable=true]:visible"
-    : selectedProvider === "claude"
-      ? "div[data-testid=chat-input] [contenteditable=true]:visible,[contenteditable=true]:visible,textarea:visible"
-      : "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible";
+  const selector = PROVIDERS[selectedProvider]?.input || PROVIDERS.chatgpt.input;
   const input = current.locator(selector).first();
   const ready = await input.count().catch(() => 0) > 0;
   return { provider: selectedProvider, page_ready: ready, url: current.url(), title: await current.title().catch(() => "") };
 }
 
 async function openLogin(provider = "chatgpt") {
-  if (!["chatgpt", "deepseek", "claude"].includes(provider)) throw new Error("Unsupported provider");
+  if (!PROVIDERS[provider]) throw new Error("Unsupported provider");
   selectedProvider = provider;
   const current = await ensureBrowser(true, provider);
   await current.bringToFront().catch(() => {});
@@ -514,11 +515,52 @@ async function sendClaudePrompt(prompt, onChunk, signal) {
   throw new Error("Claude response timed out after 180 seconds");
 }
 
+async function sendConfiguredWebPrompt(provider, prompt, onChunk, signal) {
+  const cfg = PROVIDERS[provider];
+  if (!cfg) throw new Error("Unsupported provider adapter: " + provider);
+  const current = await ensureBrowser(false, provider);
+  if (signal?.aborted) throw new Error("Request cancelled");
+  await current.waitForTimeout(300);
+  const messages = () => current.locator(cfg.messages);
+  const before = await messages().count().catch(() => 0);
+  const input = current.locator(cfg.input).first();
+  await input.waitFor({ state: "visible", timeout: 30000 });
+  await input.fill(prompt);
+  const send = current.locator(cfg.send).first();
+  if (await send.count().catch(() => 0)) await send.click();
+  else await input.press("Enter");
+  let lastText = "", stableSince = 0;
+  const started = Date.now();
+  while (Date.now() - started < 180000) {
+    if (signal?.aborted) { await current.locator(cfg.stop).first().click().catch(() => {}); throw new Error("Request cancelled"); }
+    const count = await messages().count().catch(() => 0);
+    if (count > before) {
+      const text = await messages().last().innerText({ timeout: 1000 }).catch(() => "");
+      if (text && text.length >= lastText.length) {
+        if (!text.startsWith(lastText)) throw new Error(provider + " revised already streamed text; refusing to emit corrupted deltas");
+        const delta = text.slice(lastText.length);
+        if (delta) {
+          lastText = text;
+          if (Buffer.byteLength(lastText, "utf8") > MAX_OUTPUT) { await current.locator(cfg.stop).first().click().catch(() => {}); throw new Error("Provider response exceeds 16 MiB"); }
+          onChunk(delta);
+        }
+        const stopCount = await current.locator(cfg.stop).count().catch(() => 0);
+        if (lastText && stopCount === 0) { if (!stableSince) stableSince = Date.now(); if (Date.now() - stableSince >= 1800) return lastText; }
+        else stableSince = 0;
+      }
+    }
+    await current.waitForTimeout(150);
+  }
+  await current.locator(cfg.stop).first().click().catch(() => {});
+  throw new Error(provider + " response timed out after 180 seconds");
+}
+
 async function sendPrompt(prompt, onChunk, signal, images = []) {
   if (images.length && selectedProvider !== "deepseek") throw new Error("Image upload is currently implemented for the DeepSeek web adapter only");
   if (selectedProvider === "deepseek") return sendDeepSeekPrompt(prompt, onChunk, signal, images);
   if (selectedProvider === "claude") return sendClaudePrompt(prompt, onChunk, signal);
-  return sendChatGPTPrompt(prompt, onChunk, signal);
+  if (selectedProvider === "chatgpt") return sendChatGPTPrompt(prompt, onChunk, signal);
+  return sendConfiguredWebPrompt(selectedProvider, prompt, onChunk, signal);
 }
 
 function sendJson(res, status, value) {
