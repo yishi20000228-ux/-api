@@ -612,8 +612,17 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
               continue;
             }
             if (sync.ok) {
-              linked = true;
-              message.textContent = sync.message;
+              message.textContent = sync.message + " 正在等待 AstrBot 确认真实适配器连接…";
+              let connected = false;
+              for (let check = 0; check < 30; check++) {
+                await wait(2000);
+                const live = await plugin.qqConsoleStatus();
+                if (live.onebotConnected) { connected = true; break; }
+              }
+              linked = connected;
+              message.textContent = connected
+                ? "QQ 账号已发现，OneBot 配置已热重载，AstrBot 已确认适配器连接。最后请实际发送一条私聊，确认消息往返。"
+                : "QQ 账号已发现，OneBot 配置已保存，但 AstrBot 尚未确认适配器连接。请查看 AstrBot 与 SnowLuma 日志。";
               break;
             }
             if (sync.message) message.textContent = sync.message;
