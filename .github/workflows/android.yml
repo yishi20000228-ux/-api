@@ -77,6 +77,10 @@ jobs:
           grep -F 'Doubao attachment button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'Kimi file upload menu button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'Kimi upload menu has no supported file item' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'Claude attachment menu button is unavailable' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'Claude attachment menu has no supported upload item' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F '"claude".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'boolean image = "deepseek".equals(provider)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F '"kimi".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F '.image-thumbnail.success' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'for(let n=0;n<attachmentSpecs.length;n++){const spec=attachmentSpecs[n];' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
