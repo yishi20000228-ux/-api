@@ -506,6 +506,58 @@ $("#onebot-copy-url")?.addEventListener("click", async () => {
     $("#qq-message").textContent = "请手动复制地址：" + value;
   }
 });
+$("#qq-one-click-start")?.addEventListener("click", async () => {
+  const button = $("#qq-one-click-start");
+  const message = $("#qq-message");
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin?.startAstrBotRuntime || !plugin?.startSnowLumaRuntime || !plugin?.openPersonalQQConsole) {
+    message.textContent = "一键启动需要在 API Hub Android App 中运行。";
+    return;
+  }
+  button.disabled = true;
+  const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  try {
+    message.textContent = "正在检查 Ubuntu、AstrBot 和个人 QQ 协议端…";
+    const [astrbot, protocol] = await Promise.all([plugin.astrBotRuntimeStatus(), plugin.snowLumaRuntimeStatus()]);
+    if (!astrbot.ubuntuAvailable || !astrbot.astrbotAvailable || !protocol.installed) {
+      throw new Error("运行环境尚未准备完整。请先安装 Ubuntu、AstrBot 和个人 QQ 协议端；不会自动覆盖或重装现有数据。");
+    }
+    if (!astrbot.running) {
+      message.textContent = "正在启动 AstrBot…";
+      await plugin.startAstrBotRuntime();
+      let ready = false;
+      for (let i = 0; i < 30; i++) {
+        await wait(1000);
+        const state = await plugin.astrBotRuntimeStatus();
+        if (state.running) { ready = true; break; }
+      }
+      if (!ready) throw new Error("AstrBot 未能在 30 秒内启动。请查看 AstrBot 本机日志。");
+    }
+    if (!protocol.running) {
+      message.textContent = "正在启动个人 QQ 协议端…";
+      await plugin.startSnowLumaRuntime();
+      let ready = false;
+      for (let i = 0; i < 30; i++) {
+        await wait(1000);
+        const state = await plugin.snowLumaRuntimeStatus();
+        if (state.running) { ready = true; break; }
+      }
+      if (!ready) throw new Error("个人 QQ 协议端未能在 30 秒内启动。请查看协议端本机日志。");
+    }
+    message.textContent = "服务已启动，正在打开个人 QQ 登录窗口…";
+    const port = Number($("#qq-protocol-port")?.value || protocol.webUiPort || 5099);
+    await plugin.openPersonalQQConsole({ port });
+    $("#qq-protocol-area")?.classList.add("active");
+    $("#qq-status").textContent = "等待扫码登录";
+    message.textContent = "已打开个人 QQ 协议端窗口。请使用手机 QQ 扫码；登录成功后再检查 OneBot 连接状态。";
+    await refreshAstrBotRuntimeStatus();
+    await refreshSnowLumaRuntimeStatus();
+  } catch (error) {
+    message.textContent = error.message || "一键启动失败";
+    await refreshAstrBotRuntimeStatus();
+    await refreshSnowLumaRuntimeStatus();
+  } finally { button.disabled = false; }
+});
 $("#qq-open-personal")?.addEventListener("click", async () => {
   const button = $("#qq-open-personal");
   const message = $("#qq-message");
