@@ -49,11 +49,14 @@ public final class AstrBotRuntimeService extends Service {
             stopProcess();
             File files = getFilesDir();
             File rootfs = new File(files, "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
-            File proot = new File(getApplicationInfo().nativeLibraryDir, "libproot.so");
+            File nativeDir = new File(getApplicationInfo().nativeLibraryDir);
+            File proot = new File(nativeDir, "libproot.so");
+            File loader = new File(nativeDir, "libproot-loader.so");
             File bash = new File(rootfs, "bin/bash");
             File uv = new File(rootfs, "root/.local/bin/uv");
             File project = new File(rootfs, "root/AstrBot/main.py");
             if (!proot.isFile() || !proot.canExecute()) throw new IOException("缺少 Android ARM64 PRoot 可执行文件：libproot.so");
+            if (!loader.isFile() || !loader.canRead()) throw new IOException("缺少 PRoot loader：libproot-loader.so");
             if (!bash.isFile() || !uv.isFile() || !project.isFile()) throw new IOException("Ubuntu/AstrBot 环境未安装完整；请先完成运行环境部署。");
             File temp = new File(files, "usr/tmp");
             if (!temp.exists() && !temp.mkdirs()) throw new IOException("无法创建 PRoot 临时目录");
@@ -67,15 +70,17 @@ public final class AstrBotRuntimeService extends Service {
                 "PROOT_NO_SECCOMP=1", "PROOT_TMP_DIR=/tmp",
                 "/bin/bash", "-lc", "cd /root/AstrBot && exec /root/.local/bin/uv run --no-sync main.py"
             );
-            builder.environment().put("LD_LIBRARY_PATH", getApplicationInfo().nativeLibraryDir);
+            builder.environment().put("LD_LIBRARY_PATH", nativeDir.getAbsolutePath());
+            builder.environment().put("PROOT_LOADER", loader.getAbsolutePath());
             builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
             builder.redirectErrorStream(true);
             builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log));
-            process = builder.start();
+            Process child = builder.start();
+            process = child;
             running = true;
             ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID, notification("AstrBot 正在运行 · 127.0.0.1:6185"));
             Thread watcher = new Thread(() -> {
-                try { process.waitFor(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                try { child.waitFor(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
                 running = false;
                 stopSelf();
             }, "api-hub-astrbot-watch");
