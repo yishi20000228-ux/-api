@@ -305,6 +305,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
 
     private JSONArray extractImages(JSONArray messages) throws Exception {
         JSONArray images = new JSONArray();
+        int totalBytes = 0;
         if (messages == null) return images;
         for (int i = 0; i < messages.length(); i++) {
             JSONObject message = messages.optJSONObject(i);
@@ -329,6 +330,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 try { decoded = android.util.Base64.decode(data, android.util.Base64.DEFAULT); }
                 catch (Exception e) { throw new Exception("Invalid base64 image data"); }
                 if (decoded.length == 0 || decoded.length > 10 * 1024 * 1024) throw new Exception("Each image must be between 1 byte and 10 MiB");
+                totalBytes += decoded.length;
+                if (totalBytes > 20 * 1024 * 1024) throw new Exception("Combined image payload must not exceed 20 MiB");
                 if (images.length() >= 4) throw new Exception("At most 4 images can be sent in one request");
                 JSONObject item = new JSONObject(); item.put("mime", mime); item.put("data", android.util.Base64.encodeToString(decoded, android.util.Base64.NO_WRAP));
                 images.put(item);
