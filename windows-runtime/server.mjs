@@ -342,7 +342,7 @@ async function handleChat(req, res) {
   activeAbort = controller;
   res.on("close", () => { if (!res.writableEnded) controller.abort(); });
 
-  if (body.stream === true && tools.length === 0) {
+  if (body.stream === true && tools.length === 0 && images.length === 0) {
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive", "X-Accel-Buffering": "no" });
     sse(res, chunk(id, { role: "assistant" }));
     try {
