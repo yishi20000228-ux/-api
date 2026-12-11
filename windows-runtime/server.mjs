@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { Dpapi, isPlatformSupported } from "@primno/dpapi";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
@@ -28,19 +28,14 @@ const MAX_OUTPUT = 16 * 1024 * 1024;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const DPAPI_PROTECT_SCRIPT = "$secret = [Console]::In.ReadToEnd(); $secure = ConvertTo-SecureString -String $secret -AsPlainText -Force; [Console]::Out.Write((ConvertFrom-SecureString -SecureString $secure))";
-const DPAPI_UNPROTECT_SCRIPT = "$encrypted = [Console]::In.ReadToEnd(); $secure = ConvertTo-SecureString -String $encrypted; $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure); try { [Console]::Out.Write([Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }";
-
 function protectApiKey(apiKey) {
-  return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", DPAPI_PROTECT_SCRIPT], {
-    input: apiKey, encoding: "utf8", windowsHide: true, timeout: 10000
-  }).trim();
+  if (!isPlatformSupported) throw new Error("Windows DPAPI is unavailable on this platform");
+  return Dpapi.protectData(Buffer.from(apiKey, "utf8"), null, "CurrentUser").toString("base64");
 }
 
 function unprotectApiKey(protectedKey) {
-  return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", DPAPI_UNPROTECT_SCRIPT], {
-    input: protectedKey, encoding: "utf8", windowsHide: true, timeout: 10000
-  }).trim();
+  if (!isPlatformSupported) throw new Error("Windows DPAPI is unavailable on this platform");
+  return Dpapi.unprotectData(Buffer.from(protectedKey, "base64"), null, "CurrentUser").toString("utf8");
 }
 
 function saveConfig(apiKey) {
