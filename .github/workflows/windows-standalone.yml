@@ -34,6 +34,8 @@ jobs:
         run: npm install --prefix windows-runtime --omit=dev
       - name: Audit runtime dependencies
         run: npm audit --prefix windows-runtime --omit=dev --audit-level=high
+      - name: Smoke test local API service
+        run: node windows-runtime/smoke-test.mjs
       - name: Assemble portable Windows package
         shell: pwsh
         run: |
@@ -49,6 +51,7 @@ jobs:
           Copy-Item "windows-runtime/install.cmd" (Join-Path $out "install.cmd")
           Copy-Item "windows-runtime/uninstall.ps1" (Join-Path $out "uninstall.ps1")
           Copy-Item "windows-runtime/uninstall.cmd" (Join-Path $out "uninstall.cmd")
+          Copy-Item "windows-runtime/smoke-test.mjs" (Join-Path $out "smoke-test.mjs")
           Copy-Item "windows-runtime/stop.ps1" (Join-Path $out "stop.ps1")
           Copy-Item "windows-runtime/stop.cmd" (Join-Path $out "stop.cmd")
           Copy-Item "windows-runtime/README.md" (Join-Path $out "README.md")
