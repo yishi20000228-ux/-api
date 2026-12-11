@@ -257,7 +257,7 @@ public final class SnowLumaWebUiClient {
     }
 
     private static String findFreshBootstrapPassword(Context context) throws Exception {
-        File log = new File(context.getFilesDir(), "snowluma-runtime.log");
+        File log = new File(context.getNoBackupFilesDir(), "snowluma-runtime.log");
         if (!log.isFile()) return "";
         long offset = readOffset(context);
         long length = log.length();
