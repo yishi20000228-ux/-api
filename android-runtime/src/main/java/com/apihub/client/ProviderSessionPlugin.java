@@ -124,7 +124,7 @@ public class ProviderSessionPlugin extends Plugin {
             int status = 0;
             java.net.HttpURLConnection connection = null;
             try {
-                java.net.URL url = new java.net.URL("http://127.0.0.1:5099/");
+                java.net.URL url = new java.net.URL("http://127.0.0.1:6185/");
                 connection = (java.net.HttpURLConnection) url.openConnection();
                 connection.setConnectTimeout(900);
                 connection.setReadTimeout(900);
@@ -150,14 +150,14 @@ public class ProviderSessionPlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             try {
                 java.net.HttpURLConnection connection = (java.net.HttpURLConnection)
-                    new java.net.URL("http://127.0.0.1:5099/").openConnection();
+                    new java.net.URL("http://127.0.0.1:6185/").openConnection();
                 connection.setConnectTimeout(900);
                 connection.setReadTimeout(900);
                 connection.setInstanceFollowRedirects(false);
                 int status = connection.getResponseCode();
                 connection.disconnect();
                 if (status < 200 || status >= 400) {
-                    call.reject("本机 QQ 控制台不可用，请先在本机启动 QQ 接入端。");
+                    call.reject("本机 AstrBot 控制台不可用，请先在本机启动 AstrBot 服务。");
                     return;
                 }
 
@@ -171,7 +171,7 @@ public class ProviderSessionPlugin extends Plugin {
                 layout.setOrientation(LinearLayout.VERTICAL);
                 layout.setBackgroundColor(android.graphics.Color.WHITE);
                 TextView title = new TextView(getActivity());
-                title.setText("QQ 控制台");
+                title.setText("AstrBot 控制台");
                 title.setTextSize(17);
                 title.setPadding(18, 12, 18, 12);
                 layout.addView(title, new LinearLayout.LayoutParams(
@@ -188,7 +188,7 @@ public class ProviderSessionPlugin extends Plugin {
                         android.net.Uri uri = android.net.Uri.parse(value);
                         return "http".equalsIgnoreCase(uri.getScheme())
                             && "127.0.0.1".equals(uri.getHost())
-                            && "5099".equals(uri.getPort() < 0 ? "" : String.valueOf(uri.getPort()));
+                            && "6185".equals(uri.getPort() < 0 ? "" : String.valueOf(uri.getPort()));
                     }
                     @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
                         return !isLocal(url);
@@ -214,10 +214,10 @@ public class ProviderSessionPlugin extends Plugin {
                 qqConsoleDialog.getWindow().setLayout(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     (int) (getActivity().getResources().getDisplayMetrics().heightPixels * 0.92f));
-                console.loadUrl("http://127.0.0.1:5099/");
+                console.loadUrl("http://127.0.0.1:6185/");
                 call.resolve(new JSObject());
             } catch (Exception error) {
-                call.reject("无法打开本机 QQ 控制台", error);
+                call.reject("无法打开本机 AstrBot 控制台", error);
             }
         });
     }
