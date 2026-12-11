@@ -360,7 +360,7 @@ public final class ProviderSessionWebView extends WebView {
             + "const finish=error=>{if(finished)return;finished=true;if(error){const stop=stopButton();if(stop)stop.click();}"
             + "if(observer)observer.disconnect();clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
             + "ApiHubNative.onStreamDone(id,error||'');};"
-            + "try{const fresh=[...document.querySelectorAll('a[href=/new],button[aria-label*=\'New chat\' i]')].find(visible);"
+            + "try{const fresh=[...document.querySelectorAll('a[href=/new],button[aria-label*=New i]')].find(visible);"
             + "if(fresh)fresh.click();await new Promise(resolve=>setTimeout(resolve,600));"
             + "const before=messages();const previous=before.length?before[before.length-1]:null;"
             + "const input=[...document.querySelectorAll('div[data-testid=chat-input] [contenteditable=true],[contenteditable=true],textarea')].find(el=>el.getClientRects().length>0);"
