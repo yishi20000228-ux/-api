@@ -5,9 +5,20 @@ $server = Join-Path $root "windows-runtime\server.mjs"
 if (!(Test-Path $node)) { throw "Bundled Node runtime is missing: $node" }
 if (!(Test-Path $server)) { throw "API Hub runtime is missing: $server" }
 
+$dataDir = Join-Path $env:LOCALAPPDATA "APIHub"
+New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+$log = Join-Path $dataDir "server.log"
 $existing = Get-NetTCPConnection -LocalAddress "127.0.0.1" -LocalPort 3456 -State Listen -ErrorAction SilentlyContinue
 if (!$existing) {
-    Start-Process -FilePath $node -ArgumentList $server -WorkingDirectory (Join-Path $root "windows-runtime") -WindowStyle Hidden
-    Start-Sleep -Seconds 2
+    Start-Process -FilePath $node -ArgumentList ('"' + $server + '"') -WorkingDirectory (Join-Path $root "windows-runtime") -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError $log
+    $ready = $false
+    for ($i = 0; $i -lt 20; $i++) {
+        Start-Sleep -Milliseconds 500
+        try {
+            $response = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:3456/health" -TimeoutSec 2
+            if ($response.StatusCode -eq 200) { $ready = $true; break }
+        } catch {}
+    }
+    if (!$ready) { throw "API Hub did not start. Check the log at $log" }
 }
 Start-Process "http://127.0.0.1:3456"
