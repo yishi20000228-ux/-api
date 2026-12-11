@@ -272,7 +272,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             writer.start();
 
             queue.offer(sseEvent(chunkJson(requestId, "assistant", null)));
-            sendPrompt(requestId, prompt, images, new ProviderSessionWebView.StreamCallback() {
+            sendPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
                 @Override public void onResponse(int status) {
                     if (status < 200 || status >= 300) {
                         queue.offer(sseEvent(errorJson("Provider request failed: HTTP " + status)));
