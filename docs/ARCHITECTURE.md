@@ -4,7 +4,7 @@
 
 - **LiteLLM Proxy** is the direct OpenAI-compatible provider router on port 4000. It can route both official developer APIs and local web-session adapters.
 - **Web-session adapter (optional)**: Token-Free Gateway runs on the Windows host, controls a user-authorized Chrome/Chromium profile through CDP, and exposes the website session as an OpenAI-compatible upstream. API Hub maps its verified model IDs to stable aliases; browser credentials remain in the local user profile. The startup script generates up to eight provider routes from local `.env` settings; an optional Ollama container provides local inference.
-- **Memory-aware gateway** is a small FastAPI proxy on port 4010. It authenticates with the API Hub key, optionally retrieves local memories, injects them as untrusted context, supports opt-in capture of user turns, forwards request IDs, bounds request size, and relays SSE without buffering.
+- **Memory-aware gateway** is a small FastAPI proxy on port 4010. It authenticates with the API Hub key, optionally retrieves local memories only when explicitly requested with `X-Memory-Recall: true`, supports opt-in capture of user turns, forwards request IDs, bounds request size, and relays SSE without buffering.
 - **Memory service** is a separate FastAPI + SQLite service on port 8010. It owns CRUD, export/import, FTS5/CJK fallback, and optional per-sentence Kurolace embedding/reranking. Its secret is only available to containers on the internal Docker network; the browser reaches it through the gateway.
 - **Nginx UI** is served on port 8080. It provides Chinese responsive chat, model selection, streaming, separate memory recall/capture switches, memory CRUD/search/export, health checks, and PWA assets.
 - **Android client** is generated with Capacitor in GitHub Actions. Standalone mode stores chats and memories in that Android app’s local WebView storage; gateway mode connects to the Windows/server backend.
@@ -15,7 +15,7 @@
 1. The browser or client sends an OpenAI-shaped request with the API Hub bearer key.
 2. LiteLLM direct requests go straight to the provider router. Memory-aware requests go through the FastAPI gateway.
 3. The gateway validates the key, bounds the request body, assigns/validates `X-Request-ID`, and optionally queries the memory service.
-4. Retrieved memory is capped and marked as untrusted reference data. The `X-Memory-Recall: false` header disables retrieval for a request without disabling opt-in capture.
+4. Memory recall is off by default to preserve ordinary API semantics. Only `X-Memory-Recall: true` enables retrieval; retrieved memory is capped and marked as untrusted reference data. `X-Memory-Recall: false` explicitly disables retrieval without disabling opt-in capture.
 5. The gateway forwards the request to LiteLLM. SSE is passed through as chunks; the upstream is closed in a `finally` block, and an idle timeout emits an in-band SSE error instead of leaving a client hanging.
 6. If the UI explicitly enables “保存我的发言”, only a successful non-streaming user turn is queued as a post-response background task to the memory service. Assistant replies are not captured.
 
@@ -72,3 +72,7 @@ These are design references, not copied source code.
 - Import validates the complete JSON structure before writing. Memory replacement is performed in one SQLite transaction in gateway mode; standalone mode replaces the local memory list only after validation. The existing API key is never read from or written to the backup.
 - Android uses the system share sheet when the WebView exposes file sharing; otherwise it falls back to a normal local file download. Windows downloads the JSON file for the user to upload to their own cloud drive if desired.
 - The separate `browser-extension/` Chromium extension observes rendered AI chat DOM and stores revisions locally. It never reads cookies/tokens or sends data to a server. It is desktop-only at present; Android cross-app automatic capture is not claimed.
+
+## Official API versus website-session conversion
+
+The API gateway protocol and the upstream capability are separate layers. API Hub normalizes the client-facing HTTP contract; it cannot manufacture capabilities that the website adapter does not expose. Token-Free Gateway currently converts web chat to Chat Completions by building a text prompt from message history. Its tool calls are prompt-and-parse emulation, multimodal image payloads are not forwarded by the current converter, and token usage is estimated. This differs from a provider's documented API, where structured tools, vision, token accounting and other endpoints may be natively supported. The adapter is therefore suitable for text chat and best-effort streaming/tool use, not a drop-in replacement for every official API feature. See `docs/API.md` and `docs/WEB-TO-API-GATEWAY.md` for the capability boundary.
