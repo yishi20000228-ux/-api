@@ -85,7 +85,20 @@ function createWindow() {
   });
   mainWindow.loadURL(BASE);
 }
-function openQQWindow() {\n  if (qqWindow && !qqWindow.isDestroyed()) { qqWindow.show(); qqWindow.focus(); return { opened: true, reused: true }; }\n  qqWindow = new BrowserWindow({ width: 1180, height: 820, minWidth: 760, minHeight: 560, show: false, title: "API Hub · QQ", backgroundColor: "#f7f6f3", webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });\n  qqWindow.once("ready-to-show", () => qqWindow.show());\n  qqWindow.on("closed", () => { qqWindow = null; });\n  qqWindow.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith("https://")) shell.openExternal(url); return { action: "deny" }; });\n  qqWindow.loadURL("http://127.0.0.1:5099/");\n  return { opened: true };\n}\nfunction showWindow() {
+function qqConsoleHealth() {
+  return new Promise((resolve) => {
+    const req = http.get("http://127.0.0.1:5099/", { timeout: 1000 }, (res) => {
+      res.resume();
+      resolve({ available: res.statusCode >= 200 && res.statusCode < 500, status: res.statusCode });
+    });
+    req.on("error", () => resolve({ available: false, status: 0 }));
+    req.on("timeout", () => { req.destroy(); resolve({ available: false, status: 0 }); });
+  });
+}
+async function openQQWindow() {
+  const health = await qqConsoleHealth();
+  if (!health.available) return { opened: false, error: "未检测到本机 QQ 控制台（127.0.0.1:5099）。请先单独安装并启动接入端。" };
+  if (qqWindow && !qqWindow.isDestroyed()) { qqWindow.show(); qqWindow.focus(); return { opened: true, reused: true }; }\n  qqWindow = new BrowserWindow({ width: 1180, height: 820, minWidth: 760, minHeight: 560, show: false, title: "API Hub · QQ", backgroundColor: "#f7f6f3", webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });\n  qqWindow.once("ready-to-show", () => qqWindow.show());\n  qqWindow.on("closed", () => { qqWindow = null; });\n  qqWindow.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith("https://")) shell.openExternal(url); return { action: "deny" }; });\n  qqWindow.loadURL("http://127.0.0.1:5099/");\n  return { opened: true };\n}\nfunction showWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) createWindow();
   else { mainWindow.show(); mainWindow.focus(); }
 }
@@ -143,7 +156,7 @@ else {
   });
 }
 ipcMain.handle("api-hub:status", async () => ({ running: !!(await health()) }));
-ipcMain.handle("api-hub:show", () => { showWindow(); return true; });\nipcMain.handle("api-hub:open-qq", () => openQQWindow());
+ipcMain.handle("api-hub:show", () => { showWindow(); return true; });\nipcMain.handle("api-hub:open-qq", () => openQQWindow());\nipcMain.handle("api-hub:qq-status", () => qqConsoleHealth());
 app.on("before-quit", () => {
   quitting = true;
   if (serverProcess && !serverProcess.killed) {
