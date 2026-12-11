@@ -547,6 +547,24 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
       }
       if (!done) throw new Error("安装超过 12 分钟仍未完成。可查看本机安装日志后重试。");
     }
+    let protocolState = await plugin.snowLumaRuntimeStatus();
+    if (!protocolState.installed) {
+      message.textContent = "正在自动安装 SnowLuma ARM64 协议端、Node.js，并配置 QQ 原生兼容启动文件…";
+      await plugin.installSnowLumaRuntime();
+      let installed = false;
+      for (let i = 0; i < 600; i++) {
+        await wait(1000);
+        protocolState = await plugin.snowLumaRuntimeStatus();
+        if (!protocolState.installing && protocolState.installed) { installed = true; break; }
+        if (!protocolState.installing && !protocolState.installed) {
+          const log = await plugin.readSnowLumaRuntimeLog().catch(() => null);
+          throw new Error(log?.text?.split("\\n").slice(-10).join("\\n") || "SnowLuma 安装或原生兼容配置失败。");
+        }
+      }
+      if (!installed) throw new Error("SnowLuma 安装超过 10 分钟仍未完成。");
+    }
+    state = await plugin.linuxQQDesktopStatus();
+    if (!state.compatProfileAvailable) throw new Error("SnowLuma 已安装，但未生成 QQ 兼容启动配置。请查看 SnowLuma 日志。");
     if (!state.desktopRunning) await plugin.startLinuxDesktop();
     let desktopReady = false;
     for (let i = 0; i < 30; i++) {
@@ -820,20 +838,8 @@ async function refreshSnowLumaRuntimeStatus() {
     if (output) output.textContent = "SnowLuma：" + (state.installing ? "安装中" : state.running ? "运行中" : state.installed ? "已安装" : "未安装") + "（WebUI 端口 " + (state.webUiPort || 5099) + "）";
   } catch {}
 }
-const snowLumaAuthorization = $("#qq-snowluma-authorized");
-const snowLumaInstallButton = $("#qq-snowluma-install");
-if (snowLumaAuthorization && snowLumaInstallButton) {
-  snowLumaInstallButton.disabled = !snowLumaAuthorization.checked;
-  snowLumaAuthorization.addEventListener("change", () => {
-    snowLumaInstallButton.disabled = !snowLumaAuthorization.checked;
-  });
-}
 $("#qq-snowluma-install")?.addEventListener("click", async () => {
   const button = $("#qq-snowluma-install");
-  if (!snowLumaAuthorization?.checked) {
-    $("#qq-message").textContent = "SnowLuma 原生组件通过第三方自动部署前须取得著作权人的书面授权。未取得授权请勿继续。";
-    return;
-  }
   button.disabled = true;
   button.textContent = "正在下载 SnowLuma…";
   $("#qq-message").textContent = "正在下载并校验 SnowLuma v2.2.1 ARM64 版本与 Node.js 24.24.0 ARM64 运行时，然后在 Ubuntu 中解压。";
