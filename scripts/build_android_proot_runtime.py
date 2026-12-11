@@ -45,7 +45,7 @@ def parse_index(raw: bytes) -> dict[str, dict[str, str]]:
 
 def verify_aarch64_elf(path: Path) -> None:
     header = path.read_bytes()[:20]
-    if len(header) < 20 or header[:4] != b"\\x7fELF":
+    if len(header) < 20 or header[:4] != b"\x7fELF":
         raise SystemExit(f"{path.name} is not an ELF binary")
     byte_order = "little" if header[5] == 1 else "big" if header[5] == 2 else None
     if byte_order is None or int.from_bytes(header[18:20], byte_order) != 183:
