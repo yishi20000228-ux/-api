@@ -26,6 +26,18 @@ if (!serverSource.includes("collectImageInputs") || !serverSource.includes("atta
 if (!serverSource.includes("handleAudioTranscription") || !serverSource.includes("readMultipartForm")) {
   throw new Error("Windows adapter must expose Gemini multipart audio transcription");
 }
+for (const invariant of [
+  "Invalid multipart boundary",
+  "Malformed multipart opening boundary",
+  "Multipart closing boundary is missing",
+  "Exactly one multipart 'file' field is supported",
+  "Duplicate multipart field:",
+  "exceeds 8 KiB",
+  "too many fields",
+  "error.statusCode = 413"
+]) {
+  if (!serverSource.includes(invariant)) throw new Error("Multipart parser is missing safety invariant: " + invariant);
+}
 const transcriptionRoute = serverSource.indexOf('route === "/v1/audio/transcriptions"');
 const audioFallbackRoute = serverSource.indexOf('route.startsWith("/v1/audio/")', transcriptionRoute);
 const prematureAudioFallback = serverSource.indexOf('route.startsWith("/v1/audio/")');
