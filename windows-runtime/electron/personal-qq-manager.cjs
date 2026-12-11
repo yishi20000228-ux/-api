@@ -150,7 +150,6 @@ function createPersonalQQManager(userDataDir) {
           log("个人 QQ 协议端 WebUI 已就绪。");
           return status();
         }
-        if (proc.exitCode !== null) break;
       }
       throw new Error("个人 QQ 协议端未在 30 秒内启动。请查看协议端日志，并确认 WebUI 监听端口为 " + config.port + "。");
     })().finally(() => { startJob = null; });
