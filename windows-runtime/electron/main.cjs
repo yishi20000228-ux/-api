@@ -100,10 +100,24 @@ async function openQQWindow() {
   const health = await qqConsoleHealth();
   if (!health.available) return { opened: false, error: "未检测到本机 QQ 控制台（127.0.0.1:5099）。请先单独安装并启动接入端。" };
   if (qqWindow && !qqWindow.isDestroyed()) { qqWindow.show(); qqWindow.focus(); return { opened: true, reused: true }; }
-  qqWindow = new BrowserWindow({ width: 1180, height: 820, minWidth: 760, minHeight: 560, show: false, title: "API Hub · QQ", backgroundColor: "#f7f6f3", webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  qqWindow = new BrowserWindow({ width: 1180, height: 820, minWidth: 760, minHeight: 560, show: false, title: "API Hub · QQ", backgroundColor: "#f7f6f3", webPreferences: { partition: "persist:apihub-qq", contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
   qqWindow.once("ready-to-show", () => qqWindow.show());
   qqWindow.on("closed", () => { qqWindow = null; });
-  qqWindow.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith("https://")) shell.openExternal(url); return { action: "deny" }; });
+  const isQQConsoleUrl = (value) => {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && parsed.port === "5099";
+    } catch { return false; }
+  };
+  qqWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://")) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  qqWindow.webContents.on("will-navigate", (event, url) => {
+    if (isQQConsoleUrl(url)) return;
+    event.preventDefault();
+    if (url.startsWith("https://")) shell.openExternal(url);
+  });
   qqWindow.loadURL("http://127.0.0.1:5099/");
   return { opened: true };
 }
