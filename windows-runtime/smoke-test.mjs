@@ -41,17 +41,17 @@ try {
   const unauthorized = await fetch(origin + "/v1/models");
   if (unauthorized.status !== 401) throw new Error("Unauthenticated model request was not rejected");
 
+  const exited = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Runtime process did not stop")), 10000);
+    child.once("exit", () => { clearTimeout(timer); resolve(); });
+    child.once("error", error => { clearTimeout(timer); reject(error); });
+  });
   const stopResponse = await fetch(origin + "/api/runtime/shutdown", {
     method: "POST",
     headers: { Authorization: "Bearer " + config.api_key }
   });
   if (!stopResponse.ok) throw new Error("Authenticated shutdown endpoint failed");
-
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Runtime process did not stop")), 10000);
-    child.once("exit", () => { clearTimeout(timer); resolve(); });
-    child.once("error", error => { clearTimeout(timer); reject(error); });
-  });
+  await exited;
   process.stdout.write("Windows runtime smoke test passed: health, local key, auth rejection and shutdown.\n");
 } finally {
   if (child.exitCode === null) child.kill();
