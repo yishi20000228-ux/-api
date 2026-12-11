@@ -27,7 +27,7 @@ Tool-call and image requests are buffered until the website response finishes, e
 
 ## Session context
 
-The selected provider's website owns the active conversation context. API Hub reuses that conversation rather than creating a new one for every request. Use **清理上下文并删除旧会话** to delete the current website conversation and create a verified blank one. Windows currently supports this reset flow for ChatGPT, DeepSeek and Claude. Other providers report unsupported rather than claiming deletion succeeded.
+The selected provider's website owns the active conversation context. API Hub reuses that conversation rather than creating a new one for every request. Use **清理上下文并删除旧会话** to delete the current website conversation and create a verified blank one. Windows now attempts this flow for ChatGPT, DeepSeek, Claude, Doubao, Gemini, Kimi and Qwen. It only reports success after the old conversation disappears and the new page is empty; if the provider URL or UI cannot be identified safely, the operation fails closed.
 
 A reset is irreversible from API Hub. If the page structure prevents unique identification or verification, reset fails closed and the gateway blocks subsequent model requests until a successful reset.
 
