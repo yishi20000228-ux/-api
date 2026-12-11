@@ -775,8 +775,20 @@ async function refreshSnowLumaRuntimeStatus() {
     if (output) output.textContent = "SnowLuma：" + (state.installing ? "安装中" : state.running ? "运行中" : state.installed ? "已安装" : "未安装") + "（WebUI 端口 " + (state.webUiPort || 5099) + "）";
   } catch {}
 }
+const snowLumaAuthorization = $("#qq-snowluma-authorized");
+const snowLumaInstallButton = $("#qq-snowluma-install");
+if (snowLumaAuthorization && snowLumaInstallButton) {
+  snowLumaInstallButton.disabled = !snowLumaAuthorization.checked;
+  snowLumaAuthorization.addEventListener("change", () => {
+    snowLumaInstallButton.disabled = !snowLumaAuthorization.checked;
+  });
+}
 $("#qq-snowluma-install")?.addEventListener("click", async () => {
   const button = $("#qq-snowluma-install");
+  if (!snowLumaAuthorization?.checked) {
+    $("#qq-message").textContent = "SnowLuma 原生组件通过第三方自动部署前须取得著作权人的书面授权。未取得授权请勿继续。";
+    return;
+  }
   button.disabled = true;
   button.textContent = "正在下载 SnowLuma…";
   $("#qq-message").textContent = "正在下载并校验 SnowLuma v2.2.1 ARM64 版本与 Node.js 24.24.0 ARM64 运行时，然后在 Ubuntu 中解压。";
