@@ -148,11 +148,16 @@ public final class SnowLumaRuntimeService extends Service {
         Thread watcher = new Thread(() -> {
             int exit = -1;
             try { exit = child.waitFor(); } catch (InterruptedException error) { Thread.currentThread().interrupt(); }
-            if (process == child) process = null;
-            running = false;
-            appendLog("SnowLuma 进程退出，exit=" + exit);
-            stopForeground(true);
-            stopSelf();
+            boolean wasCurrentProcess = process == child;
+            if (wasCurrentProcess) {
+                process = null;
+                running = false;
+                appendLog("SnowLuma 进程退出，exit=" + exit);
+                stopForeground(true);
+                stopSelf();
+            } else {
+                appendLog("SnowLuma 旧进程 watcher 已退出，不影响当前服务状态，exit=" + exit);
+            }
         }, "api-hub-snowluma-watch");
         watcher.setDaemon(true);
         watcher.start();
