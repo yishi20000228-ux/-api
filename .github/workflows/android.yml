@@ -66,6 +66,10 @@ jobs:
           grep -F 'handleAudioTranscription' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'prompt_mediated_transcription' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'Gemini upload menu has no visible Files item' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'audio/mpeg' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'audio/flac' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'spec.name' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'attachmentSpecs' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
       - name: Verify npm dependency advisories
         run: |
           npm ls tar --all
