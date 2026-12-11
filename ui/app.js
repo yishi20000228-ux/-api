@@ -5,20 +5,25 @@ const SERVER_NAME = "api-hub-server";
 let runtimeKey = "";
 let verified = false;
 let models = [];
-let qqConsoleOpened = false;
 const isNative = () => !!window.Capacitor?.isNativePlatform?.();
-const isDesktopRuntime = () => !isNative() && window.location.hostname === "127.0.0.1" && window.location.port === "3456";
 const secureStore = () => window.Capacitor?.Plugins?.SecureStorage;
+if (isNative()) {
+  $("#server-url").closest("label").hidden = true;
+  $("#api-key").closest("label").hidden = true;
+  $("#save-settings").hidden = true;
+  $("#forget-key").hidden = true;
+  $("#key-storage-hint").textContent = "Android 本机服务自动生成 API Key，并通过系统 Keystore 保存。";
+}
 const apiKey = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || "";
-const serverBase = () => isDesktopRuntime() ? "http://127.0.0.1:3456" : (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
+const serverBase = () => isNative() ? "http://127.0.0.1:3456" : (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
 const apiOrigin = () => serverBase() || (isNative() ? "http://127.0.0.1:3456" : window.location.origin);
 const apiEndpoint = (path) => apiOrigin() + path;
 const publicBase = () => {
   const configured = serverBase();
   if (!configured && isNative()) return "";
   try {
-    const target = new URL(configured || window.location.origin);
-    if (!isNative() && !isDesktopRuntime()) target.port = "4010";
+    const target = new URL(configured || (isNative() ? "http://127.0.0.1:3456" : window.location.origin));
+    if (!isNative()) target.port = "4010";
     target.pathname = "/v1";
     target.search = "";
     target.hash = "";
@@ -38,14 +43,7 @@ async function refreshLanAccess() {
   const info = $("#lan-access-info");
   if (!toggle || !info) return;
   try {
-    let data;
-    if (isDesktopRuntime()) {
-      const response = await fetch("/api/runtime/network", { cache: "no-store" });
-      if (!response.ok) throw new Error("无法读取局域网设置");
-      data = await response.json();
-    } else if (isNative()) {
-      data = await window.Capacitor?.Plugins?.ProviderSession?.serverStatus?.() || { lan_access: false };
-    } else return;
+    const data = await window.Capacitor?.Plugins?.ProviderSession?.serverStatus?.() || { lan_access: false };
     toggle.checked = data.lan_access === true;
     info.textContent = data.lan_access
       ? "已开启：" + (data.lan_url || "请查看本机网络 IP") + " · 使用本机 API Key"
@@ -56,17 +54,8 @@ $("#lan-access-toggle")?.addEventListener("change", async (event) => {
   const enabled = event.currentTarget.checked;
   event.currentTarget.disabled = true;
   try {
-    let data;
-    if (isDesktopRuntime()) {
-      const response = await fetch("/api/runtime/network", {
-        method: "POST", headers: authHeaders(), body: JSON.stringify({ lan_access: enabled })
-      });
-      data = await response.json();
-      if (!response.ok) throw new Error(data?.error?.message || "切换局域网访问失败");
-    } else if (isNative()) {
-      data = await window.Capacitor?.Plugins?.ProviderSession?.setLanAccess?.({ enabled });
-      if (!data) throw new Error("Android 局域网设置插件不可用");
-    } else throw new Error("当前环境不支持修改局域网监听");
+    const data = await window.Capacitor?.Plugins?.ProviderSession?.setLanAccess?.({ enabled });
+    if (!data) throw new Error("Android 局域网设置插件不可用");
     $("#lan-access-info").textContent = enabled
       ? "已开启：" + (data.lan_url || "请查看本机网络 IP") + " · 使用本机 API Key"
       : "已关闭。API 仅允许本机访问。";
@@ -81,16 +70,7 @@ async function loadSecureKey() {
   const legacy = localStorage.getItem(KEY_NAME) || "";
   let migrated = !legacy;
   try {
-    if (isDesktopRuntime()) {
-      const response = await fetch("/api/runtime/config", { cache: "no-store" });
-      if (!response.ok) throw new Error("无法读取本机运行时配置。");
-      const config = await response.json();
-      runtimeKey = config.api_key || "";
-      localStorage.setItem(SERVER_NAME, "http://127.0.0.1:3456");
-      if (runtimeKey) sessionStorage.setItem(KEY_NAME, runtimeKey);
-      migrated = true;
-      $("#key-storage-hint").textContent = "Windows 本机 API Key 自动生成并保存在当前 Windows 用户目录。";
-    } else if (isNative()) {
+    if (isNative()) {
       if (!secureStore()) throw new Error("Android 安全存储插件未加载，密钥未迁移。");
       const saved = await secureStore().get({ key: KEY_NAME });
       runtimeKey = saved?.value || "";
@@ -145,8 +125,6 @@ function setPage(name) {
   document.querySelectorAll(".nav").forEach((button) => button.classList.toggle("active", button.dataset.page === name));
   $("#page-title").textContent = name === "settings" ? "网关连接" : name === "qq" ? "QQ" : "概览与接口";
   if (name === "console") refreshDashboard();
-  if (name !== "qq") window.apiHubDesktop?.hideQQ?.();
-  else if (qqConsoleOpened) positionQQConsole();
 }
 document.querySelectorAll(".nav").forEach((button) => button.addEventListener("click", () => setPage(button.dataset.page)));
 $("#open-settings").addEventListener("click", () => setPage("settings"));
@@ -191,6 +169,17 @@ async function getJson(path) {
   if (!response.ok) throw new Error(data?.detail || data?.error?.message || data?.message || ("HTTP " + response.status));
   return data;
 }
+async function waitForLocalApi() {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      const response = await fetch(apiEndpoint("/health"), { cache: "no-store" });
+      const health = await response.json();
+      if (response.ok && health.runtime === "android-local") return health;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error("本机 API 服务启动超时，请重试启动。");
+}
 async function loadModels() {
   $("#model-list").innerHTML = '<div class="empty">正在读取模型…</div>';
   if (!apiKey()) {
@@ -226,10 +215,10 @@ async function refreshDashboard() {
   try {
     const response = await fetch(apiEndpoint("/health"));
     const health = await response.json();
-    const good = response.ok && health.status === "ok" && (health.litellm === "reachable" || health.runtime === "windows-local");
+    const good = response.ok && health.status === "ok" && (health.litellm === "reachable" || health.runtime === "android-local");
     $("#health-value").textContent = good ? "运行正常" : "部分异常";
-    $("#health-detail").textContent = health.runtime === "windows-local"
-      ? "Windows 本机服务 · " + (health.provider_page_ready ? "网页登录页已加载" : "等待浏览器登录")
+    $("#health-detail").textContent = health.runtime === "android-local"
+      ? "Android 本机服务 · " + (health.provider_page_ready ? "网页会话已加载" : "等待网页登录")
       : "API 服务：" + (health.litellm || "未知") + " · 记忆：" + (health.memory || "未知");
     if (!apiKey()) status("等待 API Key");
     else if (!good) status("服务异常");
@@ -255,7 +244,7 @@ async function runDiagnostics() {
     const data = await response.json();
     reachable = response.ok;
     rows.push(["网关地址", reachable ? "可访问" : "HTTP " + response.status, reachable]);
-    rows.push(["模型服务", data.runtime === "windows-local" ? "Windows 本机" : (data.litellm || "未知"), data.runtime === "windows-local" || data.litellm === "reachable"]);
+    rows.push(["模型服务", data.runtime === "android-local" ? "Android 本机" : (data.litellm || "未知"), data.runtime === "android-local" || data.litellm === "reachable"]);
   } catch (error) { rows.push(["网关地址", error.message || "不可访问", false]); }
   if (apiKey()) {
     try { const data = await getJson("/api/v1/models"); rows.push(["API 鉴权", "通过", true]); rows.push(["模型列表", String((data.data || []).length) + " 个模型", true]); }
@@ -345,47 +334,68 @@ $("#send-test").addEventListener("click", async () => {
     $("#response-output").classList.add("error-text");
   } finally { $("#send-test").disabled = false; }
 });
+const providerPlugin = () => window.Capacitor?.Plugins?.ProviderSession;
 $("#provider-login").addEventListener("click", async () => {
-  if (isDesktopRuntime()) {
-    $("#provider-status").textContent = "正在打开独立浏览器登录页…";
-    try {
-      const provider = $("#provider-select").value;
-      const response = await fetch("/api/session/open?provider=" + encodeURIComponent(provider));
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "无法打开浏览器");
-      $("#provider-status").textContent = "已打开 " + provider + " 官方页面。请在 Chrome 或 Edge 中完成登录。";
-      await updateResetAvailability();
-      return;
-    } catch (error) {
-      $("#provider-status").textContent = error.message || "打开登录页失败";
-      $("#provider-status").className = "form-status error-text";
-      return;
-    }
-  }
-  $("#provider-status").textContent = "当前运行环境未提供桌面浏览器登录组件。";
-});
-$("#provider-check").addEventListener("click", async () => {
-  if (isDesktopRuntime()) {
-    try {
-      const response = await fetch("/api/session/status");
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "无法检查浏览器状态");
-      $("#provider-status").textContent = data.page_ready
-        ? data.provider + " 页面已加载。账号授权将在首次模型请求时验证。"
-        : data.provider + " 页面尚未准备好，请在浏览器中完成官方登录。";
-      $("#provider-status").className = "form-status" + (data.page_ready ? " good-text" : "");
-      await updateResetAvailability();
-      if (data.page_ready) {
-        await refreshDashboard();
-        await runDiagnostics();
-      }
-    } catch (error) {
-      $("#provider-status").textContent = error.message || "检查登录状态失败";
-      $("#provider-status").className = "form-status error-text";
-    }
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) {
+    $("#provider-status").textContent = "官方网页登录目前仅接入 Android 原生运行时。";
     return;
   }
-  $("#provider-status").textContent = "当前运行环境未提供桌面浏览器登录组件。";
+  const provider = $("#provider-select").value;
+  const button = $("#provider-login");
+  button.disabled = true;
+  $("#provider-status").textContent = "正在打开官方登录页面…";
+  try {
+    const result = await plugin.login({ provider });
+    if (result?.api_key) {
+      await saveKey(result.api_key);
+      localStorage.setItem(SERVER_NAME, "http://127.0.0.1:3456");
+      $("#server-url").value = "http://127.0.0.1:3456";
+      $("#api-key").value = result.api_key;
+      $("#provider-status").textContent = "网页登录完成，本机 API 正在启动…";
+      await waitForLocalApi();
+      $("#provider-status").textContent = "本机 API 已启动。Base URL：http://127.0.0.1:3456/v1";
+      await refreshDashboard();
+      await runDiagnostics();
+    } else {
+      $("#provider-status").textContent = result?.pageReady
+        ? "网页会话已保留在本机；请启动本机 API。"
+        : "登录窗口已关闭，网页仍在加载；稍后检查状态。";
+    }
+    $("#provider-status").className = "form-status";
+  } catch (error) {
+    $("#provider-status").textContent = "网页登录失败：" + (error.message || "未知错误");
+    $("#provider-status").className = "form-status error-text";
+  } finally {
+    button.disabled = false;
+  }
+});
+$("#start-local-api").addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) {
+    $("#provider-status").textContent = "本机 API 服务仅由 Android 原生应用启动。";
+    return;
+  }
+  const button = $("#start-local-api");
+  button.disabled = true;
+  $("#provider-status").textContent = "正在生成本机密钥并启动 API 服务…";
+  try {
+    const result = await plugin.startServer();
+    await saveKey(result.api_key);
+    localStorage.setItem(SERVER_NAME, "http://127.0.0.1:3456");
+    $("#server-url").value = "http://127.0.0.1:3456";
+    $("#api-key").value = result.api_key;
+    $("#provider-status").textContent = "本机 API 正在启动。Base URL：http://127.0.0.1:3456/v1";
+    $("#provider-status").className = "form-status good-text";
+    await waitForLocalApi();
+    await refreshDashboard();
+    await runDiagnostics();
+  } catch (error) {
+    $("#provider-status").textContent = "启动失败：" + (error.message || "未知错误");
+    $("#provider-status").className = "form-status error-text";
+  } finally {
+    button.disabled = false;
+  }
 });
 let resetAvailabilityRequest = 0;
 async function updateResetAvailability() {
@@ -443,79 +453,76 @@ $("#reset-conversation").addEventListener("click", async (event) => {
   }
 });
 $("#stop-local-api").addEventListener("click", async () => {
-  if (!isDesktopRuntime()) return;
-  if (!confirm("确定停止这台电脑上的 API Hub 服务？")) return;
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) return;
   try {
-    const response = await fetch("/api/runtime/shutdown", { method: "POST", headers: authHeaders() });
-    if (!response.ok) throw new Error("停止服务失败：" + response.status);
-    $("#provider-status").textContent = "服务已停止。再次运行 start.cmd 即可启动。";
+    await plugin.stopServer();
+    $("#provider-status").textContent = "本机 API 服务已停止；密钥和网页登录会话仍保留在本机。";
+    await refreshDashboard();
   } catch (error) {
     $("#provider-status").textContent = error.message || "停止服务失败";
   }
 });
-if (isDesktopRuntime()) {
-  $("#start-local-api")?.addEventListener("click", () => { $("#provider-status").textContent = "服务由桌面客户端托盘管理；请使用托盘菜单重新启动。"; });
-  $("#start-local-api").disabled = true;
-  $("#server-url").closest("label").hidden = true;
-  $("#server-url").closest("label").nextElementSibling.hidden = true;
-  $("#api-key").closest("label").hidden = true;
-
-  $(".settings-intro p").textContent = "官方网页登录在本机浏览器完成；API 服务由这台 Windows 电脑独立提供。";
-  $("#save-settings").hidden = true;
-  $("#forget-key").hidden = true;
-  $("#key-storage-hint").textContent = "Windows 本机 API Key 自动生成并保存在当前 Windows 用户目录。";
-}
-$("#server-url").value = serverBase() || (isDesktopRuntime() ? "http://127.0.0.1:3456" : "");
+$("#provider-check").addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) {
+    $("#provider-status").textContent = "当前设备没有 Android 原生网页登录组件。";
+    return;
+  }
+  try {
+    const result = await plugin.status();
+    $("#provider-status").textContent = result.connected
+      ? "网页已加载：" + result.provider + "。此状态只代表页面可用，尚未验证账号授权。"
+      : "尚无可用的服务商网页会话。";
+    $("#provider-status").className = "form-status" + (result.connected ? " good-text" : "");
+  } catch (error) {
+    $("#provider-status").textContent = error.message || "读取会话状态失败";
+    $("#provider-status").className = "form-status error-text";
+  }
+});
+$("#server-url").value = serverBase() || (isNative() ? "http://127.0.0.1:3456" : "");
 loadSecureKey().then(async () => {
-  $("#server-url").value = serverBase() || (isDesktopRuntime() ? "http://127.0.0.1:3456" : "");
+  $("#server-url").value = serverBase() || (isNative() ? "http://127.0.0.1:3456" : "");
   if (apiKey()) $("#api-key").value = apiKey();
   await refreshDashboard();
   await refreshLanAccess();
   await runDiagnostics();
 }).catch((error) => { status(error.message || "初始化失败"); });
 
-function qqConsoleBounds() {
-  const rect = $("#qq-console-area")?.getBoundingClientRect();
-  if (!rect) return null;
-  return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
-}
-function positionQQConsole() {
-  if (!qqConsoleOpened || !isDesktopRuntime() || !$("#page-qq").classList.contains("active")) return;
-  const bounds = qqConsoleBounds();
-  if (bounds) window.apiHubDesktop?.resizeQQ?.(bounds);
-}
-window.addEventListener("resize", positionQQConsole);
-window.addEventListener("scroll", positionQQConsole, true);
 $("#qq-open-console")?.addEventListener("click", async () => {
+  const button = $("#qq-open-console");
   const message = $("#qq-message");
-  message.textContent = "正在连接本机 QQ 控制台…";
-  try {
-    if (!isDesktopRuntime() || !window.apiHubDesktop?.openQQ) {
-      throw new Error(isNative()
-        ? "Android 版的内嵌 QQ WebView 尚未接入；当前版本不会伪装成已登录。"
-        : "请在 API Hub Windows 桌面版中使用内嵌 QQ 控制台。");
-    }
-    const bounds = qqConsoleBounds();
-    const result = await window.apiHubDesktop.openQQ(bounds);
-    if (!result?.opened) throw new Error(result?.error || "QQ 控制台尚未启动");
-    qqConsoleOpened = true;
-    $("#qq-console-area").classList.add("active");
-    $("#qq-status").textContent = "控制台已打开";
-    message.textContent = "控制台已嵌入当前页面。请在其中完成 QQ 接入端登录。";
-  } catch (error) {
-    message.textContent = error.message || "无法打开 QQ 控制台";
-    $("#qq-status").textContent = "未连接";
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin?.openQQConsole) {
+    message.textContent = "QQ 内嵌控制台需要在 API Hub Android App 中运行。";
+    return;
   }
+  button.disabled = true;
+  message.textContent = "正在检查并打开本机 QQ 控制台…";
+  try {
+    await plugin.openQQConsole();
+    $("#qq-status").textContent = "控制台已打开";
+    message.textContent = "已在 API Hub 内打开本机 QQ 控制台。请在其中完成登录。";
+  } catch (error) {
+    $("#qq-status").textContent = "未连接";
+    message.textContent = error.message || "无法打开 QQ 控制台";
+  } finally { button.disabled = false; }
 });
 $("#qq-check-status")?.addEventListener("click", async () => {
   const message = $("#qq-message");
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin?.qqConsoleStatus) {
+    message.textContent = "当前运行环境不支持 QQ 状态检测。";
+    return;
+  }
   try {
-    const result = await window.apiHubDesktop?.qqStatus?.();
-    if (!result) throw new Error("当前运行环境尚未提供 QQ 状态检测");
-    message.textContent = result.available ? "本机 QQ 控制台可访问，请确认账号登录状态。" : "未检测到本机 QQ 控制台。请先单独安装并启动接入端。";
+    const result = await plugin.qqConsoleStatus();
     $("#qq-status").textContent = result.available ? "服务可访问" : "未启动";
+    message.textContent = result.available
+      ? "本机 QQ 控制台可访问；请在控制台确认 QQ 账号登录和连接状态。"
+      : "未检测到本机 QQ 控制台。请先单独安装并启动 QQ 接入端。";
   } catch (error) {
-    message.textContent = error.message || "检查 QQ 状态失败";
     $("#qq-status").textContent = "未检测";
+    message.textContent = error.message || "检查 QQ 状态失败";
   }
 });
