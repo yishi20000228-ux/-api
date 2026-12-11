@@ -18,13 +18,17 @@ All website adapters depend on a logged-in browser/WebView and the provider's cu
 
 ## Tool calling
 
-The current `tools` / `tool_calls` compatibility path is a **prompt-mediated function-call bridge**. The gateway asks the website model to return a constrained JSON representation, validates the declared function name, and returns OpenAI-style `tool_calls` to the API client. The client executes the function and sends its result in a subsequent `tool` message.
+The current `tools` / `tool_calls` compatibility path is a **prompt-mediated function-call bridge**. The gateway asks the website model to return a constrained JSON representation, validates the declared function name and a supported subset of each function's JSON Schema (types, required fields, properties, enums, arrays, bounds and patterns), and returns OpenAI-style `tool_calls` to the API client. `tool_choice=auto|none|required` and named function selection are validated. The client executes the function and sends its result in a subsequent `tool` message.
 
 This is not native provider-side tool calling, does not execute arbitrary client tools inside the gateway, and cannot guarantee that a website model will always follow the requested JSON format. It must not be advertised as native function calling.
 
 ## Image input
 
 The current verified upload implementation is DeepSeek-only, using base64 data URLs and the normal visible website upload control. Limits are four images, 10 MiB per image and 20 MiB combined. Other providers must return an explicit unsupported-capability error until their upload flow is implemented and tested. A provider supporting images in its consumer product is not sufficient evidence that this adapter works.
+
+## Capability discovery
+
+Both runtimes expose `GET /v1/capabilities` so clients can inspect the selected provider's current text, image, tool, streaming and audio support. Audio endpoints under `/v1/audio/*` return HTTP 501 with an explicit unsupported-capability error rather than a generic route-not-found response.
 
 ## Audio and voice
 
