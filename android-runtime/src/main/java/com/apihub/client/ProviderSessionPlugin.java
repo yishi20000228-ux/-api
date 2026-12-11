@@ -125,7 +125,7 @@ public class ProviderSessionPlugin extends Plugin {
     private JSObject startLocalServer() throws Exception {
         ProviderSessionWebView session = activeSession;
         if (session == null || !session.isProviderPageReady()
-                || (!"chatgpt".equals(session.getProviderId()) && !"deepseek".equals(session.getProviderId()))) {
+                || (!"chatgpt".equals(session.getProviderId()) && !"deepseek".equals(session.getProviderId()) && !"claude".equals(session.getProviderId()))) {
             throw new IllegalStateException("请先完成 ChatGPT、DeepSeek 或 Claude 官方网页登录。");
         }
         String key = ApiKeyStore.getOrCreate(getContext());
