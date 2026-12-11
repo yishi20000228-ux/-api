@@ -183,7 +183,7 @@ function buildPrompt(messages, tools = []) {
   if (tools.length) {
     const definitions = tools.filter(t => t && t.type === "function" && t.function && typeof t.function.name === "string");
     if (definitions.length !== tools.length) throw new Error("Only valid function tools are supported");
-    parts.push("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\\"tool_calls\\":[{\\"id\\":\\"call_unique_id\\",\\"type\\":\\"function\\",\\"function\\":{\\"name\\":\\"tool_name\\",\\"arguments\\":\\"JSON string\\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: " + JSON.stringify(definitions));
+    parts.push("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\"tool_calls\":[{\"id\":\"call_unique_id\",\"type\":\"function\",\"function\":{\"name\":\"tool_name\",\"arguments\":\"JSON string\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: " + JSON.stringify(definitions));
   }
   if (latestUser.trim()) parts.push("User: " + latestUser);
   // The provider page itself stores the pinned conversation history. Re-sending prior turns would duplicate it.
@@ -239,7 +239,7 @@ async function attachDeepSeekImages(current, images) {
 function extractToolCalls(answer, tools) {
   if (!tools?.length) return null;
   const allowed = new Set(tools.filter(t => t?.type === "function" && t.function?.name).map(t => t.function.name));
-  const candidates = [answer, answer.match(/```(?:json)?\\s*([\\s\\S]*?)\\s*```/i)?.[1]].filter(Boolean);
+  const candidates = [answer, answer.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1]].filter(Boolean);
   for (const candidate of candidates) {
     const start = candidate.indexOf("{"), end = candidate.lastIndexOf("}");
     if (start < 0 || end <= start) continue;
@@ -555,7 +555,7 @@ async function handleChat(req, res) {
         message.tool_calls.forEach((call, index) => sse(res, chunk(id, { tool_calls: [{ index, function: { arguments: call.function.arguments } }] })));
       } else if (message.content) sse(res, chunk(id, { content: message.content }));
       sse(res, chunk(id, {}, payload.choices[0].finish_reason));
-      res.write("data: [DONE]\\n\\n"); res.end();
+      res.write("data: [DONE]\n\n"); res.end();
     } else sendJson(res, 200, payload);
   } catch (error) {
     apiError(res, 500, "server_error", error.message || "Provider request failed");
