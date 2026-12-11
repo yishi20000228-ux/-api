@@ -7,6 +7,7 @@ import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
 
 import org.json.JSONObject;
 
@@ -64,6 +65,12 @@ public final class ProviderSessionWebView extends WebView {
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
         addJavascriptInterface(new NativeCallbacks(), "ApiHubNative");
         setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                pageOrigin = "";
+                super.onPageStarted(view, url, favicon);
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
@@ -124,14 +131,19 @@ public final class ProviderSessionWebView extends WebView {
             String script = "(async()=>{try{"
                 + "const id=" + JSONObject.quote(requestId) + ";"
                 + "const h=" + headers.toString() + ";"
+                + "window.__apiHubAborters=window.__apiHubAborters||{};"
+                + "const ctl=new AbortController();window.__apiHubAborters[id]=ctl;"
                 + "const r=await fetch(" + JSONObject.quote(path) + ",{"
+                + "redirect:'error',signal:ctl.signal,"
                 + "method:" + JSONObject.quote(method == null ? "GET" : method.toUpperCase()) + ","
                 + "headers:h,credentials:'include',"
                 + (body == null ? "" : "body:" + JSONObject.quote(body) + ",")
                 + "});"
                 + "const t=await r.text();"
+                + "delete window.__apiHubAborters[id];"
+                + "if(t.length>2097152){ApiHubNative.onResult(id,413,'','Provider response exceeds 2 MiB');return;}"
                 + "ApiHubNative.onResult(id,r.status,t,'');"
-                + "}catch(e){ApiHubNative.onResult(" + JSONObject.quote(requestId)
+                + "}catch(e){delete window.__apiHubAborters[" + JSONObject.quote(requestId) + "];ApiHubNative.onResult(" + JSONObject.quote(requestId)
                 + ",0,'',String(e&&e.message||e));}})();";
             main.post(() -> evaluateJavascript(script, null));
         } catch (Exception error) {
@@ -160,14 +172,14 @@ public final class ProviderSessionWebView extends WebView {
                 + "headers:" + headers.toString() + ",credentials:'include',"
                 + (body == null ? "" : "body:" + JSONObject.quote(body) + ",")
                 + "});"
-                + "if(!r.ok){ApiHubNative.onStreamDone(id,'HTTP '+r.status+': '+(await r.text()));return;}"
+                + "if(!r.ok){delete window.__apiHubAborters[id];ApiHubNative.onStreamDone(id,'HTTP '+r.status+': '+(await r.text()));return;}"
                 + "if(!r.body){ApiHubNative.onStreamDone(id,'Response has no stream body');return;}"
                 + "const reader=r.body.getReader();const decoder=new TextDecoder();"
                 + "while(true){const x=await reader.read();if(x.done)break;"
                 + "ApiHubNative.onStreamChunk(id,decoder.decode(x.value,{stream:true}));}"
                 + "const tail=decoder.decode();if(tail)ApiHubNative.onStreamChunk(id,tail);"
-                + "ApiHubNative.onStreamDone(id,'');"
-                + "}catch(e){ApiHubNative.onStreamDone(id,String(e&&e.message||e));}})();";
+                + "delete window.__apiHubAborters[id];ApiHubNative.onStreamDone(id,'');"
+                + "}catch(e){delete window.__apiHubAborters[" + JSONObject.quote(requestId) + "];ApiHubNative.onStreamDone(id,String(e&&e.message||e));}})();";
             main.post(() -> evaluateJavascript(script, null));
         } catch (Exception error) {
             streams.remove(requestId);
@@ -177,7 +189,8 @@ public final class ProviderSessionWebView extends WebView {
 
     public void cancel(String requestId) {
         main.post(() -> evaluateJavascript(
-            "window.__apiHubAbort&&window.__apiHubAbort(" + JSONObject.quote(requestId) + ")", null));
+            "window.__apiHubAborters&&window.__apiHubAborters[" + JSONObject.quote(requestId) + "]"
+            + "&&window.__apiHubAborters[" + JSONObject.quote(requestId) + "].abort()", null));
         ResultCallback result = requests.remove(requestId);
         if (result != null) result.onResult(0, "", "Request cancelled");
         StreamCallback stream = streams.remove(requestId);
