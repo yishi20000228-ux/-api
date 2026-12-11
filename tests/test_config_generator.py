@@ -80,41 +80,58 @@ def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
     assert "proxy_pass http://chat-gateway:4010/memory/;" in config
 
 
-def test_generate_token_free_gateway_routes(tmp_path, monkeypatch):
+
+def test_generator_discovers_live_tfg_models_and_builds_api_routes(tmp_path, monkeypatch):
+    import io
+    import json
+
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "LITELLM_MASTER_KEY=local-test-master-key\n"
-        "TFG_API_KEY=local-tfg-key\n"
-        "TFG_BASE_URL=http://host.docker.internal:3456/v1\n"
-        "TFG_MODELS=claude-sonnet-4-20250514,deepseek-chat\n",
+        "LITELLM_MASTER_KEY=local-test-master-key\\n"
+        "TFG_ENABLED=true\\n"
+        "TFG_API_KEY=local-tfg-key\\n"
+        "TFG_BASE_URL=http://127.0.0.1:3456/v1\\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(generate_config, "ROOT", tmp_path)
     monkeypatch.setattr(generate_config, "ENV_FILE", env_file)
     monkeypatch.setattr(generate_config, "OUTPUT", tmp_path / "config" / "generated.yaml")
-    for name in ("LITELLM_MASTER_KEY", "TFG_API_KEY", "TFG_BASE_URL", "TFG_MODELS"):
+    for name in ("LITELLM_MASTER_KEY", "TFG_ENABLED", "TFG_API_KEY", "TFG_BASE_URL", "TFG_MODELS"):
         monkeypatch.delenv(name, raising=False)
 
+    class FakeResponse:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self):
+            return json.dumps({"object": "list", "data": [
+                {"id": "deepseek-chat"}, {"id": "claude-sonnet-4-20250514"}
+            ]}).encode()
+
+    def fake_urlopen(request, timeout):
+        assert request.full_url == "http://127.0.0.1:3456/v1/models"
+        assert request.get_header("Authorization") == "Bearer local-tfg-key"
+        return FakeResponse()
+
+    monkeypatch.setattr(generate_config.urllib.request, "urlopen", fake_urlopen)
     assert generate_config.main() == 0
     output = (tmp_path / "config" / "generated.yaml").read_text(encoding="utf-8")
     assert 'model_name: "web-claude-sonnet-4-20250514"' in output
     assert 'model_name: "web-deepseek-chat"' in output
-    assert 'model: "openai/claude-sonnet-4-20250514"' in output
-    assert 'api_base: "http://host.docker.internal:3456/v1"' in output
+    assert 'model: "openai/deepseek-chat"' in output
     assert "os.environ/TFG_API_KEY" in output
 
 
-def test_generator_rejects_partial_tfg_settings(tmp_path, monkeypatch):
+def test_generator_rejects_tfg_when_not_ready(tmp_path, monkeypatch):
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "LITELLM_MASTER_KEY=local-test-master-key\n"
-        "TFG_MODELS=deepseek-chat\n",
+        "LITELLM_MASTER_KEY=local-test-master-key\\n"
+        "TFG_ENABLED=true\\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(generate_config, "ROOT", tmp_path)
     monkeypatch.setattr(generate_config, "ENV_FILE", env_file)
     monkeypatch.setattr(generate_config, "OUTPUT", tmp_path / "config" / "generated.yaml")
-    for name in ("LITELLM_MASTER_KEY", "TFG_API_KEY", "TFG_MODELS"):
+    for name in ("LITELLM_MASTER_KEY", "TFG_ENABLED", "TFG_API_KEY", "TFG_MODELS"):
         monkeypatch.delenv(name, raising=False)
-
+    monkeypatch.setattr(generate_config.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))
     assert generate_config.main() == 5
