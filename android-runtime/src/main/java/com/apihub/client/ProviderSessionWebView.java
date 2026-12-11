@@ -38,7 +38,8 @@ public final class ProviderSessionWebView extends WebView {
     }
 
     private static final Map<String, String> PROVIDER_START_URLS;
-    private static final Set<String> ALLOWED_HOSTS;
+    private static final Set<String> ALLOWED_NAVIGATION_HOSTS;
+    private static final Map<String, String> PROVIDER_HOSTS;
 
     static {
         Map<String, String> providers = new HashMap<>();
@@ -51,15 +52,26 @@ public final class ProviderSessionWebView extends WebView {
         providers.put("qwen", "https://chat.qwen.ai/");
         PROVIDER_START_URLS = Collections.unmodifiableMap(providers);
 
-        Set<String> hosts = new HashSet<>();
-        hosts.add("chatgpt.com");
-        hosts.add("claude.ai");
-        hosts.add("chat.deepseek.com");
-        hosts.add("www.doubao.com");
-        hosts.add("gemini.google.com");
-        hosts.add("www.kimi.com");
-        hosts.add("chat.qwen.ai");
-        ALLOWED_HOSTS = Collections.unmodifiableSet(hosts);
+        Map<String, String> providerHosts = new HashMap<>();
+        providerHosts.put("chatgpt", "chatgpt.com");
+        providerHosts.put("claude", "claude.ai");
+        providerHosts.put("deepseek", "chat.deepseek.com");
+        providerHosts.put("doubao", "www.doubao.com");
+        providerHosts.put("gemini", "gemini.google.com");
+        providerHosts.put("kimi", "www.kimi.com");
+        providerHosts.put("qwen", "chat.qwen.ai");
+        PROVIDER_HOSTS = Collections.unmodifiableMap(providerHosts);
+
+        Set<String> hosts = new HashSet<>(providerHosts.values());
+        hosts.add("auth.openai.com");
+        hosts.add("auth0.openai.com");
+        hosts.add("accounts.google.com");
+        hosts.add("google.com");
+        hosts.add("login.microsoftonline.com");
+        hosts.add("login.live.com");
+        hosts.add("appleid.apple.com");
+        hosts.add("passport.kimi.com");
+        ALLOWED_NAVIGATION_HOSTS = Collections.unmodifiableSet(hosts);
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -89,7 +101,7 @@ public final class ProviderSessionWebView extends WebView {
                 android.net.Uri uri = android.net.Uri.parse(url);
                 String host = uri.getHost();
                 if (uri.getScheme() != null && uri.getScheme().equals("https")
-                        && host != null && ALLOWED_HOSTS.contains(host)) {
+                        && host != null && host.equals(PROVIDER_HOSTS.get(providerId))) {
                     pageOrigin = uri.getScheme() + "://" + host;
                 } else {
                     pageOrigin = "";
@@ -102,7 +114,7 @@ public final class ProviderSessionWebView extends WebView {
                 String host = uri.getHost();
                 return !"https".equalsIgnoreCase(uri.getScheme())
                     || host == null
-                    || !ALLOWED_HOSTS.contains(host);
+                    || !ALLOWED_NAVIGATION_HOSTS.contains(host);
             }
         });
     }
