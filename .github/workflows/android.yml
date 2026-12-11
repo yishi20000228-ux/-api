@@ -59,7 +59,9 @@ jobs:
           grep -F 'value="gemini"' ui/index.html
           grep -F 'public void sendChatGPTPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'public void sendDomesticProviderPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
-          grep -F 'Image input is currently implemented only for DeepSeek, ChatGPT, Gemini and Doubao' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'Image input is currently implemented for DeepSeek and experimental ChatGPT, Claude, Gemini, Doubao, Kimi and Qwen' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'Qwen upload menu has no image/file item' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F '"qwen".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'MAX_BODY_BYTES = 28 * 1024 * 1024' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'validateToolSchema' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'tool_choice required needs at least one function tool' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
