@@ -982,6 +982,9 @@ async function generateDoubaoSpeech(input, signal) {
   const answer = chunks.join("").trim();
   if (answer !== input.trim()) throw new Error("Doubao did not reproduce the requested text exactly; refusing to synthesize altered content");
   const current = await ensureBrowser(false, "doubao");
+  const abortCapture = () => current.evaluate(() => window.__apiHubSpeechCancel && window.__apiHubSpeechCancel()).catch(() => {});
+  signal?.addEventListener("abort", abortCapture, { once: true });
+  try {
   const base64 = await current.evaluate(async () => {
     const visible = el => !!el && el.getClientRects().length > 0 && !el.disabled;
     const messages = [...document.querySelectorAll('[data-message-author-role="assistant"],[data-testid*=assistant],[class*=assistant][class*=message],[class*=message][class*=assistant]')].filter(visible);
@@ -1066,6 +1069,9 @@ async function generateDoubaoSpeech(input, signal) {
     });
   });
   return Buffer.from(base64, "base64");
+  } finally {
+    signal?.removeEventListener("abort", abortCapture);
+  }
 }
 
 async function handleDoubaoSpeech(req, res) {
