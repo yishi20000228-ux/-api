@@ -15,6 +15,15 @@ target_root.mkdir(parents=True, exist_ok=True)
 runtime_assets = Path("android-runtime/src/main/assets/proot-arm64")
 if not (runtime_assets / "manifest.json").is_file():
     raise SystemExit("Android ARM64 PRoot assets are missing. Run scripts/build_android_proot_runtime.py first.")
+# Original MIT-licensed generic PRoot desktop compatibility helpers (no QQ payload or SnowLuma library).
+desktop_assets = Path("android-runtime/src/main/assets/desktop")
+if not (desktop_assets / "guest-compat").is_file():
+    raise SystemExit("Linux desktop compatibility assets are missing.")
+target_desktop_assets = Path("android/app/src/main/assets/desktop")
+if target_desktop_assets.exists():
+    shutil.rmtree(target_desktop_assets)
+shutil.copytree(desktop_assets, target_desktop_assets)
+
 target_assets = Path("android/app/src/main/assets/proot-arm64")
 if target_assets.exists():
     shutil.rmtree(target_assets)
