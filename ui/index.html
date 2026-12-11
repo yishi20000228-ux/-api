@@ -51,6 +51,8 @@
           <p class="hint">Windows 本机通常使用 http://127.0.0.1:8080；手机连接电脑时填写电脑局域网 IP，例如 http://192.168.1.20:8080。</p>
           <label>API Hub client key<input id="api-key" type="password" autocomplete="off" placeholder="粘贴 start.ps1 输出的 API Hub client key"></label>
           <p class="hint" id="key-storage-hint">密钥仅保存在当前设备；Android 使用系统 Keystore。</p>
+          <label class="inline-toggle"><input id="lan-access-toggle" type="checkbox"> 允许同一局域网内的其他设备调用 API</label>
+          <p class="hint" id="lan-access-info">默认关闭。开启后，其他设备需使用本机 IP、端口 3456 和 API Key。</p>
           <div class="provider-login-panel">
             <h3>官方网页登录</h3>
             <p class="hint">在应用内打开官方登录页。会话 Cookie 留在本机 WebView，不需要填写上游 API Key。</p>
