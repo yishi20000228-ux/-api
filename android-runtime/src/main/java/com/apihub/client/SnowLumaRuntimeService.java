@@ -85,7 +85,7 @@ public final class SnowLumaRuntimeService extends Service {
         File proot = proot();
         File loader = loader();
         if (!new File(rootfs, "bin/bash").isFile()) throw new IOException("请先安装 Ubuntu 运行环境");
-        if (!proot.isFile() || !loader.isFile()) throw new IOException("PRoot 尚未初始化，请先安装 AstrBot 或启动一次运行环境");
+        if (!proot.isFile() || !proot.canExecute() || !loader.isFile() || !loader.canExecute()) throw new IOException("PRoot 尚未初始化，请先安装 AstrBot 或启动一次运行环境");
         File downloads = new File(getFilesDir(), "downloads");
         if (!downloads.exists() && !downloads.mkdirs()) throw new IOException("无法创建下载目录");
         File archive = new File(downloads, "SnowLuma-v2.4.2-linux-arm64.tar.gz");
