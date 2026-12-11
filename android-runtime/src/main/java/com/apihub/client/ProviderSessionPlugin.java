@@ -192,6 +192,32 @@ public class ProviderSessionPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void personalQQStatus(PluginCall call) {
+        new Thread(() -> {
+            boolean available = false;
+            int status = 0;
+            java.net.HttpURLConnection connection = null;
+            try {
+                java.net.URL url = new java.net.URL("http://127.0.0.1:5099/");
+                connection = (java.net.HttpURLConnection) url.openConnection();
+                connection.setConnectTimeout(900);
+                connection.setReadTimeout(900);
+                connection.setInstanceFollowRedirects(false);
+                status = connection.getResponseCode();
+                available = status >= 200 && status < 400;
+            } catch (Exception ignored) {
+                available = false;
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            JSObject result = new JSObject();
+            result.put("available", available);
+            result.put("status", status);
+            call.resolve(result);
+        }).start();
+    }
+
+    @PluginMethod
     public void qqConsoleStatus(PluginCall call) {
         new Thread(() -> {
             boolean available = false;
