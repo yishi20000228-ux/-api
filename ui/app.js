@@ -146,8 +146,14 @@ function setPage(name) {
   document.querySelectorAll(".nav").forEach((button) => button.classList.toggle("active", button.dataset.page === name));
   $("#page-title").textContent = name === "settings" ? "网关连接" : name === "qq" ? "QQ" : "概览与接口";
   if (name === "console") refreshDashboard();
-  if (name !== "qq") window.apiHubDesktop?.hideQQ?.();
-  else if (qqConsoleOpened) positionQQConsole();
+  if (name !== "qq") {
+    window.apiHubDesktop?.hideQQ?.();
+    window.apiHubDesktop?.hidePersonalQQ?.();
+  } else {
+    if (qqConsoleOpened) positionQQConsole();
+    if (personalQQConsoleOpened) positionPersonalQQConsole();
+    if (isDesktopRuntime()) refreshPersonalQQStatus().catch(() => {});
+  }
 }
 document.querySelectorAll(".nav").forEach((button) => button.addEventListener("click", () => setPage(button.dataset.page)));
 $("#open-settings").addEventListener("click", () => setPage("settings"));
