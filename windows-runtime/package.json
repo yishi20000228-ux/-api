@@ -1,0 +1,10 @@
+{
+  "name": "api-hub-windows-runtime",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Standalone local browser-backed OpenAI-compatible API runtime",
+  "dependencies": {
+    "playwright-core": "1.56.1"
+  }
+}
