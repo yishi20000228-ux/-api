@@ -96,7 +96,7 @@ public final class SnowLumaRuntimeService extends Service {
         if (!new File(rootfs, "opt/node-v24.24.0/bin/node").isFile()) {
             download(nodeArchive, NODE_URL, NODE_SHA256, NODE_SIZE, "Node.js 24.24.0");
         }
-        File log = new File(getFilesDir(), "snowluma-runtime.log");
+        File log = new File(getNoBackupFilesDir(), "snowluma-runtime.log");
         String command = "set -e; fresh=0; if [ ! -f /root/SnowLuma/launcher.sh ]; then fresh=1; mkdir -p /root/SnowLuma; "
             + "first=$(tar -tzf /downloads/SnowLuma-v2.2.1-linux-arm64.tar.gz | head -n 1); "
             + "case \"$first\" in */*) tar -xzf /downloads/SnowLuma-v2.2.1-linux-arm64.tar.gz -C /root/SnowLuma --strip-components=1 ;; "
