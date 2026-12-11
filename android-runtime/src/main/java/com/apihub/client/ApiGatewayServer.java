@@ -102,6 +102,30 @@ public final class ApiGatewayServer extends NanoHTTPD {
         if (!path.startsWith("/v1/")) return jsonError(Response.Status.NOT_FOUND, "not_found", "Route not found");
         if (!authorized(session)) return jsonError(Response.Status.UNAUTHORIZED, "authentication_error", "Invalid API key");
 
+        if ("GET".equals(method) && "/v1/capabilities".equals(path)) {
+            JSONObject capabilities = new JSONObject();
+            String provider = providerSession == null ? "" : providerSession.getProviderId();
+            boolean image = "deepseek".equals(provider);
+            try {
+                capabilities.put("object", "api_capabilities");
+                capabilities.put("provider", provider);
+                capabilities.put("text", new JSONObject().put("supported", true).put("transport", "visible_web_ui"));
+                capabilities.put("tools", new JSONObject().put("supported", true).put("mode", "prompt_emulated").put("native", false).put("execution", "api_client"));
+                capabilities.put("image_input", new JSONObject().put("supported", image)
+                    .put("formats", image ? new JSONArray().put("png").put("jpeg").put("webp").put("gif") : new JSONArray())
+                    .put("max_images", image ? 4 : 0));
+                capabilities.put("audio_input", new JSONObject().put("supported", false));
+                capabilities.put("audio_output", new JSONObject().put("supported", false));
+                capabilities.put("streaming", new JSONObject().put("supported", true).put("transport", "server_sent_events"));
+            } catch (Exception ignored) {}
+            return json(Response.Status.OK, capabilities);
+        }
+
+        if ("POST".equals(method) && path.startsWith("/v1/audio/")) {
+            return jsonError(Response.Status.NOT_IMPLEMENTED, "unsupported_parameter",
+                "Audio input and speech generation are not implemented for this website adapter");
+        }
+
         if ("GET".equals(method) && "/v1/models".equals(path)) {
             if (!supportedProvider()) {
                 return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error",
