@@ -39,7 +39,7 @@ if (!serverSource.includes("async function attachClaudeImages") ||
 if (!serverSource.includes("async function attachKimiImages") ||
     !serverSource.includes("Kimi accepted the file chooser but no new successful image thumbnail appeared") ||
     !serverSource.includes('else if (provider === "kimi") await attachKimiImages(current, attachments, signal)') ||
-    !serverSource.includes('"deepseek", "chatgpt", "gemini", "doubao", "kimi"')) {
+    !serverSource.includes('"deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi"')) {
   throw new Error("Windows Kimi image adapter must be explicit, experimental and evidence-checked");
 }
 if (!serverSource.includes("async function waitWithCancellation") ||
