@@ -456,7 +456,7 @@ if (isDesktopRuntime()) {
   $("#server-url").closest("label").hidden = true;
   $("#server-url").closest("label").nextElementSibling.hidden = true;
   $("#api-key").closest("label").hidden = true;
-  $(".settings-grid .card:nth-child(2)").hidden = true;
+
   $(".settings-intro p").textContent = "官方网页登录在本机浏览器完成；API 服务由这台 Windows 电脑独立提供。";
   $("#save-settings").hidden = true;
   $("#forget-key").hidden = true;
