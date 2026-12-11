@@ -89,6 +89,7 @@ public final class AstrBotRuntimeService extends Service {
             builder.environment().put("PROOT_NO_SECCOMP", "1");
             builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
             builder.redirectErrorStream(true);
+            rotateLog(log);
             builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log));
             if (cancelRequested) throw new IOException("AstrBot 安装已取消");
             Process child = builder.start();
@@ -261,6 +262,14 @@ public final class AstrBotRuntimeService extends Service {
         return builder.setContentTitle("API Hub · AstrBot").setContentText(message)
             .setSmallIcon(android.R.drawable.stat_notify_sync).setContentIntent(pending)
             .setOngoing(true).build();
+    }
+
+    private void rotateLog(File log) {
+        if (log.isFile() && log.length() > 8L * 1024L * 1024L) {
+            File previous = new File(log.getAbsolutePath() + ".1");
+            previous.delete();
+            log.renameTo(previous);
+        }
     }
 
     private void appendLog(String line) {
