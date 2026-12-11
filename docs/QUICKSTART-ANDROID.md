@@ -16,7 +16,7 @@ This APK runs its own API service on the phone. It does not connect to the Windo
 - Endpoints: `GET /v1/models`, `GET /v1/capabilities` and `POST /v1/chat/completions`
 - Text: JSON and SSE streaming.
 - Tools: OpenAI `tools` / `tool_calls` request and response shape with supported JSON Schema validation and `tool_choice`. This is prompt-mediated emulation, not native provider tool calling. The API client executes tools and sends results back as `tool` messages.
-- Images: DeepSeek implemented; ChatGPT, Claude, Gemini, Doubao and Kimi experimental. Qwen unsupported. Send base64 `image_url` data URLs only; remote image URLs are not downloaded. Maximum four images, 10 MiB each and 20 MiB combined.
+- Images: DeepSeek implemented; ChatGPT, Claude, Gemini, Doubao and Kimi experimental. Qwen experimental. Send base64 `image_url` data URLs only; remote image URLs are not downloaded. Maximum four images, 10 MiB each and 20 MiB combined.
 - Audio transcription: experimental Gemini-only `POST /v1/audio/transcriptions` using multipart form-data and `response_format=json|text`. This is prompt-mediated transcription, not native audio processing.
 - Speech generation, audio translation and generated-audio streaming are not implemented and return HTTP 501.
 
