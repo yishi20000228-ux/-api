@@ -1,6 +1,6 @@
 # AI API Hub
 
-一个独立运行的统一 AI API 与长期记忆软件，目标设备为 Windows + Android。
+一个独立运行的统一 AI API 网关，目标设备为 Windows + Android。产品只提供 API 服务、配置与诊断控制台，不内置聊天客户端。
 
 它的核心是把不同 AI 上游转换并统一暴露为标准 API。支持官方/兼容 API，也通过可选的 Token-Free Gateway 将用户授权的 AI 网页会话转换为 OpenAI 兼容 API；不是一个要求用户在里面聊天的客户端。
 
@@ -12,13 +12,13 @@
 - Ollama：可选本地推理服务，独立 Docker 容器。
 - Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、单条读取、写入、搜索、导出和删除。
 - Kurolace：首次启动自动下载上游 INT8 ONNX 粗排与精排模型，逐个核验 GitHub Release 发布的 SHA-256；下载失败时自动退回 FTS5/关键词检索。
-- Memory-aware chat gateway：检索相关记忆并注入 Chat Completions 上下文；直接 API 仍保留。UI 可单独选择是否自动保存用户发言（默认关闭），只对成功的非流式对话启用。
-- API 网关控制台 / PWA：默认展示网关健康状态、第三方客户端 Base URL、API Key 复制入口、真实模型列表与标准接口说明；记忆管理作为独立辅助页。Windows 可通过 Edge 安装。旧聊天工作区不再作为主入口。
-- 本机 JSON 备份与恢复：单个 versioned JSON 文件，包含聊天、记忆和普通设置；API Key、Token、密钥不进入备份；导入前校验，网关记忆恢复使用 SQLite 原子事务。Android 可使用系统分享面板导出。
+- 可选记忆中间件：外部 API 请求默认不注入记忆；调用方显式传入 `X-Memory-Recall: true` 才会检索并注入。记忆捕获也必须由调用方单独 opt-in。
+- API 网关控制台 / PWA：只保留 API 概览、网关连接设置、真实模型列表、Base URL / API Key / cURL 一键复制、JSON/SSE 原始请求调试和连接诊断。没有聊天窗口、聊天记录或聊天导航。Windows 可通过 Edge 安装。
+- 本机 JSON 备份与恢复：单个 versioned JSON 文件，包含记忆和普通设置；API Key、Token、密钥不进入备份；导入前校验，网关记忆恢复使用 SQLite 原子事务。Android 可使用系统分享面板导出。
 - Android 当前 APK 仍是独立模型客户端：默认直连用户配置的 OpenAI-compatible 模型服务；聊天记录与记忆保存在手机本机。API 密钥通过 Android Keystore 的 AES-GCM 加密存储。**Android 本机运行网页会话转换服务并对外提供 /v1 API 尚未实现**，不能把 Windows 网关能力视为已移植到 Android。
 - Windows 独立模式：保留 Docker Compose 本地服务（LiteLLM、聊天网关、SQLite 记忆、UI），电脑关闭后不影响手机端；手机关闭也不影响电脑端。跨设备同步默认关闭。
 - Android 也可切换到 API Hub 网关模式，连接用户自行部署的 Windows/API Hub 服务器。独立直连模式需要服务商提供 OpenAI-compatible API，并允许 WebView/浏览器跨域访问；是否支持流式响应由上游服务商决定。
-- Web 浏览器中的 API 密钥仅保存在当前会话；Android 使用系统 Keystore。聊天记录和本机记忆保存在应用本地存储，当前未做内容级加密。记忆服务密钥仍留在 Docker 内部，不暴露给客户端。
+- Web 浏览器中的 API 密钥仅保存在当前会话；Android 使用系统 Keystore。控制台不保存 API 请求历史或聊天内容。记忆服务密钥仍留在 Docker 内部，不暴露给客户端。
 - Docker Compose：独立启动 UI、API、记忆服务和聊天网关，默认仅监听本机。
 - 网关资源隔离：模型请求与记忆/健康检查使用独立 HTTP 连接池；模型上游有每进程并发上限，超载时短暂等待后返回标准 429 + Retry-After，SSE 流在结束/断开/超时后释放并发槽。
 - 可观测性：4010 网关提供需要 API Hub key 的 Prometheus `/metrics`，只暴露低基数聚合指标，不记录 prompt、completion、密钥或原始 URL。
@@ -27,9 +27,9 @@
 
 ## 快速开始
 
-Windows 按 `docs/QUICKSTART-WINDOWS.md` 配置。首次运行 `scripts/start.ps1` 会自动生成 API Hub 客户端密钥、LiteLLM 管理密钥和记忆服务密钥；启动后打开 `http://127.0.0.1:8080` 使用图形界面。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型（默认 qwen2.5:3b，需要下载模型权重）。
+Windows 按 `docs/QUICKSTART-WINDOWS.md` 配置。首次运行 `scripts/start.ps1` 会自动生成 API Hub client key、LiteLLM 管理密钥和记忆服务密钥；启动后打开 `http://127.0.0.1:8080` 管理 API 网关。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型。
 
-Android 独立模式安装和配置见 `docs/QUICKSTART-ANDROID.md`。手机只需安装 APK、填写模型服务商地址/模型名/API 密钥即可，不需要先启动电脑端 API Hub。
+Android APK 用于远程管理和测试已运行的 API Hub 网关。手机连接 Windows 网关时，填写电脑局域网管理地址和 API Hub client key；Android 本机独立运行网页会话转 API 服务尚未实现。
 
 - 直接 LiteLLM API（仅本机管理/调试，需要 `LITELLM_MASTER_KEY`）：`http://127.0.0.1:4000/v1`
 - 带记忆 API：`http://127.0.0.1:4010/v1`
