@@ -4,7 +4,7 @@
 #define AppExe "app.vbs"
 
 [Setup]
-AppId={{A4F10E7A-2E64-4D0A-9B9A-APIHUB000001}
+AppId={{A4F10E7A-2E64-4D0A-9B9A-8A9B00000001}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
@@ -23,7 +23,7 @@ ArchitecturesInstallIn64BitMode=x64
 UsePreviousAppDir=yes
 
 [Languages]
-Name: "chinesesimp"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimp"; MessagesFile: "compiler:Languages\\ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式："; Flags: unchecked
