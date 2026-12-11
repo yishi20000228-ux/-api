@@ -32,3 +32,9 @@
 .inline-field select{height:36px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text)}
 .runtime-log{max-height:240px;min-height:90px;overflow:auto;margin:12px 0 0;padding:12px;border:1px solid var(--line);border-radius:9px;background:#f7f6f3;color:#4b4652;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
 .quick-actions button:disabled{opacity:.55;cursor:wait}
+
+.onebot-setup{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft,#f8f7f5)}
+.onebot-setup>b{display:block;margin-bottom:6px}
+.onebot-setup p{margin:7px 0;color:var(--muted);font-size:12px;line-height:1.65}
+.onebot-endpoint{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0}
+.onebot-endpoint code{padding:8px 10px;border-radius:7px;background:#eeedf0;color:var(--text);font-size:12px;overflow-wrap:anywhere}
