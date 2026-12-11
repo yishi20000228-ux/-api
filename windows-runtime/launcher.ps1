@@ -7,10 +7,11 @@ if (!(Test-Path $server)) { throw "API Hub runtime is missing: $server" }
 
 $dataDir = Join-Path $env:LOCALAPPDATA "APIHub"
 New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-$log = Join-Path $dataDir "server.log"
+$stdoutLog = Join-Path $dataDir "server.out.log"
+$stderrLog = Join-Path $dataDir "server.err.log"
 $existing = Get-NetTCPConnection -LocalAddress "127.0.0.1" -LocalPort 3456 -State Listen -ErrorAction SilentlyContinue
 if (!$existing) {
-    Start-Process -FilePath $node -ArgumentList ('"' + $server + '"') -WorkingDirectory (Join-Path $root "windows-runtime") -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError $log
+    Start-Process -FilePath $node -ArgumentList ('"' + $server + '"') -WorkingDirectory (Join-Path $root "windows-runtime") -WindowStyle Hidden -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
     $ready = $false
     for ($i = 0; $i -lt 20; $i++) {
         Start-Sleep -Milliseconds 500
@@ -19,6 +20,6 @@ if (!$existing) {
             if ($response.StatusCode -eq 200) { $ready = $true; break }
         } catch {}
     }
-    if (!$ready) { throw "API Hub did not start. Check the log at $log" }
+    if (!$ready) { throw "API Hub did not start. Check logs at $stdoutLog and $stderrLog" }
 }
 Start-Process "http://127.0.0.1:3456"
