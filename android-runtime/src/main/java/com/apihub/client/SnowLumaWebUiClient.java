@@ -93,7 +93,8 @@ public final class SnowLumaWebUiClient {
             JSONObject pending = new JSONObject();
             pending.put("ok", false);
             pending.put("consentRequired", true);
-            pending.put("message", "请在 SnowLuma WebUI 中阅读并明确同意当前用户协议与隐私政策，再点击检查连接。API Hub 不会代替你勾选同意。");
+            pending.put("agreements", agreements);
+            pending.put("message", "请先阅读下方 SnowLuma 当前用户协议与隐私政策；确认接受后点击“我已阅读并同意”。");
             return pending;
         }
 
@@ -197,6 +198,22 @@ public final class SnowLumaWebUiClient {
             ? "已通过 SnowLuma 官方 API 保存并热重载 OneBot 配置；请确认 AstrBot 连接状态并完成一次真实私聊往返。"
             : "部分账号配置失败，详见 failures。");
         return result;
+    }
+
+    public static JSONObject acceptAgreements(Context context, int port) throws Exception {
+        if (cachedSessionPort != port || cachedSessionToken.isEmpty()) {
+            throw new IllegalStateException("SnowLuma 登录会话已失效，请重新点击检查连接。");
+        }
+        String base = "http://127.0.0.1:" + port;
+        JSONObject current = request(base, "/api/agreements", "GET", cachedSessionToken, null);
+        String version = current.optString("version", "");
+        if (version.isEmpty()) throw new IllegalStateException("未能读取 SnowLuma 当前协议版本");
+        JSONObject recorded = request(base, "/api/agreements/record-consent", "POST",
+            cachedSessionToken, new JSONObject().put("version", version));
+        if (!recorded.optBoolean("success")) {
+            throw new IllegalStateException(recorded.optString("message", "SnowLuma 协议确认失败"));
+        }
+        return new JSONObject().put("ok", true).put("message", "已按你的明确操作记录当前协议版本。再次检查连接即可继续自动配置。");
     }
 
     private static JSONObject request(String base, String path, String method, String token, JSONObject body) throws Exception {
