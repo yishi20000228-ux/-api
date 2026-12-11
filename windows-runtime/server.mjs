@@ -185,7 +185,7 @@ function buildPrompt(messages, tools = []) {
     if (definitions.length !== tools.length) throw new Error("Only valid function tools are supported");
     parts.push("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\"tool_calls\":[{\"id\":\"call_unique_id\",\"type\":\"function\",\"function\":{\"name\":\"tool_name\",\"arguments\":\"JSON string\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: " + JSON.stringify(definitions));
   }
-  if (latestUser.trim()) parts.push("User: " + latestUser);
+  if (latestUser.trim() && toolResults.length === 0) parts.push("User: " + latestUser);
   // The provider page itself stores the pinned conversation history. Re-sending prior turns would duplicate it.
   return parts.join("\n\n");
 }
@@ -506,8 +506,11 @@ async function handleChat(req, res) {
   }
   if (body.tool_choice === "none") tools.splice(0, tools.length);
   let prompt, images;
-  try { prompt = buildPrompt(body.messages, tools); images = collectImageInputs(body.messages); }
-  catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
+  try {
+    prompt = buildPrompt(body.messages, tools);
+    images = collectImageInputs(body.messages);
+    if (images.length && selectedProvider !== "deepseek") throw new Error("Image input is currently supported only by the DeepSeek web adapter");
+  } catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
 
   const releaseSlot = await acquireRequestSlot();
   busy = true;
