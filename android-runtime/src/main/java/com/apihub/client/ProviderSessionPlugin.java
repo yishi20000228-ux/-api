@@ -502,9 +502,14 @@ public class ProviderSessionPlugin extends Plugin {
     public void astrBotRuntimeStatus(PluginCall call) {
         JSObject result = new JSObject();
         java.io.File rootfs = new java.io.File(getContext().getFilesDir(), "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
-        java.io.File proot = new java.io.File(getContext().getApplicationInfo().nativeLibraryDir, "libproot.so");
+        java.io.File runtime = new java.io.File(getContext().getFilesDir(), "proot-runtime");
+        java.io.File proot = new java.io.File(runtime, "proot");
+        java.io.File loader = new java.io.File(runtime, "loader");
+        boolean packaged = false;
+        try (java.io.InputStream ignored = getContext().getAssets().open("proot-arm64/manifest.json")) { packaged = true; }
+        catch (Exception ignored) {}
         result.put("running", AstrBotRuntimeService.isRunning());
-        result.put("prootAvailable", proot.isFile() && proot.canExecute());
+        result.put("prootAvailable", packaged || (proot.isFile() && proot.canExecute() && loader.isFile()));
         result.put("ubuntuAvailable", new java.io.File(rootfs, "bin/bash").isFile());
         result.put("astrbotAvailable", new java.io.File(rootfs, "root/AstrBot/main.py").isFile());
         result.put("dashboardUrl", "http://127.0.0.1:6185");
