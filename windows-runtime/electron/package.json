@@ -1,0 +1,43 @@
+{
+  "name": "api-hub-windows-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API Hub native Windows desktop client",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dist:win": "electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "39.2.7",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.apihub.desktop",
+    "productName": "API Hub",
+    "asar": false,
+    "directories": { "output": "../../dist/electron" },
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "../server.mjs", "to": "api-hub/windows-runtime/server.mjs" },
+      { "from": "../node_modules", "to": "api-hub/windows-runtime/node_modules" },
+      { "from": "../../ui", "to": "api-hub/ui" },
+      { "from": "../../dist/runtime/node.exe", "to": "runtime/node.exe" }
+    ],
+    "win": {
+      "target": ["nsis", "portable"],
+      "artifactName": "API-Hub-${productName}-${version}-${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": { "artifactName": "API-Hub-Portable-${version}.${ext}" }
+  }
+}

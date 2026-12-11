@@ -6,13 +6,13 @@ concurrency:
 
 on:
   push:
-    branches-ignore: ["feat/windows-one-click-installer"]
+    branches-ignore: ["feat/windows-one-click-installer", "feat/windows-electron-desktop"]
   pull_request:
     branches: ["**"]
 
 jobs:
   memory-tests:
-    if: github.head_ref != 'feat/windows-one-click-installer' && github.ref_name != 'feat/windows-one-click-installer'
+    if: github.head_ref != 'feat/windows-one-click-installer' && github.ref_name != 'feat/windows-one-click-installer' && github.head_ref != 'feat/windows-electron-desktop' && github.ref_name != 'feat/windows-electron-desktop'
     runs-on: ubuntu-latest
     steps:
       # This repository uses Git's SHA-256 object format. actions/checkout

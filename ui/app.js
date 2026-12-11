@@ -451,6 +451,8 @@ $("#stop-local-api").addEventListener("click", async () => {
   }
 });
 if (isDesktopRuntime()) {
+  $("#start-local-api")?.addEventListener("click", () => { $("#provider-status").textContent = "服务由桌面客户端托盘管理；请使用托盘菜单重新启动。"; });
+  $("#start-local-api").disabled = true;
   $("#server-url").closest("label").hidden = true;
   $("#server-url").closest("label").nextElementSibling.hidden = true;
   $("#api-key").closest("label").hidden = true;

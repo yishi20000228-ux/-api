@@ -43,35 +43,36 @@
       <article class="card"><h2>标准 API 路由</h2><div class="route-list"><div><code>GET /v1/models</code><span>获取模型列表</span></div><div><code>POST /v1/chat/completions</code><span>非流式 JSON / SSE 流式生成</span></div></div><p class="hint">网页会话转换模型与官方 API 能力不同。未实现的参数、图片输入等会明确返回错误，不会静默忽略。具体差异见项目文档。</p></article>
     </section>
     <section id="page-settings" class="page">
-      <div class="settings-intro"><h2>网关连接设置</h2><p>把 API Hub 控制台连接到正在运行的网关。上游模型在 Windows 网关端统一配置。</p></div>
+      <div class="settings-intro"><h2>网关连接设置</h2><p>桌面版由本机客户端自动管理服务地址和进程。上游模型在本机网页会话中授权。</p></div>
       <div class="settings-grid">
         <article class="card">
           <h2>连接 API Hub</h2>
           <label>网关管理地址<input id="server-url" type="url" autocomplete="url" placeholder="http://127.0.0.1:8080"></label>
-          <p class="hint">Windows 本机通常使用 http://127.0.0.1:8080；手机连接电脑时填写电脑局域网 IP，例如 http://192.168.1.20:8080。</p>
+          <p class="hint">桌面版由本机客户端自动管理服务地址，无需手动填写。</p>
           <label>API Hub client key<input id="api-key" type="password" autocomplete="off" placeholder="粘贴 start.ps1 输出的 API Hub client key"></label>
-          <p class="hint" id="key-storage-hint">密钥仅保存在当前设备；Windows 本机服务会自动生成密钥。</p>
+          <p class="hint" id="key-storage-hint">密钥仅保存在当前 Windows 用户目录，并使用 Windows DPAPI 保护。</p>
           <label class="inline-toggle"><input id="lan-access-toggle" type="checkbox"> 允许同一局域网内的其他设备调用 API</label>
           <p class="hint" id="lan-access-info">默认关闭。开启后，其他设备需使用本机 IP、端口 3456 和 API Key。</p>
           <div class="provider-login-panel">
             <h3>官方网页登录</h3>
-            <p class="hint">Windows 使用独立浏览器配置文件。请在打开的 Chrome 或 Edge 中完成官方登录，不需要上游 API Key。</p>
+            <p class="hint">Windows 会打开独立的官方登录窗口。会话 Cookie 保留在本机浏览器配置文件中，不需要填写上游 API Key。</p>
             <label for="provider-select">服务商</label>
-            <select id="provider-select"><option value="chatgpt">ChatGPT</option><option value="deepseek">DeepSeek</option><option value="claude">Claude</option><option value="doubao">豆包</option><option value="gemini">Gemini</option><option value="kimi">Kimi</option><option value="qwen">通义千问</option></select>
+            <select id="provider-select"><option value="chatgpt">ChatGPT</option><option value="deepseek">DeepSeek</option><option value="claude">Claude</option><option value="doubao">豆包</option><option value="gemini">Gemini</option><option value="kimi">Kimi</option><option value="qwen">Qwen</option></select>
             <div class="settings-actions">
-              <button class="button secondary" id="provider-login">打开官方登录页</button>
-              <button class="button secondary" id="provider-check">检查登录状态</button>
+              <button class="button secondary" id="provider-login">网页登录</button>
+              <button class="button secondary" id="provider-check">检查登录页状态</button>
               <button class="button secondary" id="reset-conversation">清理上下文并删除旧会话</button>
+              <button class="button primary" id="start-local-api">服务由桌面端管理</button>
               <button class="button secondary" id="stop-local-api">停止本机 API</button>
             </div>
-            <p id="provider-status" class="form-status" role="status">等待启动本机运行时。</p>
+            <p id="provider-status" class="form-status" role="status">尚未建立网页会话。</p>
           </div>
           <div class="settings-actions"><button class="button primary" id="save-settings">保存并验证</button><button class="button secondary" id="forget-key">清除本机密钥</button></div>
           <p id="settings-status" class="form-status" role="status"></p>
         </article>
-        <article class="card"><h2>上游服务配置</h2><p>API Hub 负责统一路由；模型服务商在网关主机配置，客户端无需逐个填写供应商密钥。</p><ol class="steps"><li>官方 API：在 Windows 的 API Hub 配置文件中添加 Provider 地址、模型 ID 和密钥。</li><li>网页会话转 API：运行一次网页登录授权，启用 Token-Free Gateway。</li><li>重启 API Hub，控制台会自动读取实际发布的模型。</li></ol><a class="doc-link" href="https://github.com/yishi20000228-ux/-api/blob/feat/unified-web-to-api-gateway/docs/QUICKSTART-WINDOWS.md" target="_blank" rel="noopener">打开 Windows 配置说明 ↗</a></article>
+        <article class="card"><h2>上游服务配置</h2><p>API Hub 负责统一路由；模型服务商在网关主机配置，客户端无需逐个填写供应商密钥。</p><ol class="steps"><li>官方 API：在 本机 API Hub 配置文件中添加 Provider 地址、模型 ID 和密钥。</li><li>网页会话转 API：运行一次网页登录授权，启用 Token-Free Gateway。</li><li>重启 API Hub，控制台会自动读取实际发布的模型。</li></ol><a class="doc-link" href="https://github.com/yishi20000228-ux/-api/blob/feat/unified-web-to-api-gateway/docs/QUICKSTART-WINDOWS.md" target="_blank" rel="noopener">打开 Windows 配置说明 ↗</a></article>
         <article class="card"><h2>连接诊断</h2><div id="diagnostics" class="diagnostics"><div class="diag-row"><span>网关地址</span><b>未检测</b></div><div class="diag-row"><span>API 鉴权</span><b>未检测</b></div><div class="diag-row"><span>模型列表</span><b>未检测</b></div></div><button class="button secondary" id="run-diagnostics">重新检测</button></article>
-        <article class="card"><h2>安全边界</h2><ul class="safety-list"><li>API Hub client key 只用于访问你自己的网关。</li><li>内部 TFG_API_KEY 和 LiteLLM master key 不要填在这里。</li><li>本机 API 仅监听 127.0.0.1；浏览器控制通道不开放网络调试端口。</li><li>网页登录会话保留在授权设备本机，不上传给 API Hub 云服务。</li><li>手机和电脑默认独立保存设置，不自动同步密钥。</li></ul></article>
+        <article class="card"><h2>安全边界</h2><ul class="safety-list"><li>API Hub client key 只用于访问你自己的网关。</li><li>内部 TFG_API_KEY 和 LiteLLM master key 不要填在这里。</li><li>不要将 4010、3456 或 Chrome CDP 9222 暴露到公网。</li><li>网页登录会话保留在授权设备本机，不上传给 API Hub 云服务。</li><li>手机和电脑默认独立保存设置，不自动同步密钥。</li></ul></article>
       </div>
     </section>
   </main>
