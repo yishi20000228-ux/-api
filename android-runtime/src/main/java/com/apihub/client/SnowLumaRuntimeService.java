@@ -54,6 +54,7 @@ public final class SnowLumaRuntimeService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        cancelRequested = false;
         startForeground(NOTIFICATION_ID, notification(ACTION_INSTALL.equals(action) ? "正在安装 SnowLuma…" : "正在启动个人 QQ 协议端…"));
         new Thread(() -> {
             try {
@@ -73,6 +74,7 @@ public final class SnowLumaRuntimeService extends Service {
     private void install() throws Exception {
         if (running || installing) throw new IOException("SnowLuma 已运行或正在安装");
         installing = true;
+        cancelRequested = false;
         File rootfs = rootfs();
         StatFs storage = new StatFs(getFilesDir().getAbsolutePath());
         if (storage.getAvailableBytes() < 450L * 1024L * 1024L) throw new IOException("可用空间不足，安装 SnowLuma 至少需要约 450 MB 空间");
@@ -98,6 +100,7 @@ public final class SnowLumaRuntimeService extends Service {
             + "mkdir -p /root/SnowLuma/config; "
             + "if [ ! -f /root/SnowLuma/config/onebot.json ]; then "
             + "printf '%s' 'eyJuZXR3b3JrcyI6eyJ3c0NsaWVudHMiOlt7Im5hbWUiOiJhcGktaHViLWFzdHJib3QiLCJ1cmwiOiJ3czovLzEyNy4wLjAuMTo2MTk5L3dzIiwicm9sZSI6IlVuaXZlcnNhbCIsInJlY29ubmVjdEludGVydmFsTXMiOjUwMDAsIm1lc3NhZ2VGb3JtYXQiOiJhcnJheSIsInJlcG9ydFNlbGZNZXNzYWdlIjpmYWxzZX1dfX0=' | base64 -d > /root/SnowLuma/config/onebot.json; fi";
+        if (cancelRequested) throw new IOException("SnowLuma 安装已取消");
         Process child = buildProotCommand(rootfs, proot, loader, downloads, command, log).start();
         process = child;
         int exit = child.waitFor();
@@ -172,6 +175,7 @@ public final class SnowLumaRuntimeService extends Service {
                 int count;
                 long total = 0;
                 while ((count = input.read(buffer)) != -1) {
+                    if (cancelRequested) throw new IOException("SnowLuma 下载已取消");
                     total += count;
                     if (total > ARCHIVE_SIZE) throw new IOException("SnowLuma 下载大小超过预期");
                     output.write(buffer, 0, count);
@@ -216,6 +220,7 @@ public final class SnowLumaRuntimeService extends Service {
     }
 
     private void stopChild() {
+        cancelRequested = true;
         Process old = process;
         process = null;
         running = false;
