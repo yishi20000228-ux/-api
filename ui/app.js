@@ -168,9 +168,11 @@ $("#save-settings").addEventListener("click",async()=>{
     if(v) await saveSecureKey(v);
     if(!v && !key()) throw new Error("请填写模型 API 密钥");
     const result = await testConnection();
-    $("#settings-status").textContent = connectionMode() === "standalone" && !result.listVerified
-      ? "设置已保存；上游没有提供模型列表接口。已使用手动填写的模型名，请发送一条消息验证实际连接。"
-      : "模型列表读取成功，配置已保存。";
+    $("#settings-status").textContent = result.listVerified
+      ? "模型列表读取成功，配置已保存。"
+      : connectionMode() === "standalone" && providerModel()
+        ? "设置已保存；上游没有提供模型列表接口。已使用手动填写的模型名，请发送一条消息验证实际连接。"
+        : "设置已保存，但服务未返回模型列表；请检查网关配置和可用模型。";
     $("#settings-status").classList.add("success"); $("#settings-status").classList.remove("error");
   } catch(e) { $("#settings-status").textContent=e.message; $("#settings-status").classList.add("error"); $("#settings-status").classList.remove("success"); setStatus("连接失败"); }
 });
