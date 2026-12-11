@@ -397,6 +397,35 @@ $("#start-local-api").addEventListener("click", async () => {
     button.disabled = false;
   }
 });
+$("#reset-conversation").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  if (!confirm("将删除当前服务商网页中的旧会话，并创建一个全新会话。旧会话删除后无法通过 API Hub 恢复。确定继续吗？")) return;
+  button.disabled = true;
+  const previous = button.textContent;
+  button.textContent = "正在删除并重建会话…";
+  try {
+    let result;
+    if (isDesktopRuntime()) {
+      const response = await fetch("/api/session/reset", { method: "POST", headers: authHeaders() });
+      result = await response.json();
+      if (!response.ok || result.reset === false || result.ok === false) throw new Error(result.error || "会话重置失败");
+    } else if (isNative()) {
+      result = await window.Capacitor?.Plugins?.ProviderSession?.resetConversation?.();
+      if (!result || result.reset !== true) throw new Error(result?.error || "Android 会话重置失败");
+    } else {
+      throw new Error("请在 Windows 本机运行时或 Android App 中执行会话重置");
+    }
+    $("#provider-status").textContent = "已删除旧会话并创建新会话。后续 API 请求将从空白上下文开始。";
+    $("#provider-status").className = "form-status good-text";
+    await refreshDashboard();
+  } catch (error) {
+    $("#provider-status").textContent = "重置失败：" + (error.message || "无法确认删除和新建结果") + "。请检查服务商网页，暂勿继续发送请求。";
+    $("#provider-status").className = "form-status error-text";
+  } finally {
+    button.disabled = false;
+    button.textContent = previous;
+  }
+});
 $("#stop-local-api").addEventListener("click", async () => {
   const plugin = providerPlugin();
   if (!isNative() || !plugin) return;
