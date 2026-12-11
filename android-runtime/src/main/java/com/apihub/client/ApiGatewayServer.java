@@ -200,6 +200,9 @@ public final class ApiGatewayServer extends NanoHTTPD {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Unsupported tool_choice format");
         }
         String choiceMode = toolChoice instanceof String ? (String) toolChoice : "function";
+        if (toolChoice instanceof JSONObject && !"function".equals(((JSONObject) toolChoice).optString("type"))) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Named tool_choice must use type=function");
+        }
         if (!"auto".equals(choiceMode) && !"none".equals(choiceMode) && !"required".equals(choiceMode) && !"function".equals(choiceMode)) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Only tool_choice auto, none, required or a named function are supported");
         }
@@ -548,7 +551,10 @@ public final class ApiGatewayServer extends NanoHTTPD {
             return null;
         }
         JSONArray raw = parsed.optJSONArray("tool_calls");
-        if (raw == null || raw.length() == 0) return null;
+        if (raw == null || raw.length() == 0) {
+            if ("required".equals(toolChoice) || "function".equals(toolChoice)) throw new Exception("The model did not return the required tool call");
+            return null;
+        }
         JSONArray result = new JSONArray();
         for (int i = 0; i < raw.length(); i++) {
             JSONObject call = raw.optJSONObject(i);
