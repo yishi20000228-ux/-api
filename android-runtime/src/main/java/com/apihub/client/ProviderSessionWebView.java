@@ -42,6 +42,10 @@ public final class ProviderSessionWebView extends WebView {
         void onComplete(boolean success, String message, String url);
     }
 
+    public interface SpeechCallback {
+        void onComplete(String base64Audio, String error);
+    }
+
     private static final Map<String, String> PROVIDER_START_URLS;
     private static final Set<String> ALLOWED_NAVIGATION_HOSTS;
     private static final Map<String, String> PROVIDER_HOSTS;
@@ -91,6 +95,7 @@ public final class ProviderSessionWebView extends WebView {
     private final Map<String, ResultCallback> requests = new ConcurrentHashMap<>();
     private final Map<String, StreamCallback> streams = new ConcurrentHashMap<>();
     private final Map<String, ResetCallback> resets = new ConcurrentHashMap<>();
+    private final Map<String, SpeechCallback> speeches = new ConcurrentHashMap<>();
     private volatile String providerId = "";
     private volatile String pageOrigin = "";
 
@@ -532,6 +537,50 @@ public final class ProviderSessionWebView extends WebView {
     }
 
 
+    /** Capture the selected Doubao reply through its visible read-aloud control. */
+    public void captureDoubaoSpeech(String requestId, SpeechCallback callback) {
+        if (!"doubao".equals(providerId) || !isProviderPageReady()) {
+            callback.onComplete("", "Doubao page is not ready");
+            return;
+        }
+        speeches.put(requestId, callback);
+        String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
+            + "const visible=el=>!!el&&el.getClientRects().length>0&&!el.disabled;"
+            + "const messages=[...document.querySelectorAll('[data-message-author-role=assistant],[data-testid*=assistant],[class*=assistant][class*=message],[class*=message][class*=assistant]')].filter(visible);"
+            + "const latest=messages[messages.length-1];if(!latest){ApiHubNative.onSpeechDone(id,'','Doubao assistant message was not found');return;}"
+            + "const buttons=[...latest.querySelectorAll('button,[role=button]')].filter(visible);"
+            + "const speak=buttons.find(el=>/朗读|播放语音|语音播放|read aloud|listen|speak/i.test([el.getAttribute('aria-label'),el.getAttribute('title'),el.innerText].filter(Boolean).join(' ')));"
+            + "if(!speak){ApiHubNative.onSpeechDone(id,'','Doubao visible read-aloud control was not found');return;}"
+            + "if(window.__apiHubSpeechCaptureActive){ApiHubNative.onSpeechDone(id,'','Doubao speech capture is already active');return;}"
+            + "window.__apiHubSpeechCaptureActive=true;"
+            + "let recorder=null,ctx=null,chunks=[],timer=null,settled=false;const original=AudioNode.prototype.connect;"
+            + "const cleanup=()=>{if(timer)clearTimeout(timer);try{AudioNode.prototype.connect=original;}catch(e){}window.__apiHubSpeechCaptureActive=false;delete window.__apiHubSpeechCancel;};"
+            + "const fail=message=>{if(settled)return;settled=true;cleanup();ApiHubNative.onSpeechDone(id,'',message);};"
+            + "const finish=()=>{if(settled||!recorder||recorder.state==='inactive')return;try{recorder.stop();}catch(e){fail('Could not stop Doubao audio capture');}};"
+            + "window.__apiHubSpeechCancel=()=>fail('Request cancelled');"
+            + "const b64=bytes=>{let out='';for(let i=0;i<bytes.length;i+=32768)out+=String.fromCharCode(...bytes.subarray(i,Math.min(i+32768,bytes.length)));return btoa(out);};"
+            + "AudioNode.prototype.connect=function(destination,...args){const result=original.call(this,destination,...args);try{"
+            + "if(!recorder&&destination instanceof AudioDestinationNode){ctx=destination.context;const tap=ctx.createMediaStreamDestination();original.call(this,tap);"
+            + "recorder=new MediaRecorder(tap.stream);recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};"
+            + "recorder.onerror=()=>fail('Doubao browser audio recorder failed');"
+            + "recorder.onstop=async()=>{try{const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});"
+            + "if(!blob.size||blob.size>31457280)throw new Error('Captured Doubao audio is empty or exceeds 30 MiB');"
+            + "const offline=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,1,44100);"
+            + "const audio=await offline.decodeAudioData(await blob.arrayBuffer());const channels=Math.min(2,audio.numberOfChannels),frames=audio.length;"
+            + "const wav=new ArrayBuffer(44+frames*channels*2),view=new DataView(wav);const write=(at,str)=>{for(let i=0;i<str.length;i++)view.setUint8(at+i,str.charCodeAt(i));};"
+            + "write(0,'RIFF');view.setUint32(4,36+frames*channels*2,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);"
+            + "view.setUint16(22,channels,true);view.setUint32(24,audio.sampleRate,true);view.setUint32(28,audio.sampleRate*channels*2,true);"
+            + "view.setUint16(32,channels*2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,frames*channels*2,true);"
+            + "const src=Array.from({length:channels},(_,c)=>audio.getChannelData(c));let at=44;for(let i=0;i<frames;i++)for(let c=0;c<channels;c++){"
+            + "const v=Math.max(-1,Math.min(1,src[c][i]));view.setInt16(at,v<0?v*32768:v*32767,true);at+=2;}"
+            + "if(settled)return;settled=true;cleanup();ApiHubNative.onSpeechDone(id,b64(new Uint8Array(wav)),'');"
+            + "}catch(e){fail(String(e&&e.message||'Could not convert Doubao audio to WAV'));}};"
+            + "recorder.start(250);ctx.addEventListener('statechange',()=>{if(ctx.state==='closed')finish();});}}catch(e){fail(String(e&&e.message||'Could not capture Doubao audio'));}return result;};"
+            + "timer=setTimeout(()=>{if(recorder&&recorder.state!=='inactive')finish();else fail('Doubao read-aloud produced no capturable audio');},120000);"
+            + "try{speak.click();}catch(e){fail(String(e&&e.message||'Could not activate Doubao read-aloud'));}})();";
+        main.post(() -> evaluateJavascript(script, null));
+    }
+
     /**
      * Delete the currently selected provider conversation through its visible UI,
      * then open and verify a clean conversation. No private provider endpoint is used.
@@ -649,6 +698,12 @@ public final class ProviderSessionWebView extends WebView {
         public void onStreamDone(String id, String error) {
             StreamCallback callback = streams.remove(id);
             if (callback != null) main.post(() -> callback.onComplete(error));
+        }
+
+        @JavascriptInterface
+        public void onSpeechDone(String id, String base64Audio, String error) {
+            SpeechCallback callback = speeches.remove(id);
+            if (callback != null) main.post(() -> callback.onComplete(base64Audio, error));
         }
     }
 }
