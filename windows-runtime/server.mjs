@@ -17,6 +17,7 @@ let selectedProvider = "chatgpt";
 
 function providerUrl(provider) {
   if (provider === "deepseek") return "https://chat.deepseek.com/";
+  if (provider === "claude") return "https://claude.ai/new";
   return "https://chatgpt.com/";
 }
 
@@ -94,14 +95,16 @@ async function sessionStatus() {
   const current = await ensureBrowser(false);
   const selector = selectedProvider === "deepseek"
     ? "#chat-input:visible,textarea:visible,[contenteditable=true]:visible"
-    : "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible";
+    : selectedProvider === "claude"
+      ? "div[data-testid=chat-input] [contenteditable=true]:visible,[contenteditable=true]:visible,textarea:visible"
+      : "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible";
   const input = current.locator(selector).first();
   const ready = await input.count().catch(() => 0) > 0;
   return { provider: selectedProvider, page_ready: ready, url: current.url(), title: await current.title().catch(() => "") };
 }
 
 async function openLogin(provider = "chatgpt") {
-  if (!["chatgpt", "deepseek"].includes(provider)) throw new Error("Unsupported provider");
+  if (!["chatgpt", "deepseek", "claude"].includes(provider)) throw new Error("Unsupported provider");
   selectedProvider = provider;
   const current = await ensureBrowser(true, provider);
   await current.bringToFront().catch(() => {});
@@ -238,10 +241,67 @@ async function sendDeepSeekPrompt(prompt, onChunk, signal) {
   throw new Error("DeepSeek response timed out after 180 seconds");
 }
 
+async function sendClaudePrompt(prompt, onChunk, signal) {
+  const current = await ensureBrowser(false, "claude");
+  if (signal?.aborted) throw new Error("Request cancelled");
+
+  const fresh = current.locator('a[href="/new"]:visible,button[aria-label*="New chat" i]:visible').first();
+  if (await fresh.count().catch(() => 0)) await fresh.click().catch(() => {});
+  await current.waitForTimeout(500);
+
+  const messages = () => current.locator("div.font-claude-response,[data-is-streaming]");
+  const before = await messages().count().catch(() => 0);
+  const input = current.locator('div[data-testid="chat-input"] [contenteditable="true"]:visible,[contenteditable="true"]:visible,textarea:visible').first();
+  await input.waitFor({ state: "visible", timeout: 30000 });
+  await input.fill(prompt);
+
+  const send = current.locator('button[aria-label*="Send" i]:visible,button[data-testid="send-button"]:visible').first();
+  if (await send.count().catch(() => 0)) await send.click();
+  else await input.press("Enter");
+
+  let lastText = "";
+  let stableSince = 0;
+  const started = Date.now();
+  while (Date.now() - started < 180000) {
+    if (signal?.aborted) {
+      const stop = current.locator('button[data-testid="stop-button"]:visible,button[aria-label*="Stop" i]:visible').first();
+      await stop.click().catch(() => {});
+      throw new Error("Request cancelled");
+    }
+
+    const count = await messages().count().catch(() => 0);
+    if (count > before) {
+      const text = await messages().last().innerText({ timeout: 1000 }).catch(() => "");
+      if (text && text.length >= lastText.length) {
+        if (!text.startsWith(lastText)) throw new Error("Claude revised already streamed text; refusing to emit corrupted deltas");
+        const delta = text.slice(lastText.length);
+        if (delta) {
+          lastText = text;
+          if (Buffer.byteLength(lastText, "utf8") > MAX_OUTPUT) {
+            const stop = current.locator('button[data-testid="stop-button"]:visible,button[aria-label*="Stop" i]:visible').first();
+            await stop.click().catch(() => {});
+            throw new Error("Provider response exceeds 16 MiB");
+          }
+          onChunk(delta);
+        }
+        const stopCount = await current.locator('button[data-testid="stop-button"]:visible,button[aria-label*="Stop" i]:visible').count().catch(() => 0);
+        if (lastText && stopCount === 0) {
+          if (!stableSince) stableSince = Date.now();
+          if (Date.now() - stableSince >= 1800) return lastText;
+        } else stableSince = 0;
+      }
+    }
+    await current.waitForTimeout(120);
+  }
+  const stop = current.locator('button[data-testid="stop-button"]:visible,button[aria-label*="Stop" i]:visible').first();
+  await stop.click().catch(() => {});
+  throw new Error("Claude response timed out after 180 seconds");
+}
+
 async function sendPrompt(prompt, onChunk, signal) {
-  return selectedProvider === "deepseek"
-    ? sendDeepSeekPrompt(prompt, onChunk, signal)
-    : sendChatGPTPrompt(prompt, onChunk, signal);
+  if (selectedProvider === "deepseek") return sendDeepSeekPrompt(prompt, onChunk, signal);
+  if (selectedProvider === "claude") return sendClaudePrompt(prompt, onChunk, signal);
+  return sendChatGPTPrompt(prompt, onChunk, signal);
 }
 
 function sendJson(res, status, value) {
