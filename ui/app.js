@@ -491,6 +491,15 @@ loadSecureKey().then(async () => {
 
 const androidAstrBotNote = $("#astrbot-android-runtime-note");
 if (isNative() && androidAstrBotNote) androidAstrBotNote.hidden = false;
+$("#onebot-copy-url")?.addEventListener("click", async () => {
+  const value = $("#onebot-ws-url")?.textContent?.trim() || "ws://127.0.0.1:6199/ws";
+  try {
+    await navigator.clipboard.writeText(value);
+    $("#qq-message").textContent = "OneBot 反向 WebSocket 地址已复制。";
+  } catch {
+    $("#qq-message").textContent = "请手动复制地址：" + value;
+  }
+});
 $("#qq-open-console")?.addEventListener("click", async () => {
   const button = $("#qq-open-console");
   const message = $("#qq-message");
@@ -504,7 +513,7 @@ $("#qq-open-console")?.addEventListener("click", async () => {
   try {
     await plugin.openQQConsole();
     $("#qq-status").textContent = "控制台已打开";
-    message.textContent = "已在 API Hub 内打开本机 AstrBot 控制台。请在 AstrBot 中完成 QQ 官方机器人扫码绑定。";
+    message.textContent = "已在 API Hub 内打开本机 AstrBot 控制台。请创建 OneBot v11 平台，再让个人 QQ 协议端连接 ws://127.0.0.1:6199/ws。";
   } catch (error) {
     $("#qq-status").textContent = "未连接";
     message.textContent = error.message || "无法打开 AstrBot 控制台";
@@ -521,7 +530,7 @@ $("#qq-check-status")?.addEventListener("click", async () => {
     const result = await plugin.qqConsoleStatus();
     $("#qq-status").textContent = result.available ? "服务可访问" : "未启动";
     message.textContent = result.available
-      ? "本机 AstrBot 控制台可访问；请在控制台确认 QQ 账号登录和连接状态。"
+      ? "本机 AstrBot 控制台可访问；请确认 OneBot v11 适配器已启用，个人 QQ 协议端已连接。"
       : "未检测到本机 AstrBot 控制台。AstrBot 尚未运行，请先启动本机服务（默认端口 6185）。";
   } catch (error) {
     $("#qq-status").textContent = "未检测";
