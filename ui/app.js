@@ -9,14 +9,14 @@ const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 const secureStore = () => window.Capacitor?.Plugins?.SecureStorage;
 const apiKey = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || "";
 const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
-const apiOrigin = () => serverBase() || (isNative() ? "" : window.location.origin);
+const apiOrigin = () => serverBase() || (isNative() ? "http://127.0.0.1:3456" : window.location.origin);
 const apiEndpoint = (path) => apiOrigin() + path;
 const publicBase = () => {
   const configured = serverBase();
   if (!configured && isNative()) return "";
   try {
     const target = new URL(configured || window.location.origin);
-    target.port = "4010";
+    if (!isNative()) target.port = "4010";
     target.pathname = "/v1";
     target.search = "";
     target.hash = "";
@@ -169,9 +169,11 @@ async function refreshDashboard() {
   try {
     const response = await fetch(apiEndpoint("/health"));
     const health = await response.json();
-    const good = response.ok && health.status === "ok" && health.litellm === "reachable";
+    const good = response.ok && health.status === "ok" && (health.litellm === "reachable" || health.runtime === "android-local");
     $("#health-value").textContent = good ? "运行正常" : "部分异常";
-    $("#health-detail").textContent = "API 服务：" + (health.litellm || "未知") + " · 记忆：" + (health.memory || "未知");
+    $("#health-detail").textContent = health.runtime === "android-local"
+      ? "Android 本机服务 · " + (health.provider_page_ready ? "网页会话已加载" : "等待网页登录")
+      : "API 服务：" + (health.litellm || "未知") + " · 记忆：" + (health.memory || "未知");
     if (!apiKey()) status("等待 API Key");
     else if (!good) status("服务异常");
   } catch (error) {
@@ -196,7 +198,7 @@ async function runDiagnostics() {
     const data = await response.json();
     reachable = response.ok;
     rows.push(["网关地址", reachable ? "可访问" : "HTTP " + response.status, reachable]);
-    rows.push(["模型服务", data.litellm || "未知", data.litellm === "reachable"]);
+    rows.push(["模型服务", data.runtime === "android-local" ? "Android 本机" : (data.litellm || "未知"), data.runtime === "android-local" || data.litellm === "reachable"]);
   } catch (error) { rows.push(["网关地址", error.message || "不可访问", false]); }
   if (apiKey()) {
     try { const data = await getJson("/api/v1/models"); rows.push(["API 鉴权", "通过", true]); rows.push(["模型列表", String((data.data || []).length) + " 个模型", true]); }
@@ -308,6 +310,43 @@ $("#provider-login").addEventListener("click", async () => {
     $("#provider-status").className = "form-status error-text";
   } finally {
     button.disabled = false;
+  }
+});
+$("#start-local-api").addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) {
+    $("#provider-status").textContent = "本机 API 服务仅由 Android 原生应用启动。";
+    return;
+  }
+  const button = $("#start-local-api");
+  button.disabled = true;
+  $("#provider-status").textContent = "正在生成本机密钥并启动 API 服务…";
+  try {
+    const result = await plugin.startServer();
+    await saveKey(result.api_key);
+    localStorage.setItem(SERVER_NAME, "http://127.0.0.1:3456");
+    $("#server-url").value = "http://127.0.0.1:3456";
+    $("#api-key").value = result.api_key;
+    $("#provider-status").textContent = "本机 API 正在启动。Base URL：http://127.0.0.1:3456/v1";
+    $("#provider-status").className = "form-status good-text";
+    await refreshDashboard();
+    await runDiagnostics();
+  } catch (error) {
+    $("#provider-status").textContent = "启动失败：" + (error.message || "未知错误");
+    $("#provider-status").className = "form-status error-text";
+  } finally {
+    button.disabled = false;
+  }
+});
+$("#stop-local-api").addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin) return;
+  try {
+    await plugin.stopServer();
+    $("#provider-status").textContent = "本机 API 服务已停止；密钥和网页登录会话仍保留在本机。";
+    await refreshDashboard();
+  } catch (error) {
+    $("#provider-status").textContent = error.message || "停止服务失败";
   }
 });
 $("#provider-check").addEventListener("click", async () => {
