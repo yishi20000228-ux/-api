@@ -11,6 +11,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -34,9 +35,6 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class SnowLumaWebUiClient {
     private static final String KEYSTORE = "AndroidKeyStore";
     private static final String KEY_ALIAS = "api-hub-snowluma-webui-password-v1";
-    private static final String PREFS = "snowluma_private_credentials";
-    private static final String PASSWORD_KEY = "webui_password_enc";
-    private static final String PASSWORD_LOG_OFFSET = "webui_password_log_offset";
     private static volatile String cachedSessionToken = "";
     private static volatile int cachedSessionPort = -1;
     private static final Pattern INITIAL_PASSWORD = Pattern.compile(
@@ -251,8 +249,7 @@ public final class SnowLumaWebUiClient {
     private static String findFreshBootstrapPassword(Context context) throws Exception {
         File log = new File(context.getFilesDir(), "snowluma-runtime.log");
         if (!log.isFile()) return "";
-        long offset = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getLong(PASSWORD_LOG_OFFSET, 0L);
+        long offset = readOffset(context);
         long length = log.length();
         if (length <= offset) return "";
         try (FileInputStream input = new FileInputStream(log)) {
@@ -278,21 +275,51 @@ public final class SnowLumaWebUiClient {
         return value.toString();
     }
 
+    private static File credentialFile(Context context) {
+        return new File(context.getNoBackupFilesDir(), "snowluma-webui-password.enc");
+    }
+
+    private static File offsetFile(Context context) {
+        return new File(context.getNoBackupFilesDir(), "snowluma-webui-password.offset");
+    }
+
+    private static long readOffset(Context context) {
+        File file = offsetFile(context);
+        if (!file.isFile()) return 0L;
+        try (FileInputStream input = new FileInputStream(file)) {
+            return Long.parseLong(readAll(input).trim());
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
     private static void savePassword(Context context, String password) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, secretKey());
         byte[] iv = cipher.getIV();
         byte[] encrypted = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
         String value = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP);
+        File credentials = credentialFile(context);
+        File parent = credentials.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IllegalStateException("无法创建本机凭据目录");
+        try (FileOutputStream output = new FileOutputStream(credentials, false)) {
+            output.write(value.getBytes(StandardCharsets.UTF_8));
+            output.getFD().sync();
+        }
         File log = new File(context.getFilesDir(), "snowluma-runtime.log");
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(PASSWORD_KEY, value)
-            .putLong(PASSWORD_LOG_OFFSET, log.isFile() ? log.length() : 0L)
-            .commit();
+        try (FileOutputStream output = new FileOutputStream(offsetFile(context), false)) {
+            output.write(Long.toString(log.isFile() ? log.length() : 0L).getBytes(StandardCharsets.UTF_8));
+            output.getFD().sync();
+        }
     }
 
     private static String loadPassword(Context context) throws Exception {
-        String value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PASSWORD_KEY, "");
+        File file = credentialFile(context);
+        if (!file.isFile()) return "";
+        String value;
+        try (FileInputStream input = new FileInputStream(file)) {
+            value = readAll(input).trim();
+        }
         if (value.isEmpty()) return "";
         String[] parts = value.split(":", 2);
         if (parts.length != 2) return "";
@@ -300,7 +327,6 @@ public final class SnowLumaWebUiClient {
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), new GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)));
         return new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
     }
-
     private static SecretKey secretKey() throws Exception {
         KeyStore store = KeyStore.getInstance(KEYSTORE);
         store.load(null);
