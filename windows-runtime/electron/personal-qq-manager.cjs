@@ -238,7 +238,7 @@ function createPersonalQQManager(userDataDir) {
       };
       const directory = findLauncher(installRoot);
       if (!directory) throw new Error("安装包已解压，但没有找到 launcher.bat / launcher.cmd；为避免启动错误，未自动配置。");
-      const configured = configure(directory, 5099);
+      const configured = await configure(directory, 5099);
       log("SnowLuma v" + version + " 已安装并配置。首次启动后请在 WebUI 中按其引导登录 QQ。");
       return { installed: true, version, directory, ...configured };
     } catch (error) {
