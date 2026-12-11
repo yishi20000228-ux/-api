@@ -95,7 +95,7 @@ public final class SnowLumaRuntimeService extends Service {
             + "first=$(tar -tzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz | head -n 1); "
             + "case \"$first\" in */*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma --strip-components=1 ;; "
             + "*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma ;; esac; "
-            + "test -f /root/SnowLuma/launcher.sh; chmod 700 /root/SnowLuma/launcher.sh; "
+            + "test -f /root/SnowLuma/launcher.sh; test -x /root/SnowLuma/node; test -f /root/SnowLuma/index.mjs; chmod 700 /root/SnowLuma/launcher.sh; "
             + "apt-get update; apt-get install -y ca-certificates libstdc++6 libatomic1; "
             + "mkdir -p /root/SnowLuma/config; "
             + "if [ ! -f /root/SnowLuma/config/runtime.json ]; then printf '%s' 'eyJ3ZWJ1aVBvcnQiOjUwOTl9' | base64 -d > /root/SnowLuma/config/runtime.json; fi; "
