@@ -11,7 +11,7 @@ This package runs its own local API service. It does not require Docker, LiteLLM
 5. The local API endpoint is http://127.0.0.1:3456/v1. The app creates its own local API key.
 6. Stop the service from the dashboard or double-click stop.cmd. Use uninstall.cmd to remove the app; local browser profile and API key are preserved.
 
-The browser profile is stored under %LOCALAPPDATA%\\APIHub\\ChromeProfile; the local API key is stored under %LOCALAPPDATA%\\APIHub\\config.json. Both remain on this Windows account.
+The browser profile is stored under %LOCALAPPDATA%\\APIHub\\ChromeProfile. The local API key is stored in %LOCALAPPDATA%\\APIHub\\config.json encrypted with Windows DPAPI for the current Windows user; copying the file to another account does not reveal the key.
 
 ## API
 
