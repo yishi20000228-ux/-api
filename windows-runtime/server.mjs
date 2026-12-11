@@ -608,6 +608,22 @@ async function attachChatGPTImages(current, images) {
   });
 }
 
+async function attachDoubaoImages(current, files) {
+  await withTempImageFiles([], async () => {});
+  const evidence = 'img[src^="blob:" i],[class*="file-preview" i],[class*="uploaded-file" i],[class*="attachment" i],[data-testid*="file" i]';
+  const baseline = await current.locator(evidence).count().catch(() => 0);
+  const upload = current.locator('button:has(svg path[d*="M17.3977"]):visible').first();
+  if (!await upload.count().catch(() => 0)) throw new Error("Doubao attachment button is unavailable");
+  const [chooser] = await Promise.all([
+    current.waitForEvent("filechooser", { timeout: 10000 }),
+    upload.click()
+  ]);
+  await chooser.setFiles(files);
+  if (!await waitForAttachmentGrowth(current, evidence, baseline, 12000)) {
+    throw new Error("Doubao accepted the file chooser but no new attachment preview appeared; refusing to send text-only");
+  }
+}
+
 async function attachGeminiFiles(current, files) {
   const evidence = 'img[src^="blob:" i],[data-test-id*="file-preview" i],[class*="file-preview" i],[class*="uploaded-file" i],[class*="attachment-chip" i]';
   const baseline = await current.locator(evidence).count().catch(() => 0);
@@ -656,8 +672,9 @@ async function sendConfiguredWebPrompt(provider, prompt, onChunk, signal, attach
   if (signal?.aborted) throw new Error("Request cancelled");
   await current.waitForTimeout(300);
   if (attachments.length) {
-    if (provider !== "gemini") throw new Error("This provider has no verified file upload adapter");
-    await attachGeminiFiles(current, attachments);
+    if (provider === "gemini") await attachGeminiFiles(current, attachments);
+    else if (provider === "doubao") await attachDoubaoImages(current, attachments);
+    else throw new Error("This provider has no verified file upload adapter");
   }
   const messages = () => current.locator(cfg.messages);
   const before = await messages().count().catch(() => 0);
@@ -694,13 +711,13 @@ async function sendConfiguredWebPrompt(provider, prompt, onChunk, signal, attach
 }
 
 async function sendPrompt(prompt, onChunk, signal, images = []) {
-  if (images.length && !["deepseek", "chatgpt", "gemini"].includes(selectedProvider)) {
-    throw new Error("Image input is currently implemented only for DeepSeek, ChatGPT and Gemini web adapters");
+  if (images.length && !["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider)) {
+    throw new Error("Image input is currently implemented only for DeepSeek, ChatGPT, Gemini and Doubao web adapters");
   }
   if (selectedProvider === "deepseek") return sendDeepSeekPrompt(prompt, onChunk, signal, images);
   if (selectedProvider === "claude") return sendClaudePrompt(prompt, onChunk, signal);
   if (selectedProvider === "chatgpt") return sendChatGPTPrompt(prompt, onChunk, signal, images);
-  if (selectedProvider === "gemini" && images.length) {
+  if ((selectedProvider === "gemini" || selectedProvider === "doubao") && images.length) {
     return withTempImageFiles(images, files => sendConfiguredWebPrompt(selectedProvider, prompt, onChunk, signal, files));
   }
   return sendConfiguredWebPrompt(selectedProvider, prompt, onChunk, signal);
@@ -1072,7 +1089,7 @@ async function handle(req, res) {
       provider: selectedProvider,
       text: { supported: true, transport: "visible_web_ui" },
       tools: { supported: true, mode: "prompt_emulated", native: false, execution: "api_client" },
-      image_input: { supported: ["deepseek", "chatgpt", "gemini"].includes(selectedProvider), status: ["chatgpt", "gemini"].includes(selectedProvider) ? "experimental" : "implemented", formats: ["deepseek", "chatgpt", "gemini"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "gemini"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
+      image_input: { supported: ["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider), status: ["chatgpt", "gemini", "doubao"].includes(selectedProvider) ? "experimental" : "implemented", formats: ["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "gemini", "doubao"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
       audio_input: { supported: selectedProvider === "gemini", status: selectedProvider === "gemini" ? "experimental" : "unsupported", modes: selectedProvider === "gemini" ? ["transcription"] : [], formats: selectedProvider === "gemini" ? ["wav", "mp3", "ogg", "flac", "m4a", "aac", "webm"] : [], max_bytes: selectedProvider === "gemini" ? 20971520 : 0, live_e2e_verified: false },
       audio_output: { supported: false },
       streaming: { supported: true, transport: "server_sent_events" }
