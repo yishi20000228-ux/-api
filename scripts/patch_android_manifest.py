@@ -217,7 +217,6 @@ if "onNewIntent(Intent intent)" not in activity:
     activity = activity.rstrip()
     activity = activity[:-1] + method + "\n}\n"
 
-main_
 # Install the checked-in native API runtime into the generated Capacitor project.
 runtime_source = Path("android-runtime/src/main/java/com/apihub/client/runtime")
 runtime_target = java_dir / "runtime"
@@ -257,5 +256,5 @@ if "ApiRuntimeService" not in content:
     )
 manifest.write_text(content, encoding="utf-8")
 
-activity.write_text(activity, encoding="utf-8")
+main_activity.write_text(activity, encoding="utf-8")
 print("Configured Android Keystore-backed AES-GCM secure storage plugin.")
