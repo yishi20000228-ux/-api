@@ -99,10 +99,9 @@ def main() -> None:
                 if source.is_file():
                     target = libs_out / source.name
                     shutil.copy2(source.resolve(), target)
-        required = ("libtalloc.so.2", "libandroid-shmem.so")
-        for filename in required:
-            if not any(p.name == filename for p in libs_out.iterdir()):
-                raise SystemExit(f"Required Android PRoot dependency missing: {filename}")
+        for prefix in ("libtalloc.so", "libandroid-shmem.so"):
+            if not any(p.name.startswith(prefix) for p in libs_out.iterdir()):
+                raise SystemExit(f"Required Android PRoot dependency missing: {prefix}*")
 
         files = {}
         for path in [OUT / "proot", OUT / "loader", *sorted(libs_out.iterdir())]:
