@@ -517,23 +517,18 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
   button.disabled = true;
   const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
   try {
-    if (plugin.astrBotRuntimeStatus && plugin.startAstrBotRuntime) {
-      let runtime = await plugin.astrBotRuntimeStatus();
+    if (plugin.astrBotRuntimeStatus && plugin.startAstrBotRuntime && plugin.qqConsoleStatus) {
+      const runtime = await plugin.astrBotRuntimeStatus();
       if (!runtime.astrbotAvailable) throw new Error("请先安装 AstrBot，再使用一键扫码流程。");
-      if (!runtime.running) {
-        message.textContent = "正在启动 AstrBot，并自动配置本机 OneBot v11 服务端…";
-        await plugin.startAstrBotRuntime();
-        let ready = false;
-        for (let i = 0; i < 90; i++) {
-          await wait(1000);
-          runtime = await plugin.astrBotRuntimeStatus();
-          if (runtime.running) {
-            const status = await plugin.qqConsoleStatus();
-            if (status.available && status.onebotListener) { ready = true; break; }
-          }
-        }
-        if (!ready) throw new Error("AstrBot 未能在 90 秒内启动 OneBot 6199 服务。请查看 AstrBot 日志。");
+      message.textContent = "正在重启 AstrBot，并自动配置本机 OneBot v11 服务端…";
+      await plugin.startAstrBotRuntime();
+      let ready = false;
+      for (let i = 0; i < 90; i++) {
+        await wait(1000);
+        const status = await plugin.qqConsoleStatus();
+        if (status.available && status.onebotListener) { ready = true; break; }
       }
+      if (!ready) throw new Error("AstrBot 未能在 90 秒内启动 OneBot 6199 服务。请查看 AstrBot 日志。");
     }
     let state = await plugin.linuxQQDesktopStatus();
     if (!state.ubuntuAvailable) throw new Error("请先完成 Ubuntu 与 PRoot 初始化。");
