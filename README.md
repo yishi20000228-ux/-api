@@ -7,7 +7,7 @@
 - **七家网页服务商文字适配：** ChatGPT、Claude、DeepSeek、豆包、Gemini、Kimi、Qwen。通过用户可见的官方网页和本机浏览器/WebView 会话工作。
 - **OpenAI 兼容接口：** `GET /v1/models`、`POST /v1/chat/completions`，支持 JSON 与 SSE；提供 `GET /v1/capabilities` 查询当前服务商能力。
 - **工具调用：** 支持 OpenAI `tools` / `tool_calls` 格式、常用 JSON Schema 校验和 `tool_choice`。这是 prompt-mediated emulation，不是服务商原生工具调用；由 API 客户端执行工具，再把结果回传。
-- **图片输入：** DeepSeek 为已实现路径；ChatGPT、Claude、Gemini、豆包、Kimi 为实验性网页上传路径，必须观察到新附件预览才会发送。Qwen 暂不支持。只接受 base64 data URL，不会下载远程图片。
+- **图片输入：** DeepSeek 为已实现路径；ChatGPT、Claude、Gemini、豆包、Kimi、Qwen 为实验性网页上传路径，必须观察到新附件预览才会发送。只接受 base64 data URL，不会下载远程图片。
 - **语音输入：** Gemini 提供实验性的 `POST /v1/audio/transcriptions`，通过网页文件上传并提示模型转写；不是原生音频 API。其他服务商明确返回 501。
 - **语音输出：** 模型语音生成、音频翻译和生成音频流尚未实现；相关接口明确返回 501，不使用浏览器 TTS 冒充模型语音。
 - **会话清理：** 控制台提供“清理上下文并删除旧会话”。只有能确认旧会话删除且新会话为空才报告成功；失败时阻止继续请求，避免旧上下文污染后续对话。
