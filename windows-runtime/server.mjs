@@ -1395,7 +1395,7 @@ async function handle(req, res) {
     return;
   }
   if (url.pathname.startsWith("/api/runtime/astrbot")) {
-    if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "AstrBot management is available only on this device");
+    if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "AstrBot management is available only on this device");\n    if (!authorized(req)) return apiError(res, 401, "authentication_error", "Local API key required for AstrBot management");
     if (req.method === "GET" && url.pathname === "/api/runtime/astrbot/status") {
       return sendJson(res, 200, await astrbotStatus());
     }
