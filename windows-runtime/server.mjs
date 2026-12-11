@@ -93,8 +93,8 @@ async function ensureBrowser(openLoginPage = false, provider = selectedProvider)
 async function sessionStatus() {
   const current = await ensureBrowser(false);
   const selector = selectedProvider === "deepseek"
-    ? "#chat-input,textarea,[contenteditable=true]"
-    : "#prompt-textarea,[contenteditable=true][data-placeholder],textarea[placeholder]";
+    ? "#chat-input:visible,textarea:visible,[contenteditable=true]:visible"
+    : "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible";
   const input = current.locator(selector).first();
   const ready = await input.count().catch(() => 0) > 0;
   return { provider: selectedProvider, page_ready: ready, url: current.url(), title: await current.title().catch(() => "") };
