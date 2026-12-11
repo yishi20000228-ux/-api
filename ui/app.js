@@ -491,6 +491,12 @@ loadSecureKey().then(async () => {
 
 const androidAstrBotNote = $("#astrbot-android-runtime-note");
 if (isNative() && androidAstrBotNote) androidAstrBotNote.hidden = false;
+if (!isNative()) {
+  ["#qq-snowluma-install", "#qq-snowluma-start", "#qq-snowluma-stop"].forEach((selector) => {
+    const control = $(selector);
+    if (control) control.hidden = true;
+  });
+}
 $("#onebot-copy-url")?.addEventListener("click", async () => {
   const value = $("#onebot-ws-url")?.textContent?.trim() || "ws://127.0.0.1:6199/ws";
   try {
