@@ -584,79 +584,78 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
     await plugin.startLinuxQQ();
     $("#qq-status").textContent = "等待 QQ 扫码";
     if (state.compatProfileAvailable && plugin.snowLumaRuntimeStatus && plugin.startSnowLumaRuntime) {
-      const protocol = await plugin.snowLumaRuntimeStatus();
-      if (protocol.installed && !protocol.running) {
-        message.textContent = "检测到已有的用户授权启动配置，正在自动启动 SnowLuma，并应用 OneBot 反向客户端配置…";
+      let protocol = await plugin.snowLumaRuntimeStatus();
+      if (!protocol.installed) throw new Error("SnowLuma 尚未安装，无法启动个人 QQ 协议桥。");
+      if (!protocol.running) {
+        message.textContent = "正在启动 SnowLuma 个人 QQ 协议端…";
         await plugin.startSnowLumaRuntime();
-        let protocolReady = false;
-        for (let i = 0; i < 45; i++) {
-          await wait(1000);
-          const current = await plugin.snowLumaRuntimeStatus();
-          if (current.running) {
-            try {
-              const webui = await plugin.personalQQStatus({ port: current.webUiPort || 5099 });
-              if (webui.available) { protocolReady = true; break; }
-            } catch {}
-          }
+      }
+      let protocolReady = false;
+      for (let i = 0; i < 45; i++) {
+        await wait(1000);
+        protocol = await plugin.snowLumaRuntimeStatus();
+        if (protocol.running) {
+          try {
+            const webui = await plugin.personalQQStatus({ port: protocol.webUiPort || 5099 });
+            if (webui.available) { protocolReady = true; break; }
+          } catch {}
         }
-        if (!protocolReady) throw new Error("SnowLuma 未能在 45 秒内启动。请查看协议端日志。");
-        message.textContent = "QQ 扫码桌面已打开，SnowLuma 已启动。请用手机 QQ 扫码；API Hub 会自动发现在线账号并配置 OneBot。";
-        if (plugin.syncSnowLumaOneBot) {
-          let linked = false;
-          for (let attempt = 0; attempt < 180; attempt++) {
-            await wait(2000);
-            let sync;
-            try {
-              sync = await plugin.syncSnowLumaOneBot({
-                port: current.webUiPort || 5099,
-                wsUrl: "ws://127.0.0.1:6199/ws"
-              });
-            } catch (error) {
-              const detail = error?.message || "";
-              if (detail.includes("初始 WebUI 密码") || detail.includes("启动日志发现")) {
-                if (attempt % 5 === 0) message.textContent = "SnowLuma WebUI 已启动，正在等待初始凭据写入本机日志…";
-                continue;
-              }
-              throw error;
-            }
-            if (sync.consentRequired) {
-              $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
-              $("#qq-snowluma-consent").hidden = false;
-              message.textContent = sync.message + " 请先阅读上方协议内容，再明确确认。";
-              break;
-            }
-            if (sync.waitingForQrLogin) {
-              if (attempt % 5 === 0) message.textContent = "正在等待 QQ 扫码登录…检测到登录后会自动配置 OneBot。";
+      }
+      if (!protocolReady) throw new Error("SnowLuma 未能在 45 秒内启动。请查看协议端日志。");
+      message.textContent = "QQ 扫码桌面已打开，SnowLuma 已启动。请用手机 QQ 扫码；API Hub 会自动发现在线账号并配置 OneBot。";
+      if (plugin.syncSnowLumaOneBot) {
+        let linked = false;
+        let consentPending = false;
+        for (let attempt = 0; attempt < 180; attempt++) {
+          await wait(2000);
+          let sync;
+          try {
+            sync = await plugin.syncSnowLumaOneBot({
+              port: protocol.webUiPort || 5099,
+              wsUrl: "ws://127.0.0.1:6199/ws"
+            });
+          } catch (error) {
+            const detail = error?.message || "";
+            if (detail.includes("初始 WebUI 密码") || detail.includes("启动日志发现")) {
+              if (attempt % 5 === 0) message.textContent = "SnowLuma WebUI 已启动，正在等待初始凭据写入本机日志…";
               continue;
             }
-            if (sync.ok) {
-              message.textContent = sync.message + " 正在等待 AstrBot 确认真实适配器连接…";
-              let connected = false;
-              for (let check = 0; check < 30; check++) {
-                await wait(2000);
-                const live = await plugin.qqConsoleStatus();
-                if (live.onebotConnected) { connected = true; break; }
-              }
-              linked = connected;
-              message.textContent = connected
-                ? "QQ 账号已发现，OneBot 配置已热重载，AstrBot 已确认适配器连接。最后请实际发送一条私聊，确认消息往返。"
-                : "QQ 账号已发现，OneBot 配置已保存，但 AstrBot 尚未确认适配器连接。请查看 AstrBot 与 SnowLuma 日志。";
-              break;
-            }
-            if (sync.message) message.textContent = sync.message;
+            throw error;
+          }
+          if (sync.consentRequired) {
+            consentPending = true;
+            $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
+            $("#qq-snowluma-consent").hidden = false;
+            message.textContent = sync.message + " 请先阅读上方协议内容，再明确确认。";
             break;
           }
-          if (!linked && !message.textContent.includes("同意当前")) {
-            message.textContent += " 若扫码已完成但尚未自动接入，请点击“检查连接”。";
+          if (sync.waitingForQrLogin) {
+            if (attempt % 5 === 0) message.textContent = "正在等待 QQ 扫码登录…检测到登录后会自动配置 OneBot。";
+            continue;
           }
+          if (sync.ok) {
+            message.textContent = sync.message + " 正在等待 AstrBot 确认真实适配器连接…";
+            let connected = false;
+            for (let check = 0; check < 30; check++) {
+              await wait(2000);
+              const live = await plugin.qqConsoleStatus();
+              if (live.onebotConnected) { connected = true; break; }
+            }
+            linked = connected;
+            message.textContent = connected
+              ? "QQ 账号已发现，OneBot 配置已热重载，AstrBot 已确认适配器连接。最后请实际发送一条私聊，确认消息往返。"
+              : "QQ 账号已发现，OneBot 配置已保存，但 AstrBot 尚未确认适配器连接。请查看 AstrBot 与 SnowLuma 日志。";
+            break;
+          }
+          if (sync.message) message.textContent = sync.message;
+          break;
         }
-      } else if (protocol.running) {
-        message.textContent = "QQ 扫码桌面已打开，SnowLuma 已在运行。请用手机 QQ 扫码；扫码后点击“检查连接”确认 AstrBot 已接入。";
-      } else {
-        message.textContent = "QQ 扫码桌面已打开。SnowLuma 尚未安装；请先完成协议端安装。";
+        if (!linked && !consentPending) {
+          message.textContent += " 若扫码已完成但尚未自动接入，请点击“检查连接”。";
+        }
       }
     } else {
-      message.textContent = "QQ 扫码桌面已打开。未检测到用户已配置的协议启动授权文件，因此本次只启动原版 QQ，不会加载第三方协议组件。请勿把扫码成功误认为 OneBot 已连接。";
+      message.textContent = "QQ 扫码桌面已打开，但没有检测到 SnowLuma 兼容启动配置；OneBot 桥接尚未启动。";
     }
     await refreshAstrBotRuntimeStatus();
     await refreshSnowLumaRuntimeStatus();
