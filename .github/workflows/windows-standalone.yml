@@ -17,6 +17,11 @@ jobs:
           node-version: "24"
       - name: Validate Windows runtime JavaScript
         run: node --check windows-runtime/server.mjs
+      - name: Validate PowerShell launchers
+        shell: pwsh
+        run: |
+          [scriptblock]::Create((Get-Content windows-runtime/launcher.ps1 -Raw)) | Out-Null
+          [scriptblock]::Create((Get-Content windows-runtime/stop.ps1 -Raw)) | Out-Null
       - name: Install runtime dependencies
         run: npm install --prefix windows-runtime --omit=dev
       - name: Audit runtime dependencies
