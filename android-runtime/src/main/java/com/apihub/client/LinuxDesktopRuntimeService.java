@@ -200,7 +200,11 @@ public final class LinuxDesktopRuntimeService extends Service {
             String cmd = "set -e; test -x /opt/QQ/qq; mkdir -p /root/qq-home/.config /root/qq-home/.local/share /root/qq-home/.cache /root/qq-runtime; chmod 700 /root/qq-runtime; "
                 + "export DISPLAY=:20 HOME=/root/qq-home XDG_CONFIG_HOME=/root/qq-home/.config XDG_DATA_HOME=/root/qq-home/.local/share XDG_CACHE_HOME=/root/qq-home/.cache XDG_RUNTIME_DIR=/root/qq-runtime; "
                 + "xdpyinfo -display :20 >/dev/null; cd /opt/QQ; "
-                + "exec dbus-run-session -- /usr/bin/python3 /manager/extensions/desktop/guest-compat ./qq --no-sandbox --disable-gpu --disable-dev-shm-usage --in-process-gpu --disable-gpu-compositing --disable-features=Vulkan";
+                + "if [ -f /manager/extensions/desktop/compat-profile.json ]; then "
+                + "echo '检测到用户已配置的兼容启动授权文件，将按该配置启动 QQ'; "
+                + "exec dbus-run-session -- /usr/bin/python3 /manager/extensions/desktop/guest-compat --profile ./qq --no-sandbox --disable-gpu --disable-dev-shm-usage --in-process-gpu --disable-gpu-compositing --disable-features=Vulkan; "
+                + "else echo '未检测到用户配置的协议兼容启动文件；仅启动原版 QQ，不会加载第三方协议组件'; "
+                + "exec dbus-run-session -- /usr/bin/python3 /manager/extensions/desktop/guest-compat ./qq --no-sandbox --disable-gpu --disable-dev-shm-usage --in-process-gpu --disable-gpu-compositing --disable-features=Vulkan; fi";
             qqProcess = guest(cmd).start();
             qqRunning = true;
             watch(qqProcess, false);
