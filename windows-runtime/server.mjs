@@ -609,7 +609,6 @@ async function attachChatGPTImages(current, images) {
 }
 
 async function attachDoubaoImages(current, files) {
-  await withTempImageFiles([], async () => {});
   const evidence = 'img[src^="blob:" i],[class*="file-preview" i],[class*="uploaded-file" i],[class*="attachment" i],[data-testid*="file" i]';
   const baseline = await current.locator(evidence).count().catch(() => 0);
   const upload = current.locator('button:has(svg path[d*="M17.3977"]):visible').first();
