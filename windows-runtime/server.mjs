@@ -495,7 +495,8 @@ async function handle(req, res) {
     return sendJson(res, 200, { status: "ok", runtime: "windows-local", provider: selectedProvider, provider_page_ready: ready });
   }
   if (req.method === "GET" && url.pathname === "/api/runtime/config") {
-    return sendJson(res, 200, { api_key: config.apiKey, base_url: "http://" + HOST + ":" + PORT + "/v1" });
+    if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Runtime configuration is available only on this device");
+    return sendJson(res, 200, { api_key: config.apiKey, base_url: "http://127.0.0.1:" + PORT + "/v1" });
   }
   if (req.method === "GET" && url.pathname === "/api/runtime/network") {
     if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Network settings are available only on this device");
