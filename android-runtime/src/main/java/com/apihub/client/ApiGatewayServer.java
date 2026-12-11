@@ -33,7 +33,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         if (providerSession == null || !providerSession.isProviderPageReady()) return false;
         String provider = providerSession.getProviderId();
         return "chatgpt".equals(provider) || "deepseek".equals(provider) || "claude".equals(provider)
-            || "doubao".equals(provider) || "kimi".equals(provider) || "qwen".equals(provider);
+            || "doubao".equals(provider) || "kimi".equals(provider) || "qwen".equals(provider) || "gemini".equals(provider);
     }
 
     private void sendPrompt(String requestId, String prompt, ProviderSessionWebView.StreamCallback callback) {
@@ -170,7 +170,38 @@ public final class ApiGatewayServer extends NanoHTTPD {
         } catch (Exception imageError) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", imageError.getMessage());
         }
-        String prompt = buildPrompt(messages, tools);
+        Object toolChoice = request.opt("tool_choice");
+        if (toolChoice == null || JSONObject.NULL.equals(toolChoice)) toolChoice = "auto";
+        if (!(toolChoice instanceof String) && !(toolChoice instanceof JSONObject)) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Unsupported tool_choice format");
+        }
+        String choiceMode = toolChoice instanceof String ? (String) toolChoice : "function";
+        if (!"auto".equals(choiceMode) && !"none".equals(choiceMode) && !"required".equals(choiceMode) && !"function".equals(choiceMode)) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Only tool_choice auto, none, required or a named function are supported");
+        }
+        if ("function".equals(choiceMode)) {
+            JSONObject fnChoice = ((JSONObject) toolChoice).optJSONObject("function");
+            String chosenName = fnChoice == null ? "" : fnChoice.optString("name", "");
+            if (chosenName.isEmpty()) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "tool_choice function.name is required");
+            boolean found = false;
+            for (int i = 0; i < tools.length(); i++) {
+                JSONObject tool = tools.optJSONObject(i);
+                if (tool != null && chosenName.equals(tool.optJSONObject("function") == null ? "" : tool.optJSONObject("function").optString("name"))) found = true;
+            }
+            if (!found) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "tool_choice references an undeclared function");
+            JSONArray selected = new JSONArray();
+            for (int i = 0; i < tools.length(); i++) {
+                JSONObject tool = tools.optJSONObject(i);
+                if (tool != null && chosenName.equals(tool.optJSONObject("function").optString("name"))) selected.put(tool);
+            }
+            tools = selected;
+        }
+        if ("none".equals(choiceMode)) tools = new JSONArray();
+        if (tools.length() > 0) {
+            try { validateToolDefinitions(tools); }
+            catch (Exception validationError) { return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", validationError.getMessage()); }
+        }
+        String prompt = buildPrompt(messages, tools, choiceMode);
         if (prompt == null) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
                 "Only supported system, user, assistant and tool messages are accepted; image input requires an image-capable provider upload adapter");
@@ -204,7 +235,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             Thread.currentThread().interrupt();
             return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Request interrupted while waiting in queue");
         }
-        if (tools.length() > 0) return completeToolChat(requestId, prompt, tools, request.optBoolean("stream", false), images);
+        if (tools.length() > 0) return completeToolChat(requestId, prompt, tools, request.optBoolean("stream", false), images, choiceMode);
         if (images.length() > 0) return completeImageChat(requestId, prompt, images, request.optBoolean("stream", false));
         if (request.optBoolean("stream", false)) return streamChat(requestId, prompt);
         return completeChat(requestId, prompt);
@@ -339,7 +370,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         return images;
     }
 
-    private String buildPrompt(JSONArray messages, JSONArray tools) {
+    private String buildPrompt(JSONArray messages, JSONArray tools, String toolChoice) {
         if (messages == null || messages.length() == 0) return "";
         StringBuilder system = new StringBuilder();
         StringBuilder toolResults = new StringBuilder();
@@ -393,8 +424,11 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 valid.put(tool);
             }
             if (system.length() > 0) system.append("\n\n");
-            system.append("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\"tool_calls\":[{\"id\":\"call_unique_id\",\"type\":\"function\",\"function\":{\"name\":\"tool_name\",\"arguments\":\"JSON string\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: ")
-                .append(valid.toString());
+            String requirement = "required".equals(toolChoice) || "function".equals(toolChoice)
+                ? " You MUST call at least one tool and must not answer with ordinary prose."
+                : " If no tool is needed, answer normally.";
+            system.append("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\"tool_calls\":[{\"id\":\"call_unique_id\",\"type\":\"function\",\"function\":{\"name\":\"tool_name\",\"arguments\":\"JSON string\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls.")
+                .append(requirement).append(" Tool definitions: ").append(valid.toString());
         }
         if (!latestUser.trim().isEmpty() && toolResults.length() == 0) {
             if (system.length() > 0) system.append("\n\n");
@@ -404,7 +438,70 @@ public final class ApiGatewayServer extends NanoHTTPD {
         return system.toString();
     }
 
-    private JSONArray extractToolCalls(String answer, JSONArray tools) throws Exception {
+    private void validateToolDefinitions(JSONArray tools) throws Exception {
+        java.util.HashSet<String> names = new java.util.HashSet<>();
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject tool = tools.optJSONObject(i);
+            JSONObject fn = tool == null ? null : tool.optJSONObject("function");
+            String name = fn == null ? "" : fn.optString("name", "");
+            JSONObject schema = fn == null ? null : fn.optJSONObject("parameters");
+            if (tool == null || !"function".equals(tool.optString("type")) || !name.matches("[A-Za-z0-9_-]{1,64}") || schema == null || !"object".equals(schema.optString("type"))) {
+                throw new Exception("Each tool must be a named function with an object JSON schema in function.parameters");
+            }
+            if (!names.add(name)) throw new Exception("Function tool names must be unique");
+        }
+    }
+
+    private void validateToolSchema(Object value, JSONObject schema, String path) throws Exception {
+        String type = schema.optString("type", "");
+        boolean valid = "object".equals(type) ? value instanceof JSONObject
+            : "array".equals(type) ? value instanceof JSONArray
+            : "string".equals(type) ? value instanceof String
+            : "integer".equals(type) ? value instanceof Number && ((Number) value).doubleValue() % 1 == 0
+            : "number".equals(type) ? value instanceof Number
+            : "boolean".equals(type) ? value instanceof Boolean
+            : "null".equals(type) ? value == JSONObject.NULL : true;
+        if (!valid) throw new Exception("Tool argument " + path + " must be " + (type.isEmpty() ? "valid" : type));
+        JSONArray enumeration = schema.optJSONArray("enum");
+        if (enumeration != null) {
+            boolean found = false;
+            for (int i = 0; i < enumeration.length(); i++) if (String.valueOf(enumeration.opt(i)).equals(String.valueOf(value))) found = true;
+            if (!found) throw new Exception("Tool argument " + path + " is not an allowed enum value");
+        }
+        if (value instanceof JSONObject) {
+            JSONObject object = (JSONObject) value;
+            JSONObject properties = schema.optJSONObject("properties");
+            JSONArray required = schema.optJSONArray("required");
+            if (required != null) for (int i = 0; i < required.length(); i++) if (!object.has(required.optString(i))) throw new Exception("Missing required tool argument: " + path + "." + required.optString(i));
+            java.util.Iterator<String> keys = object.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if (properties != null && properties.has(key)) validateToolSchema(object.opt(key), properties.getJSONObject(key), path + "." + key);
+                else if (schema.optBoolean("additionalProperties") == false && schema.has("additionalProperties")) throw new Exception("Unknown tool argument: " + path + "." + key);
+                else if (schema.opt("additionalProperties") instanceof JSONObject) validateToolSchema(object.opt(key), schema.getJSONObject("additionalProperties"), path + "." + key);
+            }
+        }
+        if (value instanceof JSONArray) {
+            JSONArray array = (JSONArray) value;
+            if (schema.has("minItems") && array.length() < schema.optInt("minItems")) throw new Exception("Too few items in " + path);
+            if (schema.has("maxItems") && array.length() > schema.optInt("maxItems")) throw new Exception("Too many items in " + path);
+            JSONObject items = schema.optJSONObject("items");
+            if (items != null) for (int i = 0; i < array.length(); i++) validateToolSchema(array.opt(i), items, path + "[" + i + "]");
+        }
+        if (value instanceof String) {
+            String string = (String) value;
+            if (schema.has("minLength") && string.length() < schema.optInt("minLength")) throw new Exception("Tool argument " + path + " is too short");
+            if (schema.has("maxLength") && string.length() > schema.optInt("maxLength")) throw new Exception("Tool argument " + path + " is too long");
+            if (schema.has("pattern") && !java.util.regex.Pattern.compile(schema.optString("pattern")).matcher(string).find()) throw new Exception("Tool argument " + path + " has an invalid format");
+        }
+        if (value instanceof Number) {
+            double number = ((Number) value).doubleValue();
+            if (schema.has("minimum") && number < schema.optDouble("minimum")) throw new Exception("Tool argument " + path + " is below minimum");
+            if (schema.has("maximum") && number > schema.optDouble("maximum")) throw new Exception("Tool argument " + path + " exceeds maximum");
+        }
+    }
+
+    private JSONArray extractToolCalls(String answer, JSONArray tools, String toolChoice) throws Exception {
         java.util.HashSet<String> allowed = new java.util.HashSet<>();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject fn = tools.optJSONObject(i) == null ? null : tools.optJSONObject(i).optJSONObject("function");
@@ -432,6 +529,14 @@ public final class ApiGatewayServer extends NanoHTTPD {
             Object argsValue = fn == null ? call.opt("arguments") : fn.opt("arguments");
             JSONObject args = argsValue instanceof JSONObject ? (JSONObject) argsValue
                 : new JSONObject(argsValue == null ? "{}" : String.valueOf(argsValue));
+            JSONObject definition = null;
+            for (int j = 0; j < tools.length(); j++) {
+                JSONObject candidateTool = tools.optJSONObject(j);
+                JSONObject candidateFn = candidateTool == null ? null : candidateTool.optJSONObject("function");
+                if (candidateFn != null && name.equals(candidateFn.optString("name"))) definition = candidateFn;
+            }
+            if (definition == null) throw new Exception("Model returned an undeclared tool: " + name);
+            validateToolSchema(args, definition.getJSONObject("parameters"), "arguments");
             JSONObject normalizedFn = new JSONObject();
             normalizedFn.put("name", name);
             normalizedFn.put("arguments", args.toString());
@@ -441,6 +546,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             normalized.put("function", normalizedFn);
             result.put(normalized);
         }
+        if (result.length() == 0 && ("required".equals(toolChoice) || "function".equals(toolChoice))) throw new Exception("The model did not return the required tool call");
         return result;
     }
 
@@ -470,7 +576,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         } finally { chatSemaphore.release(); }
     }
 
-    private Response completeToolChat(String requestId, String prompt, JSONArray tools, boolean stream, JSONArray images) {
+    private Response completeToolChat(String requestId, String prompt, JSONArray tools, boolean stream, JSONArray images, String toolChoice) {
         try {
             CountDownLatch done = new CountDownLatch(1);
             StringBuilder text = new StringBuilder();
@@ -487,7 +593,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
             String answer;
             synchronized (text) { answer = text.toString(); }
-            JSONArray calls = extractToolCalls(answer, tools);
+            JSONArray calls = extractToolCalls(answer, tools, toolChoice);
             JSONObject message = new JSONObject();
             JSONObject choice = new JSONObject();
             JSONArray choices = new JSONArray();
