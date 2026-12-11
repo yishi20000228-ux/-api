@@ -26,12 +26,15 @@ import java.util.concurrent.TimeUnit;
 public final class AstrBotRuntimeService extends Service {
     public static final String ACTION_START = "com.apihub.client.action.START_ASTRBOT";
     public static final String ACTION_STOP = "com.apihub.client.action.STOP_ASTRBOT";
+    public static final String ACTION_INSTALL = "com.apihub.client.action.INSTALL_ASTRBOT";
     private static final String CHANNEL = "api_hub_astrbot_runtime";
     private static final int NOTIFICATION_ID = 6199;
     private static volatile boolean running;
+    private static volatile boolean installing;
     private Process process;
 
     public static boolean isRunning() { return running; }
+    public static boolean isInstalling() { return installing; }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -49,6 +52,10 @@ public final class AstrBotRuntimeService extends Service {
             return START_NOT_STICKY;
         }
         startForeground(NOTIFICATION_ID, notification("正在检查 PRoot 运行环境…"));
+        if (intent != null && ACTION_INSTALL.equals(intent.getAction())) {
+            installAstrBot();
+            return START_NOT_STICKY;
+        }
         try {
             stopProcess();
             File files = getFilesDir();
@@ -57,11 +64,11 @@ public final class AstrBotRuntimeService extends Service {
             File proot = new File(nativeDir, "proot");
             File loader = new File(nativeDir, "loader");
             File bash = new File(rootfs, "bin/bash");
-            File uv = new File(rootfs, "root/.local/bin/uv");
-            File project = new File(rootfs, "root/AstrBot/main.py");
+            File astrbot = new File(rootfs, "root/.local/bin/astrbot");
+            File project = new File(rootfs, "root/AstrBot/.astrbot");
             if (!proot.isFile() || !proot.canExecute()) throw new IOException("缺少 Android ARM64 PRoot 可执行文件：libproot.so");
             if (!loader.isFile() || !loader.canRead()) throw new IOException("缺少 PRoot loader：libproot-loader.so");
-            if (!bash.isFile() || !uv.isFile() || !project.isFile()) throw new IOException("Ubuntu/AstrBot 环境未安装完整；请先完成运行环境部署。");
+            if (!bash.isFile() || !astrbot.isFile() || !project.isFile()) throw new IOException("Ubuntu/AstrBot 环境未安装完整；请先安装 AstrBot。");
             File temp = new File(files, "usr/tmp");
             if (!temp.exists() && !temp.mkdirs()) throw new IOException("无法创建 PRoot 临时目录");
             File log = new File(files, "astrbot-runtime.log");
@@ -69,10 +76,10 @@ public final class AstrBotRuntimeService extends Service {
                 proot.getAbsolutePath(), "--link2symlink", "-0", "-r", rootfs.getAbsolutePath(),
                 "-b", "/dev", "-b", "/proc", "-b", "/sys",
                 "-b", temp.getAbsolutePath() + ":/tmp", "-w", "/root",
-                "/usr/bin/env", "-i", "HOME=/root", "TERM=xterm-256color",
+                "/usr/bin/env", "-i", "HOME=/root", "TERM=xterm-256color", "ASTRBOT_ROOT=/root/AstrBot",
                 "PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 "PROOT_NO_SECCOMP=1", "PROOT_TMP_DIR=/tmp",
-                "/bin/bash", "-lc", "cd /root/AstrBot && exec /root/.local/bin/uv run --no-sync main.py"
+                "/bin/bash", "-lc", "cd /root/AstrBot && exec /root/.local/bin/astrbot run --port 6185"
             );
             builder.environment().put("LD_LIBRARY_PATH", new File(nativeDir, "lib").getAbsolutePath());
             builder.environment().put("PROOT_LOADER", loader.getAbsolutePath());
@@ -100,6 +107,58 @@ public final class AstrBotRuntimeService extends Service {
         }
     }
 
+
+    private void installAstrBot() {
+        installing = true;
+        try {
+            File files = getFilesDir();
+            File rootfs = new File(files, "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
+            File nativeDir = ensureProotRuntimeAssets();
+            File proot = new File(nativeDir, "proot");
+            File loader = new File(nativeDir, "loader");
+            if (!new File(rootfs, "bin/bash").isFile()) throw new IOException("请先安装 Ubuntu 运行环境");
+            File temp = new File(files, "usr/tmp");
+            if (!temp.exists() && !temp.mkdirs()) throw new IOException("无法创建 PRoot 临时目录");
+            File log = new File(files, "astrbot-runtime.log");
+            String command = "set -e; export PATH=/root/.local/bin:$PATH; "
+                + "apt-get update; apt-get install -y ca-certificates curl git; "
+                + "if [ ! -x /root/.local/bin/uv ]; then curl -LsSf https://astral.sh/uv/install.sh | sh; fi; "
+                + "if [ ! -x /root/.local/bin/astrbot ]; then /root/.local/bin/uv tool install astrbot --python 3.12; fi; "
+                + "mkdir -p /root/AstrBot; cd /root/AstrBot; "
+                + "/root/.local/bin/astrbot init --yes";
+            ProcessBuilder builder = new ProcessBuilder(
+                proot.getAbsolutePath(), "--link2symlink", "-0", "-r", rootfs.getAbsolutePath(),
+                "-b", "/dev", "-b", "/proc", "-b", "/sys",
+                "-b", temp.getAbsolutePath() + ":/tmp", "-w", "/root",
+                "/usr/bin/env", "-i", "HOME=/root", "TERM=xterm-256color",
+                "PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "PROOT_NO_SECCOMP=1", "PROOT_TMP_DIR=/tmp", "/bin/bash", "-lc", command
+            );
+            builder.environment().put("LD_LIBRARY_PATH", new File(nativeDir, "lib").getAbsolutePath());
+            builder.environment().put("PROOT_LOADER", loader.getAbsolutePath());
+            builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
+            builder.redirectErrorStream(true);
+            builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log));
+            Process child = builder.start();
+            process = child;
+            Thread watcher = new Thread(() -> {
+                int exit = -1;
+                try { exit = child.waitFor(); } catch (InterruptedException error) { Thread.currentThread().interrupt(); }
+                process = null;
+                installing = false;
+                appendLog("AstrBot 安装进程退出，exit=" + exit);
+                stopForeground(true);
+                stopSelf();
+            }, "api-hub-astrbot-installer");
+            watcher.setDaemon(true);
+            watcher.start();
+        } catch (Exception error) {
+            installing = false;
+            appendLog("AstrBot 安装失败：" + error.getMessage());
+            stopForeground(true);
+            stopSelf();
+        }
+    }
 
     private File ensureProotRuntimeAssets() throws Exception {
         File root = new File(getFilesDir(), "proot-runtime");
