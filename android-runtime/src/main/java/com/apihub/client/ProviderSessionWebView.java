@@ -96,7 +96,8 @@ public final class ProviderSessionWebView extends WebView {
         getSettings().setAllowContentAccess(false);
         getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         CookieManager.getInstance().setAcceptCookie(true);
-        // Some official federated sign-in flows require third-party cookies; they remain app-scoped.\n        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true);
+        // Some official federated sign-in flows require third-party cookies; they remain app-scoped.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true);
         addJavascriptInterface(new NativeCallbacks(), "ApiHubNative");
         setWebViewClient(new WebViewClient() {
             @Override
