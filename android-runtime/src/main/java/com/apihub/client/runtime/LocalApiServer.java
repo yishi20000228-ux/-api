@@ -19,7 +19,7 @@ final class LocalApiServer {
     static final int PORT = 4010;
     private static final int MAX_BODY = 1024 * 1024;
     private final Context context;
-    private final ExecutorService clients = Executors.newCachedThreadPool();
+    private final ExecutorService clients = Executors.newFixedThreadPool(8);
     private volatile boolean running;
     private ServerSocket server;
 
@@ -217,11 +217,13 @@ final class LocalApiServer {
         writeSse(out, sseChunk(id, model, created, new JSONObject().put("role", "assistant"), null));
         long deadline = System.currentTimeMillis() + 130000;
         String failure = "";
+        boolean completed = false;
         while (System.currentTimeMillis() < deadline) {
             String item = handle.next(1000);
             if (item == null) continue;
             if (ProviderWebViewController.StreamHandle.isTerminal(item)) {
                 failure = ProviderWebViewController.StreamHandle.terminalError(item);
+                completed = true;
                 break;
             }
             JSONObject delta = new JSONObject().put("content", item);
