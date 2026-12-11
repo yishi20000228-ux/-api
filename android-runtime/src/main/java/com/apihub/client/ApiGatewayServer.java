@@ -249,7 +249,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             if (!textError.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", textError.get());
             synchronized (answer) {
                 if (!input.trim().equals(answer.toString().trim())) {
-                    return jsonError(Response.Status.UNPROCESSABLE_ENTITY, "server_error",
+                    return jsonError(Response.Status.BAD_REQUEST, "server_error",
                         "Doubao did not reproduce the requested text exactly; refusing to generate altered speech");
                 }
             }
