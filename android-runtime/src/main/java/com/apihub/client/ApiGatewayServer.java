@@ -132,6 +132,14 @@ public final class ApiGatewayServer extends NanoHTTPD {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error",
                 "Tool calling is not supported by the current website UI adapter");
         }
+        String[] unsupported = {"temperature", "top_p", "max_tokens", "max_completion_tokens",
+            "stop", "presence_penalty", "frequency_penalty", "logit_bias", "response_format", "seed", "n"};
+        for (String parameter : unsupported) {
+            if (request.has(parameter)) {
+                return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter",
+                    "Parameter '" + parameter + "' is not supported by the current website UI adapter");
+            }
+        }
 
         String requestId = "chatcmpl-" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
         if (request.optBoolean("stream", false)) return streamChat(requestId, prompt);
@@ -246,7 +254,6 @@ public final class ApiGatewayServer extends NanoHTTPD {
         JSONObject message = new JSONObject();
         JSONObject choice = new JSONObject();
         JSONArray choices = new JSONArray();
-        JSONObject usage = new JSONObject();
         try {
             message.put("role", "assistant");
             message.put("content", answer);
@@ -259,10 +266,6 @@ public final class ApiGatewayServer extends NanoHTTPD {
             root.put("created", System.currentTimeMillis() / 1000L);
             root.put("model", MODEL_ID);
             root.put("choices", choices);
-            usage.put("prompt_tokens", Math.max(1, answer.length() / 4));
-            usage.put("completion_tokens", Math.max(1, answer.length() / 4));
-            usage.put("total_tokens", Math.max(1, answer.length() / 2));
-            root.put("usage", usage);
         } catch (Exception ignored) {}
         return root;
     }
