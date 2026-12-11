@@ -72,10 +72,11 @@ if ($secretsChanged) {
 }
 Write-Host "API Hub client key (use this in UI, Android and port 4010): $($envValues['API_HUB_KEY'])" -ForegroundColor Cyan
 
-# Start the optional browser-session adapter only when at least one verified model is configured.
-if (-not [string]::IsNullOrWhiteSpace($envValues["TFG_MODELS"])) {
+# Start the web-session adapter when explicitly enabled. The config generator
+# discovers authorized model IDs from its real /v1/models endpoint.
+if ($envValues["TFG_ENABLED"] -match "^(?i:true|1|yes)$") {
     if (-not (Get-Command token-free-gateway -ErrorAction SilentlyContinue)) {
-        throw "TFG_MODELS is configured, but Token-Free Gateway is not installed. Run .\\scripts\\setup-web-gateway.ps1 first."
+        throw "Token-Free Gateway is enabled but not installed. Run .\\scripts\\setup-web-gateway.ps1 first."
     }
     if ([string]::IsNullOrWhiteSpace($envValues["TFG_API_KEY"])) {
         $envValues["TFG_API_KEY"] = New-LocalSecret
@@ -86,6 +87,15 @@ if (-not [string]::IsNullOrWhiteSpace($envValues["TFG_MODELS"])) {
     $env:TFG_API_KEY = $envValues["TFG_API_KEY"]
     token-free-gateway start
     if ($LASTEXITCODE -ne 0) { throw "Token-Free Gateway failed to start. Check Chrome and its local logs." }
+    $tfgReady = $false
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        try {
+            $null = Invoke-RestMethod -Uri "http://127.0.0.1:3456/health" -TimeoutSec 2
+            $tfgReady = $true
+            break
+        } catch { Start-Sleep -Seconds 1 }
+    }
+    if (-not $tfgReady) { throw "Token-Free Gateway did not become ready on 127.0.0.1:3456." }
 }
 
 python "scripts/generate_config.py"
