@@ -98,3 +98,14 @@ The k6 profile sends a fixed arrival rate instead of waiting for previous reques
 The gateway CORS allowlist is configured by `CORS_ORIGINS`. Add exact origins only when browser clients call port 4010 directly. Nginx serves the PWA same-origin and allows only `http://localhost` for the Capacitor Android WebView; it does not reflect arbitrary Origin headers.
 
 Ports bind to 127.0.0.1 by default. For Android or other clients on a trusted private Wi-Fi, set `UI_BIND_ADDRESS=0.0.0.0` for the UI and/or `API_BIND_ADDRESS=0.0.0.0` for the gateway on port 4010. Port 4000 remains localhost-only. Restrict access with the Windows private-network firewall and use only a trusted LAN. HTTP sends the key unencrypted; never expose these ports to the public internet.
+
+
+## Web-session adapters (websites to API)
+
+API Hub can route model aliases through a local Token-Free Gateway instance. This is a protocol-conversion backend, not a chat UI. Configure the local adapter after authorizing the desired accounts:
+
+- `TFG_BASE_URL=http://host.docker.internal:3456/v1`
+- `TFG_API_KEY=<local gateway key>`
+- `TFG_MODELS=<comma-separated exact IDs from TFG /v1/models>`
+
+The config generator creates `web-<model-id>` aliases and routes them through LiteLLM. Clients continue to use the normal API Hub endpoint `http://127.0.0.1:4010/v1` with `API_HUB_KEY`. Never expose Chrome CDP (9222); keep TFG on loopback. Setup and platform limitations: [WEB-TO-API-GATEWAY.md](WEB-TO-API-GATEWAY.md).
