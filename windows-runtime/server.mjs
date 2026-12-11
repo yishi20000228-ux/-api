@@ -172,6 +172,10 @@ async function resetProviderConversation() {
   if (!idPatterns[provider]) throw new Error("当前服务商暂不支持安全删除会话");
   const match = oldUrl.match(idPatterns[provider]);
   const oldId = match?.[1] || "";
+  if (!oldId) {
+    const existingMessages = provider === "deepseek" ? ".ds-markdown" : provider === "claude" ? "div.font-claude-response,[data-is-streaming]" : "[data-message-author-role=user],[data-message-author-role=assistant]";
+    if (await current.locator(existingMessages).count().catch(() => 0)) throw new Error("无法识别当前网页会话 ID，但页面已有聊天内容；为避免留下旧上下文，已停止重置");
+  }
   if (oldId) {
     const deleted = await current.evaluate(async ({ oldId, oldUrl }) => {
       const visible = el => !!el && el.getClientRects().length > 0;
@@ -225,6 +229,7 @@ async function resetProviderConversation() {
       ? "div[data-testid=chat-input] [contenteditable=true]:visible,[contenteditable=true]:visible,textarea:visible"
       : "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible";
   await current.locator(composer).first().waitFor({ state: "visible", timeout: 30000 });
+  if (idPatterns[provider].test(current.url())) throw new Error("新会话校验失败：服务商仍打开一个带会话 ID 的页面");
   if (oldId && current.url().includes(oldId)) throw new Error("新会话校验失败：页面仍指向旧会话");
   return { reset: true, ok: true, provider, deleted: !!oldId, url: current.url() };
 }
