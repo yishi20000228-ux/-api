@@ -602,9 +602,9 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
               wsUrl: "ws://127.0.0.1:6199/ws"
             });
             if (sync.consentRequired) {
-              message.textContent = sync.message + " 正在打开 SnowLuma 协议页面。";
-              try { await plugin.openPersonalQQConsole({ port: current.webUiPort || 5099 }); } catch (_) {}
-              message.textContent = sync.message + " 请在刚打开的协议页面完成确认，然后点击“检查连接”继续。";
+              $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
+              $("#qq-snowluma-consent").hidden = false;
+              message.textContent = sync.message + " 请先阅读上方协议内容，再明确确认。";
               break;
             }
             if (sync.waitingForQrLogin) {
@@ -726,6 +726,12 @@ $("#qq-check-status")?.addEventListener("click", async () => {
     $("#qq-protocol-port").value = String(protocol.port || port);
     $("#qq-status").textContent = astrbot.onebotConnected ? "OneBot 已连接" : (astrbot.available && protocol.available ? "控制台可访问" : "部分服务未启动");
     const bridgeState = astrbot.onebotConnected ? "AstrBot 日志已确认 OneBot v11 适配器连接" : (astrbot.onebotListener ? "6199 端口正在监听，但尚未发现协议端连接日志" : "6199 端口未监听");
+    if (sync?.consentRequired) {
+      $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
+      $("#qq-snowluma-consent").hidden = false;
+    } else if (sync?.ok) {
+      $("#qq-snowluma-consent").hidden = true;
+    }
     const syncState = sync?.consentRequired ? sync.message
       : sync?.waitingForQrLogin ? sync.message
       : sync?.ok ? sync.message
@@ -882,6 +888,26 @@ $("#qq-snowluma-start")?.addEventListener("click", async () => {
     $("#qq-protocol-area")?.classList.add("active");
   } catch (error) { $("#qq-message").textContent = error.message || "SnowLuma 启动失败"; }
   finally { button.disabled = false; }
+});
+$("#qq-snowluma-consent")?.addEventListener("click", async () => {
+  const button = $("#qq-snowluma-consent");
+  const plugin = providerPlugin();
+  button.disabled = true;
+  try {
+    const port = Number($("#qq-protocol-port")?.value || 5099);
+    const accepted = await plugin.acceptSnowLumaAgreements({ port });
+    $("#qq-message").textContent = accepted.message || "协议确认已记录，正在继续自动配置。";
+    const sync = await plugin.syncSnowLumaOneBot({ port, wsUrl: "ws://127.0.0.1:6199/ws" });
+    if (sync.ok) {
+      button.hidden = true;
+      $("#qq-message").textContent = sync.message || "OneBot 已配置。";
+    } else {
+      if (sync.consentRequired) $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
+      $("#qq-message").textContent = sync.message || "协议已确认，但账号或连接仍未就绪。";
+    }
+  } catch (error) {
+    $("#qq-message").textContent = error.message || "SnowLuma 协议确认失败";
+  } finally { button.disabled = false; }
 });
 $("#qq-snowluma-stop")?.addEventListener("click", async () => {
   try {
