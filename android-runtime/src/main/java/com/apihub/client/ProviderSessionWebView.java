@@ -242,13 +242,17 @@ public final class ProviderSessionWebView extends WebView {
             return;
         }
         streams.put(requestId, callback);
+        callback.onResponse(200);
         String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
             + "let observer=null,timer=null,stableTimer=null,lastText='',started=false,finished=false;"
+            + "const before=[...document.querySelectorAll('[data-message-author-role=assistant]')];"
+            + "const previous=before.length?before[before.length-1]:null;"
             + "const finish=(error)=>{if(finished)return;finished=true;if(observer)observer.disconnect();"
             + "clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
             + "ApiHubNative.onStreamDone(id,error||'');};"
             + "const readText=()=>{const nodes=[...document.querySelectorAll('[data-message-author-role=assistant]')];"
-            + "return nodes.length?String(nodes[nodes.length-1].innerText||'').trim():'';};"
+            + "if(!nodes.length||nodes[nodes.length-1]===previous)return '';"
+            + "return String(nodes[nodes.length-1].innerText||'').trim();};"
             + "const stopButton=()=>document.querySelector('button[data-testid=stop-button],button[aria-label*=Stop]');"
             + "const check=()=>{if(finished)return;const text=readText();"
             + "if(text&&text.length>=lastText.length){const delta=text.slice(lastText.length);"
