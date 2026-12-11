@@ -11,6 +11,9 @@ import android.os.IBinder;
 public final class ApiRuntimeService extends Service {
     private static final String CHANNEL = "api_hub_local_api";
     private LocalApiServer server;
+    private static volatile boolean running;
+
+    public static boolean isRunning() { return running; }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -26,9 +29,10 @@ public final class ApiRuntimeService extends Service {
             .setOngoing(true)
             .build();
         startForeground(4010, notification);
-        try { server.start(); }
+        try { server.start(); running = true; }
         catch (Exception error) {
             android.util.Log.e("ApiHubRuntime", "Could not start local API server", error);
+            running = false;
             stopSelf();
         }
     }
@@ -38,6 +42,7 @@ public final class ApiRuntimeService extends Service {
     }
 
     @Override public void onDestroy() {
+        running = false;
         if (server != null) server.stop();
         super.onDestroy();
     }
