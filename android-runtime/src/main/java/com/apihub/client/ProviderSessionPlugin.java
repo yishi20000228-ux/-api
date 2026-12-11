@@ -30,6 +30,7 @@ public class ProviderSessionPlugin extends Plugin {
     private static volatile FrameLayout parkingHost;
     private Dialog qqConsoleDialog;
     private Dialog personalQQDialog;
+    private Dialog linuxDesktopDialog;
 
     public static ProviderSessionWebView getActiveSession() {
         return activeSession;
@@ -695,8 +696,8 @@ public class ProviderSessionPlugin extends Plugin {
             if (status < 200 || status >= 400) { call.reject("noVNC 桌面返回 HTTP " + status, null); return; }
             getActivity().runOnUiThread(() -> {
                 try {
-                    if (personalQQDialog != null && personalQQDialog.isShowing()) {
-                        personalQQDialog.show(); call.resolve(new JSObject()); return;
+                    if (linuxDesktopDialog != null && linuxDesktopDialog.isShowing()) {
+                        linuxDesktopDialog.show(); call.resolve(new JSObject()); return;
                     }
                     LinearLayout layout = new LinearLayout(getActivity());
                     layout.setOrientation(LinearLayout.VERTICAL);
@@ -721,11 +722,11 @@ public class ProviderSessionPlugin extends Plugin {
                     layout.addView(desktop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
                     Button close = new Button(getActivity()); close.setText("返回 API Hub");
                     layout.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                    personalQQDialog = new Dialog(getActivity()); personalQQDialog.setContentView(layout); personalQQDialog.setCancelable(true);
-                    personalQQDialog.setOnDismissListener(ignored -> { desktop.stopLoading(); desktop.destroy(); personalQQDialog = null; });
-                    close.setOnClickListener(view -> personalQQDialog.dismiss());
-                    personalQQDialog.show();
-                    personalQQDialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    linuxDesktopDialog = new Dialog(getActivity()); linuxDesktopDialog.setContentView(layout); linuxDesktopDialog.setCancelable(true);
+                    linuxDesktopDialog.setOnDismissListener(ignored -> { desktop.stopLoading(); desktop.destroy(); linuxDesktopDialog = null; });
+                    close.setOnClickListener(view -> linuxDesktopDialog.dismiss());
+                    linuxDesktopDialog.show();
+                    linuxDesktopDialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                         (int)(getActivity().getResources().getDisplayMetrics().heightPixels * 0.90f));
                     desktop.loadUrl("http://127.0.0.1:6081/vnc.html?autoconnect=true&resize=remote");
                     call.resolve(new JSObject());
