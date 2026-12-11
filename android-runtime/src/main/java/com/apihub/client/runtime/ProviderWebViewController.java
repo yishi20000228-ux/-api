@@ -198,7 +198,7 @@ public final class ProviderWebViewController {
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 pageUrl = url == null ? "" : url;
-                if (url == null || !url.startsWith("https://chatgpt.com/")) {
+                if (url == null || !url.startsWith("https://chatgpt.com")) {
                     view.removeJavascriptInterface("ApiHubNative");
                 }
             }
@@ -220,7 +220,7 @@ public final class ProviderWebViewController {
         overlay.setVisibility(View.GONE);
     }
 
-    private final class NativeCallbacks {
+    public final class NativeCallbacks {
         @JavascriptInterface public void onDelta(String delta) {
             StreamHandle handle = active;
             if (handle != null && delta != null && !delta.isEmpty()) handle.delta(delta);
