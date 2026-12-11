@@ -307,36 +307,34 @@ public final class ApiGatewayServer extends NanoHTTPD {
     private JSONArray extractImages(JSONArray messages) throws Exception {
         JSONArray images = new JSONArray();
         int totalBytes = 0;
-        if (messages == null) return images;
-        for (int i = 0; i < messages.length(); i++) {
-            JSONObject message = messages.optJSONObject(i);
-            if (message == null || !"user".equals(message.optString("role"))) continue;
-            Object content = message.opt("content");
-            if (!(content instanceof JSONArray)) continue;
-            JSONArray parts = (JSONArray) content;
-            for (int j = 0; j < parts.length(); j++) {
-                JSONObject part = parts.optJSONObject(j);
-                if (part == null || !"image_url".equals(part.optString("type"))) continue;
-                Object raw = part.opt("image_url");
-                String url = raw instanceof JSONObject ? ((JSONObject) raw).optString("url") : String.valueOf(raw);
-                if (url == null || !url.startsWith("data:image/")) throw new Exception("DeepSeek Vision currently accepts base64 data:image URLs only");
-                int comma = url.indexOf(',');
-                int semi = url.indexOf(';');
-                if (semi < 0 || comma < semi || !url.substring(semi, comma).equals(";base64")) throw new Exception("Image must be a base64 data URL");
-                String mime = url.substring(5, semi).toLowerCase(java.util.Locale.ROOT);
-                if (!"image/png".equals(mime) && !"image/jpeg".equals(mime) && !"image/webp".equals(mime) && !"image/gif".equals(mime))
-                    throw new Exception("Supported image formats: PNG, JPEG, WEBP and GIF");
-                String data = url.substring(comma + 1);
-                byte[] decoded;
-                try { decoded = android.util.Base64.decode(data, android.util.Base64.DEFAULT); }
-                catch (Exception e) { throw new Exception("Invalid base64 image data"); }
-                if (decoded.length == 0 || decoded.length > 10 * 1024 * 1024) throw new Exception("Each image must be between 1 byte and 10 MiB");
-                totalBytes += decoded.length;
-                if (totalBytes > 20 * 1024 * 1024) throw new Exception("Combined image payload must not exceed 20 MiB");
-                if (images.length() >= 4) throw new Exception("At most 4 images can be sent in one request");
-                JSONObject item = new JSONObject(); item.put("mime", mime); item.put("data", android.util.Base64.encodeToString(decoded, android.util.Base64.NO_WRAP));
-                images.put(item);
-            }
+        if (messages == null || messages.length() == 0) return images;
+        JSONObject lastMessage = messages.optJSONObject(messages.length() - 1);
+        if (lastMessage == null || !"user".equals(lastMessage.optString("role"))) return images;
+        Object content = lastMessage.opt("content");
+        if (!(content instanceof JSONArray)) return images;
+        JSONArray parts = (JSONArray) content;
+        for (int j = 0; j < parts.length(); j++) {
+            JSONObject part = parts.optJSONObject(j);
+            if (part == null || !"image_url".equals(part.optString("type"))) continue;
+            Object raw = part.opt("image_url");
+            String url = raw instanceof JSONObject ? ((JSONObject) raw).optString("url") : String.valueOf(raw);
+            if (url == null || !url.startsWith("data:image/")) throw new Exception("DeepSeek Vision currently accepts base64 data:image URLs only");
+            int comma = url.indexOf(',');
+            int semi = url.indexOf(';');
+            if (semi < 0 || comma < semi || !url.substring(semi, comma).equals(";base64")) throw new Exception("Image must be a base64 data URL");
+            String mime = url.substring(5, semi).toLowerCase(java.util.Locale.ROOT);
+            if (!"image/png".equals(mime) && !"image/jpeg".equals(mime) && !"image/webp".equals(mime) && !"image/gif".equals(mime))
+                throw new Exception("Supported image formats: PNG, JPEG, WEBP and GIF");
+            String data = url.substring(comma + 1);
+            byte[] decoded;
+            try { decoded = android.util.Base64.decode(data, android.util.Base64.DEFAULT); }
+            catch (Exception e) { throw new Exception("Invalid base64 image data"); }
+            if (decoded.length == 0 || decoded.length > 10 * 1024 * 1024) throw new Exception("Each image must be between 1 byte and 10 MiB");
+            totalBytes += decoded.length;
+            if (totalBytes > 20 * 1024 * 1024) throw new Exception("Combined image payload must not exceed 20 MiB");
+            if (images.length() >= 4) throw new Exception("At most 4 images can be sent in one request");
+            JSONObject item = new JSONObject(); item.put("mime", mime); item.put("data", android.util.Base64.encodeToString(decoded, android.util.Base64.NO_WRAP));
+            images.put(item);
         }
         return images;
     }
@@ -373,6 +371,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 if (system.length() > 0) system.append("\n\n");
                 system.append("System instructions: ").append(text);
             } else if ("user".equals(role)) {
+                toolResults.setLength(0);
                 latestUser = text;
             } else if ("tool".equals(role)) {
                 if (toolResults.length() > 0) toolResults.append("\n\n");
