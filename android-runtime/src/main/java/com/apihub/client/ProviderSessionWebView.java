@@ -292,6 +292,52 @@ public final class ProviderSessionWebView extends WebView {
         main.post(() -> evaluateJavascript(script, null));
     }
 
+    /** Send through the normal DeepSeek website UI; no private endpoint or challenge bypass. */
+    public void sendDeepSeekPrompt(String requestId, String prompt, StreamCallback callback) {
+        if (!"deepseek".equals(providerId) || !isProviderPageReady()) {
+            callback.onComplete("DeepSeek provider page is not ready");
+            return;
+        }
+        streams.put(requestId, callback);
+        callback.onResponse(200);
+        String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
+            + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
+            + "let observer=null,timer=null,stableTimer=null,lastText='',finished=false;"
+            + "const finish=(error)=>{if(finished)return;finished=true;if(error){const stop=stopButton();if(stop)stop.click();}"
+            + "if(observer)observer.disconnect();clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
+            + "ApiHubNative.onStreamDone(id,error||'');};"
+            + "const messages=()=>[...document.querySelectorAll('.ds-markdown,[class*=markdown]')]"
+            + ".filter(el=>!el.parentElement.closest('.ds-markdown,[class*=markdown]'))"
+            + ".filter(el=>!el.closest('[class*=think],details'));"
+            + "const stopButton=()=>document.querySelector('button[aria-label*=Stop i],[role=button][aria-label*=Stop i],button[title*=Stop i],[data-testid*=stop i]');"
+            + "const sendButton=()=>document.querySelector('button[aria-label*=Send i],[role=button][aria-label*=Send i],[role=button][data-state=enabled][aria-label*=send i],button[title*=Send i],div.ds-button.ds-button--primary[role=button]');"
+            + "const readText=()=>{const nodes=messages();return nodes.length?String(nodes[nodes.length-1].innerText||'').trim():'';};"
+            + "const check=()=>{if(finished)return;const text=readText();if(text&&text.length>=lastText.length){"
+            + "if(!text.startsWith(lastText)){finish('DeepSeek revised previously streamed text');return;}"
+            + "const delta=text.slice(lastText.length);if(delta){lastText=text;if(lastText.length>16777216){finish('Provider response exceeds 16 MiB');return;}"
+            + "ApiHubNative.onStreamChunk(id,delta);}"
+            + "if(!stopButton()){clearTimeout(stableTimer);stableTimer=setTimeout(()=>finish(''),1800);}else clearTimeout(stableTimer);}};"
+            + "try{const fresh=document.querySelector('[aria-label*=New chat i],[title*=New chat i],div._5a8ac7a');"
+            + "if(fresh)fresh.click();await new Promise(resolve=>setTimeout(resolve,600));"
+            + "const before=messages();const previous=before.length?before[before.length-1]:null;"
+            + "const input=document.querySelector('#chat-input,textarea,[contenteditable=true]');"
+            + "if(!input){finish('DeepSeek chat input is unavailable. Sign in or complete verification.');return;}"
+            + "input.focus();const value=" + JSONObject.quote(prompt) + ";"
+            + "if(input instanceof HTMLTextAreaElement){const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
+            + "setter.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}"
+            + "else{input.textContent=value;input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));}"
+            + "const send=sendButton();if(send)send.click();else input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));"
+            + "const readNew=()=>{const nodes=messages();if(!nodes.length||nodes[nodes.length-1]===previous)return '';return String(nodes[nodes.length-1].innerText||'').trim();};"
+            + "const update=()=>{const text=readNew();if(text&&text.length>=lastText.length){if(!text.startsWith(lastText)){finish('DeepSeek revised previously streamed text');return;}"
+            + "const delta=text.slice(lastText.length);if(delta){lastText=text;if(lastText.length>16777216){finish('Provider response exceeds 16 MiB');return;}ApiHubNative.onStreamChunk(id,delta);}"
+            + "if(!stopButton()){clearTimeout(stableTimer);stableTimer=setTimeout(()=>finish(''),1800);}else clearTimeout(stableTimer);}};"
+            + "observer=new MutationObserver(update);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});"
+            + "window.__apiHubDomAborters[id]=()=>{const stop=stopButton();if(stop)stop.click();finish('Request cancelled');};"
+            + "timer=setTimeout(()=>finish('DeepSeek response timed out after 180 seconds'),180000);update();"
+            + "}catch(e){finish(String(e&&e.message||e));}})();";
+        main.post(() -> evaluateJavascript(script, null));
+    }
+
     public void cancel(String requestId) {
         main.post(() -> evaluateJavascript(
             "window.__apiHubAborters&&window.__apiHubAborters[" + JSONObject.quote(requestId) + "]"
