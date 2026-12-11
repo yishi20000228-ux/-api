@@ -228,9 +228,9 @@ public final class ProviderSessionWebView extends WebView {
 
     private boolean isSafeRelativePath(String path) {
         if (path == null || !path.startsWith("/") || path.startsWith("//")
-                || path.contains("\\\\") || path.contains("://")) return false;
+                || path.indexOf((char) 92) >= 0 || path.contains("://")) return false;
         String decoded = android.net.Uri.decode(path);
-        if (decoded.startsWith("//") || decoded.contains("\\\\")) return false;
+        if (decoded.startsWith("//") || decoded.indexOf((char) 92) >= 0) return false;
         for (String segment : decoded.split("/")) {
             if ("..".equals(segment)) return false;
         }
