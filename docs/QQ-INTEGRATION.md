@@ -27,9 +27,12 @@ The API Hub desktop manager only launches the user-selected local distribution. 
 AstrBot's OneBot v11 adapter documentation: https://github.com/AstrBotDevs/AstrBot/blob/master/docs/zh/platform/aiocqhttp.md
 
 ## Android status
-- Android embeds the local protocol-client WebUI at `127.0.0.1:5099` and AstrBot WebUI at `127.0.0.1:6185` when those services already exist.
-- The PRoot Ubuntu bootstrap, AstrBot lifecycle service and personal QQ protocol-client provisioning are not yet integrated into the API Hub Android APK. The Android branch is not a self-contained personal QQ runtime yet.
-- The implementation research and verified upstream architecture are documented in [Android PRoot and personal QQ runtime research](ANDROID-PROOT-QQ-RESEARCH.md). The preferred path is an app-owned Android/NDK PRoot runtime based on the maintained AstrBot-for-Android architecture, not a generic Linux PRoot release or an external Termux dependency.
+- The Android branch now includes an app-owned PRoot runtime path. APK packaging resolves pinned ARM64 PRoot + loader + shared libraries from official Termux package artifacts and verifies SHA-256 before bundling them as generated assets.
+- The app can install a SHA-256-verified Ubuntu Noble ARM64 rootfs, install AstrBot with Python 3.12/uv, and manage its foreground process and local logs.
+- The app can download and verify the SnowLuma v2.4.2 full ARM64 archive, extract it inside Ubuntu, configure its WebUI to `5099`, preconfigure the OneBot reverse-WebSocket client to `ws://127.0.0.1:6199/ws`, and manage its foreground process.
+- The QQ page includes in-app runtime status and log viewing. Install order: Ubuntu → AstrBot → SnowLuma → start both services → open the embedded protocol WebUI.
+- Automatic attachment to the QQ native client and QR login are not implemented. SnowLuma's own local QQ setup remains manual; API Hub does not deploy native process hooks or inject code into QQ.
+- The implementation details, package pins and SHA-256 values are documented in [Android PRoot and personal QQ runtime research](ANDROID-PROOT-QQ-RESEARCH.md). No APK build or real-device acceptance has been run for this branch yet.
 
 ## Boundaries and operational notes
 - OneBot v11 is a bridge protocol, not a QQ login client.
