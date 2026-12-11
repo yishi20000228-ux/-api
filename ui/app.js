@@ -590,8 +590,6 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
       catch (_) {}
     }
     if (!desktopReady) throw new Error("noVNC 桌面未能在 21 秒内就绪。");
-    await plugin.startLinuxQQ();
-    $("#qq-status").textContent = "等待 QQ 扫码";
     if (state.compatProfileAvailable && plugin.snowLumaRuntimeStatus && plugin.startSnowLumaRuntime) {
       let protocol = await plugin.snowLumaRuntimeStatus();
       if (!protocol.installed) throw new Error("SnowLuma 尚未安装，无法启动个人 QQ 协议桥。");
@@ -665,7 +663,10 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
       }
     } else {
       message.textContent = "QQ 扫码桌面已打开，但没有检测到 SnowLuma 兼容启动配置；OneBot 桥接尚未启动。";
+      throw new Error("SnowLuma 兼容启动配置缺失，已停止后续 QQ 启动，避免只登录原版 QQ。");
     }
+    await plugin.startLinuxQQ();
+    $("#qq-status").textContent = "等待 QQ 扫码";
     await refreshAstrBotRuntimeStatus();
     await refreshSnowLumaRuntimeStatus();
   } catch (error) {
