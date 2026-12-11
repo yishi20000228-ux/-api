@@ -39,6 +39,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
     @Override
     public Response serve(IHTTPSession session) {
         String path = session.getUri();
+        if (path.startsWith("/api/v1/")) path = path.substring(4);
         String method = session.getMethod().name();
 
         if ("OPTIONS".equals(method)) {
