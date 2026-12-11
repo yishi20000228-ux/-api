@@ -1,3 +1,5 @@
+> **状态纠正**：本文描述的是仓库现存的旧版 API-key/Docker 架构，不是目标交付架构。Android 目前由 Capacitor 工作流生成，不能在手机本机独立提供网页会话 API。新目标和强制验收门槛见 [INDEPENDENT-RUNTIMES.md](INDEPENDENT-RUNTIMES.md)。在迁移完成前，请勿把旧 APK 宣称为独立 Android API 服务。
+
 # Architecture
 
 ## Runtime topology
