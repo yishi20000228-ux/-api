@@ -220,12 +220,21 @@ if "onNewIntent(Intent intent)" not in activity:
 
 # Copy the checked-in Android-owned API runtime into the Capacitor source tree.
 runtime_source = Path("android-runtime/src/main/java/com/apihub/client/runtime")
+runtime_plugin = Path("android-runtime/src/main/java/com/apihub/client/ApiRuntimePlugin.java")
+(java_dir / "ApiRuntimePlugin.java").write_text(runtime_plugin.read_text(encoding="utf-8"), encoding="utf-8")
 runtime_target = java_dir / "runtime"
 runtime_target.mkdir(parents=True, exist_ok=True)
 for source_file in runtime_source.glob("*.java"):
     (runtime_target / source_file.name).write_text(source_file.read_text(encoding="utf-8"), encoding="utf-8")
 
 # Start the local API service with the app; the service remains alive after the WebView closes.
+if "ApiRuntimePlugin.class" not in activity:
+    activity = activity.replace(
+        "registerPlugin(ShareReceiverPlugin.class);",
+        "registerPlugin(ShareReceiverPlugin.class);\\n        registerPlugin(ApiRuntimePlugin.class);",
+        1,
+    )
+
 if "ApiRuntimeService.class" not in activity:
     marker = "registerPlugin(ShareReceiverPlugin.class);"
     if marker not in activity:
