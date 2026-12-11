@@ -302,6 +302,10 @@ public final class ProviderSessionWebView extends WebView {
 
     /** Send through the normal DeepSeek website UI; no private endpoint or challenge bypass. */
     public void sendDeepSeekPrompt(String requestId, String prompt, StreamCallback callback) {
+        sendDeepSeekPrompt(requestId, prompt, new org.json.JSONArray(), callback);
+    }
+
+    public void sendDeepSeekPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback) {
         if (!"deepseek".equals(providerId) || !isProviderPageReady()) {
             callback.onComplete("DeepSeek provider page is not ready");
             return;
@@ -329,6 +333,14 @@ public final class ProviderSessionWebView extends WebView {
             + "try{const fresh=[...document.querySelectorAll('[aria-label*=\"New chat\" i],[title*=\"New chat\" i],div._5a8ac7a')].find(visible);"
             + "await new Promise(resolve=>setTimeout(resolve,300));"
             + "const before=messages();const previous=before.length?before[before.length-1]:null;"
+            + "const imageSpecs=" + images.toString() + ";"
+            + "if(imageSpecs.length){let fileInput=document.querySelector('input[type=file]');"
+            + "if(!fileInput){const attach=[...document.querySelectorAll('button,[role=button]')].find(el=>el.getClientRects().length>0&&/attach|upload|image|file|添加|上传|图片/i.test((el.getAttribute('aria-label')||'')+' '+(el.getAttribute('title')||'')+' '+(el.innerText||'')));if(attach)attach.click();"
+            + "for(let n=0;n<12&&!fileInput;n++){await new Promise(r=>setTimeout(r,250));fileInput=document.querySelector('input[type=file]');}}"
+            + "if(!fileInput){finish('DeepSeek image upload control is unavailable in the current page');return;}"
+            + "const transfer=new DataTransfer();for(let n=0;n<imageSpecs.length;n++){const spec=imageSpecs[n];const binary=atob(spec.data);const bytes=new Uint8Array(binary.length);for(let k=0;k<binary.length;k++)bytes[k]=binary.charCodeAt(k);"
+            + "const ext=spec.mime==='image/jpeg'?'jpg':spec.mime.split('/')[1];transfer.items.add(new File([bytes],'api-image-'+n+'.'+ext,{type:spec.mime}));}"
+            + "fileInput.files=transfer.files;fileInput.dispatchEvent(new Event('input',{bubbles:true}));fileInput.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,700));}"
             + "const input=[...document.querySelectorAll('#chat-input,textarea,[contenteditable=true]')].find(el=>el.getClientRects().length>0);"
             + "if(!input){finish('DeepSeek chat input is unavailable. Sign in or complete verification.');return;}"
             + "input.focus();const value=" + JSONObject.quote(prompt) + ";"
