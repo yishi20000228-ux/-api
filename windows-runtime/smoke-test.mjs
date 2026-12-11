@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Dpapi, isPlatformSupported } from "@primno/dpapi";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const serverPath = path.join(root, "server.mjs");
@@ -45,6 +46,9 @@ try {
   if (storedConfig.apiKey || typeof storedConfig.apiKeyProtected !== "string") {
     throw new Error("Windows API key was not stored as a DPAPI-protected value");
   }
+  if (!isPlatformSupported) throw new Error("Prebuilt Windows DPAPI binding is unavailable");
+  const recoveredKey = Dpapi.unprotectData(Buffer.from(storedConfig.apiKeyProtected, "base64"), null, "CurrentUser").toString("utf8");
+  if (recoveredKey !== config.api_key) throw new Error("DPAPI could not recover the local API key for the current Windows user");
 
   const unauthorized = await fetch(origin + "/v1/models");
   if (unauthorized.status !== 401) throw new Error("Unauthenticated model request was not rejected");
