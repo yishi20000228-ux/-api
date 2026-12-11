@@ -9,6 +9,9 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const serverPath = path.join(root, "server.mjs");
 const tempLocalAppData = await fs.mkdtemp(path.join(os.tmpdir(), "api-hub-smoke-"));
 const origin = "http://127.0.0.1:3456";
+const legacyKey = "sk-local-" + "L".repeat(43);
+await fs.mkdir(path.join(tempLocalAppData, "APIHub"), { recursive: true });
+await fs.writeFile(path.join(tempLocalAppData, "APIHub", "config.json"), JSON.stringify({ apiKey: legacyKey }), "utf8");
 const child = spawn(process.execPath, [serverPath], {
   cwd: root,
   env: { ...process.env, LOCALAPPDATA: tempLocalAppData, API_HUB_SKIP_BROWSER: "1" },
@@ -39,8 +42,8 @@ try {
   const configResponse = await fetch(origin + "/api/runtime/config");
   if (!configResponse.ok) throw new Error("Runtime config endpoint failed");
   const config = await configResponse.json();
-  if (typeof config.api_key !== "string" || !config.api_key.startsWith("sk-local-")) {
-    throw new Error("Local API key was not generated");
+  if (config.api_key !== legacyKey) {
+    throw new Error("Existing local API key was not preserved during DPAPI migration");
   }
   const storedConfig = JSON.parse(await fs.readFile(path.join(tempLocalAppData, "APIHub", "config.json"), "utf8"));
   if (storedConfig.apiKey || typeof storedConfig.apiKeyProtected !== "string") {
