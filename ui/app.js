@@ -508,15 +508,33 @@ $("#onebot-copy-url")?.addEventListener("click", async () => {
 });
 $("#qq-one-click-start")?.addEventListener("click", async () => {
   const button = $("#qq-one-click-start");
-  const message = $("#qq-message");
   const plugin = providerPlugin();
-  if (!isNative() || !plugin?.linuxQQDesktopStatus || !plugin?.installLinuxQQDesktop || !plugin?.startLinuxDesktop || !plugin?.startLinuxQQ || !plugin?.openLinuxQQDesktop) {
+  const message = $("#qq-message");
+  if (!isNative() || !plugin?.linuxQQDesktopStatus || !plugin?.openLinuxQQDesktop) {
     message.textContent = "Linux QQ 桌面需要在 API Hub Android App 中运行。";
     return;
   }
   button.disabled = true;
   const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
   try {
+    if (plugin.astrBotRuntimeStatus && plugin.startAstrBotRuntime) {
+      let runtime = await plugin.astrBotRuntimeStatus();
+      if (!runtime.astrbotAvailable) throw new Error("请先安装 AstrBot，再使用一键扫码流程。");
+      if (!runtime.running) {
+        message.textContent = "正在启动 AstrBot，并自动配置本机 OneBot v11 服务端…";
+        await plugin.startAstrBotRuntime();
+        let ready = false;
+        for (let i = 0; i < 90; i++) {
+          await wait(1000);
+          runtime = await plugin.astrBotRuntimeStatus();
+          if (runtime.running) {
+            const status = await plugin.qqConsoleStatus();
+            if (status.available && status.onebotListener) { ready = true; break; }
+          }
+        }
+        if (!ready) throw new Error("AstrBot 未能在 90 秒内启动 OneBot 6199 服务。请查看 AstrBot 日志。");
+      }
+    }
     let state = await plugin.linuxQQDesktopStatus();
     if (!state.ubuntuAvailable) throw new Error("请先完成 Ubuntu 与 PRoot 初始化。");
     if (!state.qqInstalled || !state.desktopReady) {
@@ -534,8 +552,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
       }
       if (!done) throw new Error("安装超过 12 分钟仍未完成。可查看本机安装日志后重试。");
     }
-    message.textContent = "正在启动 Linux 图形桌面…";
-    await plugin.startLinuxDesktop();
+    if (!state.desktopRunning) await plugin.startLinuxDesktop();
     let desktopReady = false;
     for (let i = 0; i < 30; i++) {
       await wait(700);
@@ -545,7 +562,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
     if (!desktopReady) throw new Error("noVNC 桌面未能在 21 秒内就绪。");
     await plugin.startLinuxQQ();
     $("#qq-status").textContent = "等待 QQ 扫码";
-    message.textContent = "Linux QQ 已启动。请在当前内嵌桌面中使用手机 QQ 扫码登录；登录成功后返回 API Hub。";
+    message.textContent = "Linux QQ 已启动。请在当前内嵌桌面中使用手机 QQ 扫码登录；AstrBot 与 OneBot 6199 服务端已自动准备。协议端原生桥接仍需完成其授权配置，扫码成功不代表消息链路已连通。";
     await refreshAstrBotRuntimeStatus();
     await refreshSnowLumaRuntimeStatus();
   } catch (error) {
