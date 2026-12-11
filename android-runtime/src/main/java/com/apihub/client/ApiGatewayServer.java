@@ -174,7 +174,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         try {
             if (!done.await(190, TimeUnit.SECONDS)) {
                 providerSession.cancel(requestId);
-                return jsonError(Response.Status.GATEWAY_TIMEOUT, "server_error", "Provider response timed out");
+                return jsonError(Response.Status.REQUEST_TIMEOUT, "server_error", "Provider response timed out");
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
