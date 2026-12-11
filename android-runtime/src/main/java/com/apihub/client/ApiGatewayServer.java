@@ -198,6 +198,9 @@ public final class ApiGatewayServer extends NanoHTTPD {
             tools = selected;
         }
         if ("none".equals(choiceMode)) tools = new JSONArray();
+        if ("required".equals(choiceMode) && tools.length() == 0) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "tool_choice required needs at least one function tool");
+        }
         if (tools.length() > 0) {
             try { validateToolDefinitions(tools); }
             catch (Exception validationError) { return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", validationError.getMessage()); }
@@ -217,11 +220,6 @@ public final class ApiGatewayServer extends NanoHTTPD {
                     "Parameter '" + field + "' is not supported by the current website UI adapter");
             }
         }
-        String toolChoice = request.optString("tool_choice", "auto");
-        if (!"auto".equals(toolChoice) && !"none".equals(toolChoice) && !"required".equals(toolChoice)) {
-            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Only tool_choice auto, none and required are supported");
-        }
-        if ("none".equals(toolChoice)) tools = new JSONArray();
         if (request.has("stream") && !(request.opt("stream") instanceof Boolean)) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "'stream' must be a boolean");
         }
@@ -515,9 +513,16 @@ public final class ApiGatewayServer extends NanoHTTPD {
             if (first >= 0 && last > first) candidate = candidate.substring(first + 1, last).trim();
         }
         int start = candidate.indexOf('{'), end = candidate.lastIndexOf('}');
-        if (start < 0 || end <= start) return null;
+        if (start < 0 || end <= start) {
+            if ("required".equals(toolChoice) || "function".equals(toolChoice)) throw new Exception("The model did not return the required tool call");
+            return null;
+        }
         JSONObject parsed;
-        try { parsed = new JSONObject(candidate.substring(start, end + 1)); } catch (Exception ignored) { return null; }
+        try { parsed = new JSONObject(candidate.substring(start, end + 1)); }
+        catch (Exception ignored) {
+            if ("required".equals(toolChoice) || "function".equals(toolChoice)) throw new Exception("The model did not return a valid required tool call");
+            return null;
+        }
         JSONArray raw = parsed.optJSONArray("tool_calls");
         if (raw == null || raw.length() == 0) return null;
         JSONArray result = new JSONArray();
