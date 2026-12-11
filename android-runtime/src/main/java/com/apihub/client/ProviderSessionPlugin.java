@@ -640,6 +640,115 @@ public class ProviderSessionPlugin extends Plugin {
         call.resolve(result);
     }
 
+    private void startLinuxDesktopAction(String action, PluginCall call) {
+        android.content.Intent intent = new android.content.Intent(getContext(), LinuxDesktopRuntimeService.class);
+        intent.setAction(action);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) getActivity().startForegroundService(intent);
+            else getActivity().startService(intent);
+            JSObject result = new JSObject();
+            result.put("accepted", true);
+            call.resolve(result);
+        } catch (Exception error) { call.reject("无法启动 Linux QQ 桌面服务", error); }
+    }
+
+    @PluginMethod
+    public void installLinuxQQDesktop(PluginCall call) {
+        startLinuxDesktopAction(LinuxDesktopRuntimeService.ACTION_INSTALL, call);
+    }
+
+    @PluginMethod
+    public void startLinuxDesktop(PluginCall call) {
+        startLinuxDesktopAction(LinuxDesktopRuntimeService.ACTION_START_DESKTOP, call);
+    }
+
+    @PluginMethod
+    public void startLinuxQQ(PluginCall call) {
+        startLinuxDesktopAction(LinuxDesktopRuntimeService.ACTION_START_QQ, call);
+    }
+
+    @PluginMethod
+    public void stopLinuxQQDesktop(PluginCall call) {
+        startLinuxDesktopAction(LinuxDesktopRuntimeService.ACTION_STOP, call);
+    }
+
+    @PluginMethod
+    public void linuxQQDesktopStatus(PluginCall call) {
+        java.io.File root = new java.io.File(getContext().getFilesDir(), "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
+        JSObject result = new JSObject();
+        result.put("installing", LinuxDesktopRuntimeService.isInstalling());
+        result.put("desktopRunning", LinuxDesktopRuntimeService.isDesktopRunning());
+        result.put("qqRunning", LinuxDesktopRuntimeService.isQQRunning());
+        result.put("ubuntuAvailable", new java.io.File(root, "bin/bash").isFile());
+        result.put("qqInstalled", new java.io.File(root, "opt/QQ/qq").isFile());
+        result.put("desktopUrl", "http://127.0.0.1:6081/vnc.html?autoconnect=true&resize=remote");
+        result.put("logPath", new java.io.File(getContext().getFilesDir(), "linux-desktop.log").getAbsolutePath());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void openLinuxQQDesktop(PluginCall call) {
+        new Thread(() -> {
+            final int status;
+            try { status = probeLocalEndpoint("http://127.0.0.1:6081/vnc.html"); }
+            catch (Exception error) { call.reject("Linux QQ 桌面尚未启动，请先启动桌面服务。", error); return; }
+            if (status < 200 || status >= 400) { call.reject("noVNC 桌面返回 HTTP " + status, null); return; }
+            getActivity().runOnUiThread(() -> {
+                try {
+                    if (personalQQDialog != null && personalQQDialog.isShowing()) {
+                        personalQQDialog.show(); call.resolve(new JSObject()); return;
+                    }
+                    LinearLayout layout = new LinearLayout(getActivity());
+                    layout.setOrientation(LinearLayout.VERTICAL);
+                    layout.setBackgroundColor(android.graphics.Color.WHITE);
+                    TextView title = new TextView(getActivity());
+                    title.setText("Linux QQ 扫码登录"); title.setTextSize(17); title.setPadding(18, 12, 18, 12);
+                    layout.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    WebView desktop = new WebView(getActivity());
+                    desktop.getSettings().setJavaScriptEnabled(true);
+                    desktop.getSettings().setDomStorageEnabled(true);
+                    desktop.getSettings().setAllowFileAccess(false);
+                    desktop.getSettings().setAllowContentAccess(false);
+                    desktop.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+                    desktop.setWebViewClient(new android.webkit.WebViewClient() {
+                        private boolean local(String value) {
+                            android.net.Uri uri = android.net.Uri.parse(value);
+                            return "http".equalsIgnoreCase(uri.getScheme()) && "127.0.0.1".equals(uri.getHost())
+                                && (uri.getPort() == 6081 || uri.getPort() == -1);
+                        }
+                        @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return !local(url); }
+                    });
+                    layout.addView(desktop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                    Button close = new Button(getActivity()); close.setText("返回 API Hub");
+                    layout.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    personalQQDialog = new Dialog(getActivity()); personalQQDialog.setContentView(layout); personalQQDialog.setCancelable(true);
+                    personalQQDialog.setOnDismissListener(ignored -> { desktop.stopLoading(); desktop.destroy(); personalQQDialog = null; });
+                    close.setOnClickListener(view -> personalQQDialog.dismiss());
+                    personalQQDialog.show();
+                    personalQQDialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                        (int)(getActivity().getResources().getDisplayMetrics().heightPixels * 0.90f));
+                    desktop.loadUrl("http://127.0.0.1:6081/vnc.html?autoconnect=true&resize=remote");
+                    call.resolve(new JSObject());
+                } catch (Exception error) { call.reject("无法打开 Linux QQ 桌面", error); }
+            });
+        }).start();
+    }
+
+    @PluginMethod
+    public void readLinuxQQDesktopLog(PluginCall call) {
+        java.io.File file = new java.io.File(getContext().getFilesDir(), "linux-desktop.log");
+        StringBuilder text = new StringBuilder();
+        if (file.isFile()) {
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
+                java.util.ArrayDeque<String> lines = new java.util.ArrayDeque<>();
+                String line;
+                while ((line = reader.readLine()) != null) { lines.addLast(line); if (lines.size() > 120) lines.removeFirst(); }
+                for (String item : lines) text.append(item).append("\n");
+            } catch (Exception error) { call.reject("无法读取 Linux 桌面日志", error); return; }
+        }
+        JSObject result = new JSObject(); result.put("log", text.toString()); call.resolve(result);
+    }
+
     @PluginMethod
     public void clear(PluginCall call) {
         getActivity().runOnUiThread(() -> {
