@@ -25,7 +25,7 @@ No upstream repository is copied blindly. Token-Free Gateway is run as a separat
 4. Run `scripts/start.ps1`. It starts the gateway, checks readiness, fetches the actual authorized `GET /v1/models` list, and generates a LiteLLM route for each model. `TFG_MODELS` is an optional comma-separated allow-list; leave it empty to expose all models returned by the adapter.
 5. External applications call API Hub at `http://127.0.0.1:4010/v1` with the API Hub client key, not the internal TFG key.
 
-The Token-Free Gateway server uses Bun's HTTP server and defaults to its configured port; the API Hub reaches it from Docker Desktop using `host.docker.internal`. Keep the adapter port and Chrome CDP port blocked from untrusted networks. Never expose CDP (9222).
+The upstream Token-Free Gateway currently calls `Bun.serve()` without an explicit hostname. Bun defaults this listener to `0.0.0.0`, so the adapter may listen on all host interfaces even though its log prints `localhost`. API Hub therefore generates and persists a non-empty random `TFG_API_KEY` before starting it; the adapter must never run with authentication disabled. The API Hub container reaches the host listener through Docker Desktop `host.docker.internal`. Keep Windows Firewall enabled, do not add a public inbound allow rule for port 3456, and never expose Chrome CDP (9222). The API Hub public client endpoint is port 4010; the internal TFG key is separate and must not be shared with clients.
 
 ## Supported API surface
 
