@@ -27,6 +27,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class ProviderSessionPlugin extends Plugin {
     private static volatile ProviderSessionWebView activeSession;
     private static volatile FrameLayout parkingHost;
+    private Dialog qqConsoleDialog;
 
     public static ProviderSessionWebView getActiveSession() {
         return activeSession;
@@ -111,6 +112,111 @@ public class ProviderSessionPlugin extends Plugin {
                     (int) (getActivity().getResources().getDisplayMetrics().heightPixels * 0.88f));
             } catch (Exception error) {
                 call.reject("Could not open provider login", error);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void qqConsoleStatus(PluginCall call) {
+        new Thread(() -> {
+            boolean available = false;
+            int status = 0;
+            java.net.HttpURLConnection connection = null;
+            try {
+                java.net.URL url = new java.net.URL("http://127.0.0.1:5099/");
+                connection = (java.net.HttpURLConnection) url.openConnection();
+                connection.setConnectTimeout(900);
+                connection.setReadTimeout(900);
+                connection.setInstanceFollowRedirects(false);
+                status = connection.getResponseCode();
+                available = status >= 200 && status < 400;
+            } catch (Exception ignored) {
+                available = false;
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            final boolean ready = available;
+            final int responseCode = status;
+            JSObject result = new JSObject();
+            result.put("available", ready);
+            result.put("status", responseCode);
+            call.resolve(result);
+        }).start();
+    }
+
+    @PluginMethod
+    public void openQQConsole(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                java.net.HttpURLConnection connection = (java.net.HttpURLConnection)
+                    new java.net.URL("http://127.0.0.1:5099/").openConnection();
+                connection.setConnectTimeout(900);
+                connection.setReadTimeout(900);
+                connection.setInstanceFollowRedirects(false);
+                int status = connection.getResponseCode();
+                connection.disconnect();
+                if (status < 200 || status >= 400) {
+                    call.reject("本机 QQ 控制台不可用，请先在本机启动 QQ 接入端。");
+                    return;
+                }
+
+                if (qqConsoleDialog != null && qqConsoleDialog.isShowing()) {
+                    qqConsoleDialog.show();
+                    call.resolve(new JSObject());
+                    return;
+                }
+
+                LinearLayout layout = new LinearLayout(getActivity());
+                layout.setOrientation(LinearLayout.VERTICAL);
+                layout.setBackgroundColor(android.graphics.Color.WHITE);
+                TextView title = new TextView(getActivity());
+                title.setText("QQ 控制台");
+                title.setTextSize(17);
+                title.setPadding(18, 12, 18, 12);
+                layout.addView(title, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                WebView console = new WebView(getActivity());
+                console.getSettings().setJavaScriptEnabled(true);
+                console.getSettings().setDomStorageEnabled(true);
+                console.getSettings().setAllowFileAccess(false);
+                console.getSettings().setAllowContentAccess(false);
+                console.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+                console.setWebViewClient(new android.webkit.WebViewClient() {
+                    private boolean isLocal(String value) {
+                        android.net.Uri uri = android.net.Uri.parse(value);
+                        return "http".equalsIgnoreCase(uri.getScheme())
+                            && "127.0.0.1".equals(uri.getHost())
+                            && "5099".equals(uri.getPort() < 0 ? "" : String.valueOf(uri.getPort()));
+                    }
+                    @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                        return !isLocal(url);
+                    }
+                });
+                layout.addView(console, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+                Button close = new Button(getActivity());
+                close.setText("关闭");
+                layout.addView(close, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                qqConsoleDialog = new Dialog(getActivity());
+                qqConsoleDialog.setContentView(layout);
+                qqConsoleDialog.setCancelable(true);
+                qqConsoleDialog.setOnDismissListener(ignored -> {
+                    console.stopLoading();
+                    console.destroy();
+                    qqConsoleDialog = null;
+                });
+                close.setOnClickListener(view -> qqConsoleDialog.dismiss());
+                qqConsoleDialog.show();
+                qqConsoleDialog.getWindow().setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (int) (getActivity().getResources().getDisplayMetrics().heightPixels * 0.92f));
+                console.loadUrl("http://127.0.0.1:5099/");
+                call.resolve(new JSObject());
+            } catch (Exception error) {
+                call.reject("无法打开本机 QQ 控制台", error);
             }
         });
     }
