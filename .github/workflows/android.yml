@@ -55,6 +55,10 @@ jobs:
           grep -F '"gemini".equals(providerId)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F '"gemini".equals(providerSession.getProviderId())' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'value="gemini"' ui/index.html
+          grep -F 'sendChatGPTPrompt(requestId, prompt, images, callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'sendDomesticProviderPrompt(requestId, prompt, images, callback)' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'Image input is currently implemented only for DeepSeek, ChatGPT and Gemini' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'MAX_BODY_BYTES = 28 * 1024 * 1024' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'validateToolSchema' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'tool_choice required needs at least one function tool' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'The model did not return the required tool call' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
