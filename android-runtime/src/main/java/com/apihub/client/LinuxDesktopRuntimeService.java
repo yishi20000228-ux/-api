@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.StatFs;
 import android.content.res.AssetManager;
 
 import java.io.File;
@@ -110,6 +111,9 @@ public final class LinuxDesktopRuntimeService extends Service {
             try {
                 File root = rootfs();
                 if (!new File(root, "bin/bash").isFile()) throw new IOException("Ubuntu 尚未安装");
+                StatFs storage = new StatFs(getFilesDir().getAbsolutePath());
+                if (storage.getAvailableBytes() < 1200L * 1024L * 1024L)
+                    throw new IOException("可用空间不足；安装 Linux QQ 与桌面依赖前至少预留约 1.2 GB。");
                 File downloads = new File(getFilesDir(), "downloads");
                 if (!downloads.exists() && !downloads.mkdirs()) throw new IOException("无法创建下载目录");
                 File deb = new File(downloads, "linuxqq_3.2.34-53644_arm64.deb");
