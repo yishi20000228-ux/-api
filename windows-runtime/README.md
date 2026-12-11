@@ -9,6 +9,7 @@ This package runs its own local API service. It does not require Docker, LiteLLM
 3. Chrome or Edge opens ChatGPT. Complete the normal official sign-in in that browser profile.
 4. Open the API Hub dashboard in the browser tab. Use the login status check.
 5. The local API endpoint is http://127.0.0.1:3456/v1. The app creates its own local API key.
+6. Stop the service from the dashboard or double-click stop.cmd.
 
 The browser profile is stored under %LOCALAPPDATA%\\APIHub\\ChromeProfile; the local API key is stored under %LOCALAPPDATA%\\APIHub\\config.json. Both remain on this Windows account.
 
