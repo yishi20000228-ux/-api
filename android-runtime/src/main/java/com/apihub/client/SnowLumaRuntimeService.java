@@ -27,9 +27,9 @@ public final class SnowLumaRuntimeService extends Service {
     public static final String ACTION_STOP = "com.apihub.client.action.STOP_SNOWLUMA";
     private static final String CHANNEL = "api_hub_snowluma_runtime";
     private static final int NOTIFICATION_ID = 5100;
-    private static final String ARCHIVE_URL = "https://github.com/XingYunStar/snowluma/releases/download/v2.4.2/SnowLuma-v2.4.2-linux-arm64.tar.gz";
-    private static final String ARCHIVE_SHA256 = "c4bcff22828fb465d6fbd8caa375e82432fd3af684b297c43f2c428a2de2200c";
-    private static final long ARCHIVE_SIZE = 52545976L;
+    private static final String ARCHIVE_URL = "https://github.com/SnowLuma/SnowLuma/releases/download/v2.2.1/SnowLuma-v2.2.1-linux-arm64.tar.gz";
+    private static final String ARCHIVE_SHA256 = "26727d30109a5a7cc19e95f7c7a7ca9cbf9eb17adce7c122129e96bda88a2945";
+    private static final long ARCHIVE_SIZE = 52107302L;
     private static final String NODE_URL = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz";
     private static final String NODE_SHA256 = "1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31";
     private static final long NODE_SIZE = 31173808L;
@@ -88,7 +88,7 @@ public final class SnowLumaRuntimeService extends Service {
         if (!proot.isFile() || !proot.canExecute() || !loader.isFile() || !loader.canExecute()) throw new IOException("PRoot 尚未初始化，请先安装 AstrBot 或启动一次运行环境");
         File downloads = new File(getFilesDir(), "downloads");
         if (!downloads.exists() && !downloads.mkdirs()) throw new IOException("无法创建下载目录");
-        File archive = new File(downloads, "SnowLuma-v2.4.2-linux-arm64.tar.gz");
+        File archive = new File(downloads, "SnowLuma-v2.2.1-linux-arm64.tar.gz");
         File nodeArchive = new File(downloads, "node-v24.24.0-linux-arm64.tar.xz");
         if (!new File(rootfs, "root/SnowLuma/launcher.sh").isFile()) {
             download(archive, ARCHIVE_URL, ARCHIVE_SHA256, ARCHIVE_SIZE, "SnowLuma");
@@ -98,9 +98,9 @@ public final class SnowLumaRuntimeService extends Service {
         }
         File log = new File(getFilesDir(), "snowluma-runtime.log");
         String command = "set -e; fresh=0; if [ ! -f /root/SnowLuma/launcher.sh ]; then fresh=1; mkdir -p /root/SnowLuma; "
-            + "first=$(tar -tzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz | head -n 1); "
-            + "case \"$first\" in */*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma --strip-components=1 ;; "
-            + "*) tar -xzf /downloads/SnowLuma-v2.4.2-linux-arm64.tar.gz -C /root/SnowLuma ;; esac; fi; "
+            + "first=$(tar -tzf /downloads/SnowLuma-v2.2.1-linux-arm64.tar.gz | head -n 1); "
+            + "case \"$first\" in */*) tar -xzf /downloads/SnowLuma-v2.2.1-linux-arm64.tar.gz -C /root/SnowLuma --strip-components=1 ;; "
+            + "*) tar -xzf /downloads/SnowLuma-v2.2.1-linux-arm64.tar.gz -C /root/SnowLuma ;; esac; fi; "
             + "test -f /root/SnowLuma/launcher.sh; test -f /root/SnowLuma/index.mjs; chmod 700 /root/SnowLuma/launcher.sh; "
             + "apt-get update; apt-get install -y ca-certificates libstdc++6 libatomic1 xz-utils; "
             + "mkdir -p /opt/node-v24.24.0; if [ ! -x /opt/node-v24.24.0/bin/node ]; then tar -xJf /downloads/node-v24.24.0-linux-arm64.tar.xz -C /opt/node-v24.24.0 --strip-components=1; fi; "
