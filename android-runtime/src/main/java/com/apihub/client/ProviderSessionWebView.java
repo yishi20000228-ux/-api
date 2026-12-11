@@ -270,6 +270,7 @@ public final class ProviderSessionWebView extends WebView {
         String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
             + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
             + "let observer=null,timer=null,stableTimer=null,lastText='',started=false,finished=false;"
+            + "const visible=el=>!!el&&el.getClientRects().length>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';"
             + "const fresh=document.querySelector('button[data-testid=create-new-chat-button],a[data-testid=create-new-chat-button],button[aria-label*=\"New chat\"],a[aria-label*=\"New chat\"]');"
             + "await new Promise(resolve=>setTimeout(resolve,300));"
             + "const before=[...document.querySelectorAll('[data-message-author-role=assistant]')];"
@@ -423,6 +424,10 @@ public final class ProviderSessionWebView extends WebView {
 
     /** Provider-specific visible-UI adapters for Gemini, Qwen, Kimi and Doubao. */
     public void sendDomesticProviderPrompt(String requestId, String prompt, StreamCallback callback) {
+        sendDomesticProviderPrompt(requestId, prompt, new org.json.JSONArray(), callback);
+    }
+
+    public void sendDomesticProviderPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback) {
         final String inputSelector;
         final String messageSelector;
         final String sendSelector;
@@ -472,6 +477,20 @@ public final class ProviderSessionWebView extends WebView {
             + "ApiHubNative.onStreamDone(id,error||'');};"
             + "try{await new Promise(resolve=>setTimeout(resolve,300));"
             + "const before=nodes();const previous=before.length?before[before.length-1]:null;"
+            + "const imageSpecs=" + images.toString() + ";"
+            + "if(imageSpecs.length){if(provider!=='gemini'){finish('Image upload is not implemented for this provider');return;}"
+            + "const evidence='img[src^=\\\"blob:\\\" i],[data-test-id*=\\\"file-preview\\\" i],[class*=\\\"file-preview\\\" i],[class*=\\\"uploaded-file\\\" i],[class*=\\\"attachment-chip\\\" i]';"
+            + "const baseline=document.querySelectorAll(evidence).length;"
+            + "const menu=[...document.querySelectorAll('gem-icon-button[aria-label=\\\"Upload & tools\\\"],button[aria-label=\\\"Upload & tools\\\"],[aria-label=\\\"Open upload file menu\\\"]')].find(visible);"
+            + "if(!menu){finish('Gemini upload menu is unavailable');return;}menu.click();await new Promise(resolve=>setTimeout(resolve,350));"
+            + "const labels=[...document.querySelectorAll('[role=menuitem],button')];const upload=labels.find(el=>visible(el)&&/Upload files|Upload from computer|^Files$/i.test((el.innerText||'').trim()));"
+            + "if(!upload){finish('Gemini upload menu has no visible Files item');return;}upload.click();await new Promise(resolve=>setTimeout(resolve,250));"
+            + "const fileInput=document.querySelector('input[type=file]');if(!fileInput){finish('Gemini file input is unavailable');return;}"
+            + "const transfer=new DataTransfer();for(let n=0;n<imageSpecs.length;n++){const spec=imageSpecs[n];const binary=atob(spec.data);const bytes=new Uint8Array(binary.length);for(let k=0;k<binary.length;k++)bytes[k]=binary.charCodeAt(k);"
+            + "const ext=spec.mime==='image/jpeg'?'jpg':spec.mime.split('/')[1];transfer.items.add(new File([bytes],'api-image-'+n+'.'+ext,{type:spec.mime}));}"
+            + "fileInput.files=transfer.files;fileInput.dispatchEvent(new Event('input',{bubbles:true}));fileInput.dispatchEvent(new Event('change',{bubbles:true}));"
+            + "let attached=false;for(let n=0;n<48;n++){if(document.querySelectorAll(evidence).length>baseline){attached=true;break;}await new Promise(r=>setTimeout(r,250));}"
+            + "if(!attached){finish('Gemini accepted the file input but no new attachment preview appeared; refusing to send text-only');return;}}"
             + "const input=[...document.querySelectorAll(inputSelector)].find(visible);"
             + "if(!input){finish('Provider composer is unavailable. Sign in or complete verification.');return;}"
             + "input.focus();const value=" + JSONObject.quote(prompt) + ";"
