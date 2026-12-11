@@ -54,7 +54,11 @@ public final class ApiGatewayServer extends NanoHTTPD {
     private final Semaphore chatSemaphore = new Semaphore(1, true);
 
     public ApiGatewayServer(int port, String apiKey, ProviderSessionWebView providerSession) {
-        super("127.0.0.1", port);
+        this("127.0.0.1", port, apiKey, providerSession);
+    }
+
+    public ApiGatewayServer(String bindHost, int port, String apiKey, ProviderSessionWebView providerSession) {
+        super(bindHost, port);
         this.apiKey = apiKey;
         this.providerSession = providerSession;
     }
