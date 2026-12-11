@@ -74,10 +74,10 @@ if service_name not in manifest_text:
 # The PRoot-backed AstrBot supervisor owns only the process it starts.
 astrbot_service = "com.apihub.client.AstrBotRuntimeService"
 if astrbot_service not in manifest_text:
-    if "android.permission.FOREGROUND_SERVICE_DATA_SYNC" not in manifest_text:
+    if "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" not in manifest_text:
         manifest_text = manifest_text.replace(
             "<application",
-            '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />' + chr(10) + "    <application",
+            '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />' + chr(10) + "    <application",
             1
         )
     service = """
@@ -85,7 +85,11 @@ if astrbot_service not in manifest_text:
             android:name="com.apihub.client.AstrBotRuntimeService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started local AstrBot and OneBot runtime" />
+        </service>
 """
     manifest_text = manifest_text.replace("</application>", service + "    </application>", 1)
 
