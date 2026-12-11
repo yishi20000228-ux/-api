@@ -26,11 +26,17 @@ function append(file, line) {
   fs.appendFileSync(file, `[${new Date().toISOString()}] ${line}\n`, { encoding: "utf8" });
 }
 function run(command, args, options = {}) {
+  const { onOutput, ...spawnOptions } = options;
   return new Promise((resolve, reject) => {
-    const proc = spawn(command, args, { windowsHide: true, ...options });
+    const proc = spawn(command, args, { windowsHide: true, ...spawnOptions });
     let output = "";
-    proc.stdout?.on("data", data => { output += data.toString(); });
-    proc.stderr?.on("data", data => { output += data.toString(); });
+    const capture = data => {
+      const chunk = data.toString();
+      output = (output + chunk).slice(-12000);
+      if (typeof onOutput === "function") onOutput(chunk);
+    };
+    proc.stdout?.on("data", capture);
+    proc.stderr?.on("data", capture);
     proc.once("error", reject);
     proc.once("close", code => code === 0 ? resolve(output) : reject(new Error(output.slice(-6000) || `命令退出，代码 ${code}`)));
   });
@@ -127,8 +133,7 @@ export async function installAstrBot(source = "china") {
       "Write-Output 'API_HUB_ASTRBOT_INSTALL_OK'"
     ].join("; ");
     try {
-      const output = await run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-NonInteractive", "-Command", ps], { env, cwd: ROOT });
-      append(INSTALL_LOG, output);
+      await run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-NonInteractive", "-Command", ps], { env, cwd: ROOT, onOutput: chunk => append(INSTALL_LOG, chunk.trimEnd()) });
       append(INSTALL_LOG, "官方安装与初始化命令已完成。");
       return await astrbotStatus();
     } catch (error) {
