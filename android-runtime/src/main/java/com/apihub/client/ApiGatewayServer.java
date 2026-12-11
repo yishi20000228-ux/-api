@@ -292,7 +292,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
     }
 
     private String sseEvent(JSONObject data) {
-        return "data: " + data.toString() + "\\n\\n";
+        return "data: " + data.toString() + "\n\n";
     }
 
     private JSONObject errorJson(String message) {
