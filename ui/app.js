@@ -663,7 +663,7 @@ async function refreshSnowLumaRuntimeStatus() {
   try {
     const state = await plugin.snowLumaRuntimeStatus();
     const output = $("#qq-astrbot-runtime-status");
-    if (output) output.textContent += "；SnowLuma：" + (state.installing ? "安装中" : state.running ? "运行中" : "已停止");
+    if (output) output.textContent += "；SnowLuma：" + (state.installing ? "安装中" : state.running ? "运行中" : state.installed ? "已安装" : "未安装");
   } catch {}
 }
 $("#qq-snowluma-install")?.addEventListener("click", async () => {
