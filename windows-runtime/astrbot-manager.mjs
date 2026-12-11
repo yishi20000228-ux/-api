@@ -111,7 +111,7 @@ export async function installAstrBot(source = "china") {
       "$installer = Join-Path $env:LOCALAPPDATA 'APIHub\\AstrBot\\install.ps1'",
       "Invoke-WebRequest -Uri 'https://docs.astrbot.app/install.ps1' -OutFile $installer -UseBasicParsing",
       `& $installer -Language zh-CN -DownloadSource ${source} -NonInteractive`,
-      "if ($LASTEXITCODE -ne 0) { throw 'AstrBot 官方安装脚本执行失败' }",
+      "if (-not $?) { throw 'AstrBot 官方安装脚本执行失败' }",
       `$uv = Join-Path $env:LOCALAPPDATA 'APIHub\\AstrBot\\bin\\uv.exe'`,
       "if (-not (Test-Path $uv)) { throw '未找到隔离安装目录中的 uv.exe' }",
       `& $uv tool install astrbot --python 3.12 --force`,
