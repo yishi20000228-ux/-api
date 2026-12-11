@@ -30,12 +30,12 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 function protectApiKey(apiKey) {
   if (!isPlatformSupported) throw new Error("Windows DPAPI is unavailable on this platform");
-  return Dpapi.protectData(Buffer.from(apiKey, "utf8"), null, "CurrentUser").toString("base64");
+  return Buffer.from(Dpapi.protectData(Buffer.from(apiKey, "utf8"), null, "CurrentUser")).toString("base64");
 }
 
 function unprotectApiKey(protectedKey) {
   if (!isPlatformSupported) throw new Error("Windows DPAPI is unavailable on this platform");
-  return Dpapi.unprotectData(Buffer.from(protectedKey, "base64"), null, "CurrentUser").toString("utf8");
+  return Buffer.from(Dpapi.unprotectData(Buffer.from(protectedKey, "base64"), null, "CurrentUser")).toString("utf8");
 }
 
 function saveConfig(apiKey) {
