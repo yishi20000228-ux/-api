@@ -140,7 +140,7 @@ public final class AstrBotRuntimeService extends Service {
             if (!temp.exists() && !temp.mkdirs()) throw new IOException("无法创建 PRoot 临时目录");
             File log = new File(files, "astrbot-runtime.log");
             String command = "set -e; export PATH=/root/.local/bin:$PATH; "
-                + "apt-get update; apt-get install -y ca-certificates curl git; "
+                + "apt-get update; apt-get install -y ca-certificates curl git python3; "
                 + "if [ ! -x /root/.local/bin/uv ]; then curl -LsSf https://astral.sh/uv/install.sh | sh; fi; "
                 + "if [ ! -x /root/.local/bin/astrbot ]; then /root/.local/bin/uv tool install astrbot --python 3.12; fi; "
                 + "mkdir -p /root/AstrBot; cd /root/AstrBot; "
