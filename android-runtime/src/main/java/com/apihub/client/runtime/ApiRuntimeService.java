@@ -16,7 +16,10 @@ public final class ApiRuntimeService extends Service {
         super.onCreate();
         server = new LocalApiServer(this);
         createChannel();
-        Notification notification = new Notification.Builder(this, CHANNEL)
+        Notification.Builder notificationBuilder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(this, CHANNEL)
+            : new Notification.Builder(this);
+        Notification notification = notificationBuilder
             .setContentTitle("API Hub 本机服务")
             .setContentText("本机 API 运行时正在运行（127.0.0.1:4010）")
             .setSmallIcon(android.R.drawable.stat_notify_sync)
