@@ -520,7 +520,7 @@ $("#qq-check-status")?.addEventListener("click", async () => {
     $("#qq-status").textContent = result.available ? "服务可访问" : "未启动";
     message.textContent = result.available
       ? "本机 AstrBot 控制台可访问；请在控制台确认 QQ 账号登录和连接状态。"
-      : "未检测到本机 AstrBot 控制台。请先单独安装并启动 AstrBot 服务。";
+      : "未检测到本机 AstrBot 控制台。AstrBot 尚未运行，请先启动本机服务（默认端口 6185）。";
   } catch (error) {
     $("#qq-status").textContent = "未检测";
     message.textContent = error.message || "检查 QQ 状态失败";
