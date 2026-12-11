@@ -32,7 +32,7 @@ Both runtimes expose `GET /v1/capabilities` so clients can inspect the selected 
 
 ## Audio and voice
 
-Windows and Android have an experimental `POST /v1/audio/transcriptions` adapter for Gemini only. Both accept multipart form data, upload the audio through Gemini's visible file menu, and ask the website model for a plain-text transcript. This is prompt-mediated transcription, not a native audio API; live account E2E is still pending. Microphone capture, audio translation, speech generation and generated-audio streaming remain unsupported. Do not treat browser text-to-speech as model-generated speech.
+Windows and Android have experimental `POST /v1/audio/transcriptions` adapters for Gemini and Doubao. Both accept multipart form data and ask the selected website model for a plain-text transcript after a visible-UI file upload. This is prompt-mediated transcription, not native ASR; Doubao upload acceptance depends on the current web UI/account and remains unverified. Microphone capture, audio translation, speech generation and generated-audio streaming remain unsupported for all providers, including Doubao. Do not substitute operating-system TTS for provider-generated audio. Do not treat browser text-to-speech as model-generated speech.
 
 ## Conversation reset
 
