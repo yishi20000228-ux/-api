@@ -75,6 +75,20 @@ function createPersonalQQManager(userDataDir) {
       req.on("timeout", () => { req.destroy(); resolve({ available: false, status: 0 }); });
     });
   }
+  function processCommandLine(pid) {
+    try {
+      const { execFileSync } = require("node:child_process");
+      return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+        "$p=Get-CimInstance Win32_Process -Filter 'ProcessId=" + Number(pid) + "' -ErrorAction SilentlyContinue; if($p){$p.CommandLine}"],
+        { windowsHide: true, timeout: 2500, encoding: "utf8" }).trim();
+    } catch { return ""; }
+  }
+  function isOwnedCommand(pid, directory) {
+    const command = processCommandLine(pid).toLowerCase();
+    if (!command || !directory) return false;
+    const root = path.resolve(directory).toLowerCase();
+    return command.includes(root) && (command.includes("launcher.bat") || command.includes("launcher.cmd"));
+  }
   function ownedPid() {
     try {
       const pid = Number(fs.readFileSync(pidFile, "utf8").trim());
@@ -87,12 +101,7 @@ function createPersonalQQManager(userDataDir) {
     const pid = ownedPid();
     let processRunning = !!(child && child.exitCode === null);
     if (!processRunning && pid) {
-      try {
-        const { execFileSync } = require("node:child_process");
-        const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-          "$p=Get-CimInstance Win32_Process -Filter 'ProcessId=" + pid + "' -ErrorAction SilentlyContinue; if($p){$p.CommandLine}"], { windowsHide: true, timeout: 2500, encoding: "utf8" });
-        processRunning = output.includes("launcher") || output.includes(path.basename(config.directory));
-      } catch {}
+      processRunning = isOwnedCommand(pid, config.directory);
       if (!processRunning) { try { fs.unlinkSync(pidFile); } catch {} }
     }
     return {
@@ -149,13 +158,16 @@ function createPersonalQQManager(userDataDir) {
   }
   async function stop() {
     const pid = ownedPid();
-    if (pid) {
+    const config = readConfig();
+    if (pid && isOwnedCommand(pid, config.directory)) {
       try {
         const { execFileSync } = require("node:child_process");
         execFileSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 8000, stdio: "ignore" });
       } catch (error) { log("停止进程提示：" + error.message); }
-      try { fs.unlinkSync(pidFile); } catch {}
+    } else if (pid) {
+      log("PID 文件不再指向 API Hub 启动的协议端，已跳过强制结束。");
     }
+    try { fs.unlinkSync(pidFile); } catch {}
     if (child && child.exitCode === null) {
       try { child.kill(); } catch {}
       child = null;
