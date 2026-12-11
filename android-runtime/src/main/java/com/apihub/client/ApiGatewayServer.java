@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * Provider work is delegated to the app-owned WebView's normal website UI.
  */
 public final class ApiGatewayServer extends NanoHTTPD {
-    private static final int MAX_BODY_BYTES = 1024 * 1024;
+    private static final int MAX_BODY_BYTES = 20 * 1024 * 1024;
     private String modelId() {
         return providerSession != null ? providerSession.getProviderId() + "-web" : "chatgpt-web";
     }
@@ -353,7 +353,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
                     JSONObject part = parts.optJSONObject(j);
                     if (part == null) return null;
                     if ("text".equals(part.optString("type"))) {
-                        if (textParts.length() > 0) textParts.append("\\n");
+                        if (textParts.length() > 0) textParts.append("\n");
                         textParts.append(part.optString("text"));
                     } else if ("image_url".equals(part.optString("type"))) hasImage = true;
                     else return null;
@@ -362,20 +362,20 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 if (text.trim().isEmpty() && hasImage) text = "Please inspect the attached image(s) and answer the user's question.";
             } else if ("user".equals(role) && !(content instanceof String)) return null;
             if ("system".equals(role) && !text.isEmpty()) {
-                if (system.length() > 0) system.append("\\n\\n");
+                if (system.length() > 0) system.append("\n\n");
                 system.append("System instructions: ").append(text);
             } else if ("user".equals(role)) {
                 latestUser = text;
             } else if ("tool".equals(role)) {
-                if (toolResults.length() > 0) toolResults.append("\\n\\n");
+                if (toolResults.length() > 0) toolResults.append("\n\n");
                 toolResults.append("Tool result (").append(message.optString("name", message.optString("tool_call_id", "tool")))
-                    .append("):\\n").append(text);
+                    .append("):\n").append(text);
             }
         }
         if (latestUser.trim().isEmpty() && toolResults.length() == 0) return "";
         if (toolResults.length() > 0) {
-            if (system.length() > 0) system.append("\\n\\n");
-            system.append("Results returned by tools executed by the API client:\\n").append(toolResults);
+            if (system.length() > 0) system.append("\n\n");
+            system.append("Results returned by tools executed by the API client:\n").append(toolResults);
         }
         if (tools != null && tools.length() > 0) {
             JSONArray valid = new JSONArray();
@@ -385,12 +385,12 @@ public final class ApiGatewayServer extends NanoHTTPD {
                         || tool.optJSONObject("function").optString("name").isEmpty()) return null;
                 valid.put(tool);
             }
-            if (system.length() > 0) system.append("\\n\\n");
-            system.append("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\\\"tool_calls\\\":[{\\\"id\\\":\\\"call_unique_id\\\",\\\"type\\\":\\\"function\\\",\\\"function\\\":{\\\"name\\\":\\\"tool_name\\\",\\\"arguments\\\":\\\"JSON string\\\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: ")
+            if (system.length() > 0) system.append("\n\n");
+            system.append("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\\"tool_calls\\":[{\\"id\\":\\"call_unique_id\\",\\"type\\":\\"function\\",\\"function\\":{\\"name\\":\\"tool_name\\",\\"arguments\\":\\"JSON string\\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: ")
                 .append(valid.toString());
         }
         if (!latestUser.trim().isEmpty()) {
-            if (system.length() > 0) system.append("\\n\\n");
+            if (system.length() > 0) system.append("\n\n");
             system.append("User: ").append(latestUser);
         }
         // The provider page itself stores the pinned conversation history.
@@ -405,7 +405,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
         String candidate = answer == null ? "" : answer.trim();
         if (candidate.startsWith("```")) {
-            int first = candidate.indexOf('\\n');
+            int first = candidate.indexOf('\n');
             int last = candidate.lastIndexOf("```");
             if (first >= 0 && last > first) candidate = candidate.substring(first + 1, last).trim();
         }
@@ -455,7 +455,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             events.append(sseEvent(chunkJson(requestId, "assistant", null)));
             events.append(sseEvent(chunkJson(requestId, null, answer)));
             events.append(sseEvent(chunkJson(requestId, null, "", "stop")));
-            events.append("data: [DONE]\\n\\n");
+            events.append("data: [DONE]\n\n");
             Response response = newFixedLengthResponse(Response.Status.OK, "text/event-stream; charset=utf-8", events.toString());
             response.addHeader("Cache-Control", "no-cache, no-transform"); addCors(response); return response;
         } catch (Exception error) {
@@ -506,7 +506,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 events.append(sseEvent(chunk));
                 events.append(sseEvent(chunkJson(requestId, null, null, "tool_calls")));
             }
-            events.append("data: [DONE]\\n\\n");
+            events.append("data: [DONE]\n\n");
             Response response = newFixedLengthResponse(Response.Status.OK, "text/event-stream; charset=utf-8", events.toString());
             response.addHeader("Cache-Control", "no-cache, no-transform"); addCors(response);
             return response;
