@@ -69,6 +69,7 @@ public class ProviderSessionPlugin extends Plugin {
                         ViewGroup parent = (ViewGroup) session.getParent();
                         if (parent != null) parent.removeView(session);
                         session.destroy();
+                        call.reject("Login cancelled");
                     }
                 });
 
