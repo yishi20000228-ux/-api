@@ -170,12 +170,23 @@ async function resetProviderConversation() {
   const idPatterns = {
     chatgpt: /\/c\/([^/?#]+)/,
     deepseek: /\/(?:a\/)?chat\/s\/([^/?#]+)/,
-    claude: /\/chat\/([^/?#]+)/
+    claude: /\/chat\/([^/?#]+)/,
+    doubao: /\/chat\/([^/?#]+)/,
+    gemini: /\/app\/([^/?#]+)/,
+    kimi: /\/(?:chat|c)\/([^/?#]+)/,
+    qwen: /\/(?:chat|conversation)\/([^/?#]+)/
   };
   if (!idPatterns[provider]) throw new Error("当前服务商暂不支持安全删除会话");
   const match = oldUrl.match(idPatterns[provider]);
   const oldId = match?.[1] || "";
-  const existingMessages = provider === "deepseek" ? ".ds-markdown" : provider === "claude" ? "div.font-claude-response,[data-is-streaming]" : "[data-message-author-role=user],[data-message-author-role=assistant]";
+  const existingMessages = ({
+    deepseek: ".ds-markdown",
+    claude: "div.font-claude-response,[data-is-streaming]",
+    doubao: '[data-message-author-role="assistant"],[data-testid*=assistant],[class*=assistant][class*=message],[class*=message][class*=assistant],[class*=markdown]',
+    gemini: "model-response .markdown,.model-response-text,message-content",
+    kimi: ".chat-content-item-assistant,.segment-assistant",
+    qwen: ".chat-answers-card-wrap,.answer-common-card,.qk-markdown-react,.markdown-pc-special-class,[class*=message-select-wrapper-answer]"
+  })[provider] || "[data-message-author-role=user],[data-message-author-role=assistant]";
   if (!oldId && await current.locator(existingMessages).count().catch(() => 0)) {
     throw new Error("无法识别当前网页会话 ID，但页面已有聊天内容；为避免留下旧上下文，已停止重置");
   }
@@ -226,11 +237,14 @@ async function resetProviderConversation() {
     if (!deleted?.ok) throw new Error(deleted?.error || "旧会话删除状态无法确认");
   }
   await current.goto(providerUrl(provider), { waitUntil: "domcontentloaded" });
-  const composer = provider === "deepseek"
-    ? "#chat-input:visible,textarea:visible,[contenteditable=true]:visible"
-    : provider === "claude"
-      ? "div[data-testid=chat-input] [contenteditable=true]:visible,[contenteditable=true]:visible,textarea:visible"
-      : "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible";
+  const composer = ({
+    deepseek: "#chat-input:visible,textarea:visible,[contenteditable=true]:visible",
+    claude: 'div[data-testid=chat-input] [contenteditable=true]:visible,[contenteditable=true]:visible,textarea:visible',
+    doubao: "textarea:visible,[role=textbox]:visible,[contenteditable=true]:visible",
+    gemini: 'rich-textarea [contenteditable=true]:visible,[contenteditable=true][role=textbox]:visible,textarea:visible',
+    kimi: '[data-testid=msh-chatinput-editor]:visible,[role=textbox][contenteditable=true]:visible,[data-testid=chat-input][contenteditable=true]:visible,div[contenteditable=true]:visible,textarea[name=message]:visible,textarea:visible',
+    qwen: '[role=textbox][contenteditable=true]:visible,#chat-input:visible,textarea.text-area-box-web:visible,textarea.message-input-textarea:visible,[contenteditable=true]:visible,textarea:visible'
+  })[provider] || "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible";
   await current.locator(composer).first().waitFor({ state: "visible", timeout: 30000 });
   const remainingMessages = await current.locator(existingMessages).count().catch(() => 0);
   if (remainingMessages > 0) throw new Error("新会话校验失败：新页面仍包含聊天消息，拒绝复用以避免旧上下文污染");
