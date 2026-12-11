@@ -63,6 +63,26 @@ def main() -> int:
         ])
         count += 1
 
+    # Token-Free Gateway exposes logged-in web sessions as an OpenAI-compatible upstream.
+    # Only exact model IDs confirmed by GET /v1/models are configured.
+    tfg_base_url = os.getenv("TFG_BASE_URL", "http://host.docker.internal:3456/v1").strip().rstrip("/")
+    tfg_api_key = os.getenv("TFG_API_KEY", "").strip()
+    tfg_models = [item.strip() for item in os.getenv("TFG_MODELS", "").split(",") if item.strip()]
+    if any((tfg_api_key, tfg_models)) and not (tfg_api_key and tfg_models):
+        print("TFG_API_KEY and TFG_MODELS must both be configured when using the web-session gateway.", file=sys.stderr)
+        return 5
+    for model_id in tfg_models:
+        alias = "web-" + "".join(ch if ch.isalnum() or ch in "-_." else "-" for ch in model_id)
+        lines.extend([
+            f"  - model_name: {yaml_string(alias)}",
+            "    litellm_params:",
+            f"      model: {yaml_string('openai/' + model_id)}",
+            f"      api_base: {yaml_string(tfg_base_url)}",
+            "      api_key: os.environ/TFG_API_KEY",
+            "      timeout: 300",
+        ])
+        count += 1
+
     local_enabled = os.getenv("ENABLE_LOCAL_MODEL", "false").strip().lower() in {"1", "true", "yes"}
     if local_enabled:
         local_model = os.getenv("LOCAL_MODEL_NAME", "qwen2.5:3b").strip() or "qwen2.5:3b"
@@ -76,7 +96,7 @@ def main() -> int:
         count += 1
 
     if count == 0:
-        print("No provider configured. Add PROVIDER_n_BASE_URL, PROVIDER_n_API_KEY and PROVIDER_n_MODEL, or enable ENABLE_LOCAL_MODEL.", file=sys.stderr)
+        print("No provider configured. Add PROVIDER_n_* settings, configure TFG_API_KEY + TFG_MODELS after authorizing Token-Free Gateway, or enable ENABLE_LOCAL_MODEL.", file=sys.stderr)
         return 4
 
     lines.extend([
