@@ -130,7 +130,7 @@ async function sendChatGPTPrompt(prompt, onChunk, signal) {
   if (await newChat.count().catch(() => 0)) await newChat.click().catch(() => {});
   await current.waitForTimeout(600);
 
-  const input = current.locator("#prompt-textarea,[contenteditable=true][data-placeholder],textarea[placeholder]").first();
+  const input = current.locator("#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible").first();
   await input.waitFor({ state: "visible", timeout: 30000 });
   await input.fill(prompt);
   const send = current.locator('button[data-testid="send-button"]:visible,button[aria-label*="Send"]:visible,form button[type="submit"]:visible').first();
