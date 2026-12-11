@@ -32,6 +32,7 @@ public final class AstrBotRuntimeService extends Service {
     private static final int NOTIFICATION_ID = 6199;
     private static volatile boolean running;
     private static volatile boolean installing;
+    private volatile boolean cancelRequested;
     private Process process;
 
     public static boolean isRunning() { return running; }
@@ -89,6 +90,7 @@ public final class AstrBotRuntimeService extends Service {
             builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
             builder.redirectErrorStream(true);
             builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log));
+            if (cancelRequested) throw new IOException("AstrBot 安装已取消");
             Process child = builder.start();
             process = child;
             running = true;
@@ -122,6 +124,7 @@ public final class AstrBotRuntimeService extends Service {
             return;
         }
         installing = true;
+        cancelRequested = false;
         try {
             File files = getFilesDir();
             StatFs storage = new StatFs(files.getAbsolutePath());
@@ -267,10 +270,11 @@ public final class AstrBotRuntimeService extends Service {
     }
 
     private void stopProcess() {
+        cancelRequested = true;
         Process old = process;
         process = null;
         running = false;
-        installing = false;
+        boolean wasInstalling = installing;
         if (old != null) {
             old.destroy();
             try {
@@ -280,6 +284,7 @@ public final class AstrBotRuntimeService extends Service {
                 }
             } catch (InterruptedException error) { Thread.currentThread().interrupt(); old.destroyForcibly(); }
         }
+        if (!wasInstalling) installing = false;
     }
 
     private void stopRuntime() { stopProcess(); stopForeground(true); }
