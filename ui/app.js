@@ -8,7 +8,7 @@ let models = [];
 const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 const secureStore = () => window.Capacitor?.Plugins?.SecureStorage;
 const apiKey = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || "";
-const serverBase = () => (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
+const serverBase = () => isNative() ? "http://127.0.0.1:3456" : (localStorage.getItem(SERVER_NAME) || "").trim().replace(/\/+$/, "");
 const apiOrigin = () => serverBase() || (isNative() ? "http://127.0.0.1:3456" : window.location.origin);
 const apiEndpoint = (path) => apiOrigin() + path;
 const publicBase = () => {
