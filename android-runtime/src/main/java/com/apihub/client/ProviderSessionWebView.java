@@ -244,6 +244,7 @@ public final class ProviderSessionWebView extends WebView {
         streams.put(requestId, callback);
         callback.onResponse(200);
         String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
+            + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
             + "let observer=null,timer=null,stableTimer=null,lastText='',started=false,finished=false;"
             + "const before=[...document.querySelectorAll('[data-message-author-role=assistant]')];"
             + "const previous=before.length?before[before.length-1]:null;"
