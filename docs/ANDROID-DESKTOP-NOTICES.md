@@ -4,8 +4,7 @@ The Android Linux desktop compatibility helper files under `android-runtime/src/
 
 Copyright (c) 2026 JunWan666.
 
-The original MIT license is available at:
-https://github.com/HZP-BT/astrbot-for-android-snowluma/blob/391252987532f90b6ca81b1e253f1703f4fda913/LICENSE
+The complete original MIT license is retained in `android-runtime/src/main/assets/desktop/LICENSE` and copied alongside these helper assets into the Android APK.
 
 These files provide generic PRoot/glibc compatibility for launching Linux desktop programs. API Hub does not configure the optional external-library startup profile or bundle any QQ/SnowLuma native library through these files.
 
