@@ -299,6 +299,15 @@ async function handle(req, res) {
   if (req.method === "GET" && url.pathname === "/api/runtime/config") {
     return sendJson(res, 200, { api_key: config.apiKey, base_url: "http://" + HOST + ":" + PORT + "/v1" });
   }
+  if (req.method === "POST" && url.pathname === "/api/runtime/shutdown") {
+    if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+    sendJson(res, 200, { stopping: true });
+    setTimeout(async () => {
+      try { await context?.close(); } catch {}
+      server.close(() => process.exit(0));
+    }, 100);
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/api/session/open") {
     try { return sendJson(res, 200, await openLogin()); }
     catch (error) { return sendJson(res, 503, { error: error.message || "Browser could not open" }); }
