@@ -100,10 +100,16 @@ public final class AstrBotRuntimeService extends Service {
             Thread watcher = new Thread(() -> {
                 int exit = -1;
                 try { exit = child.waitFor(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
-                if (process == child) process = null;
-                running = false;
-                appendLog("AstrBot 进程退出，exit=" + exit);
-                stopSelf();
+                boolean wasCurrentProcess = process == child;
+                if (wasCurrentProcess) {
+                    process = null;
+                    running = false;
+                    appendLog("AstrBot 进程退出，exit=" + exit);
+                    stopForeground(true);
+                    stopSelf();
+                } else {
+                    appendLog("AstrBot 旧进程 watcher 已退出，不影响当前服务状态，exit=" + exit);
+                }
             }, "api-hub-astrbot-watch");
             watcher.setDaemon(true);
             watcher.start();
