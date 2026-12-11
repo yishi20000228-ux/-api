@@ -142,7 +142,7 @@ async function copyText(value, button) {
 function setPage(name) {
   document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === "page-" + name));
   document.querySelectorAll(".nav").forEach((button) => button.classList.toggle("active", button.dataset.page === name));
-  $("#page-title").textContent = name === "settings" ? "网关连接" : "API 控制台";
+  $("#page-title").textContent = name === "settings" ? "网关连接" : name === "qq" ? "QQ" : "概览与接口";
   if (name === "console") refreshDashboard();
 }
 document.querySelectorAll(".nav").forEach((button) => button.addEventListener("click", () => setPage(button.dataset.page)));
@@ -470,3 +470,29 @@ loadSecureKey().then(async () => {
   await refreshLanAccess();
   await runDiagnostics();
 }).catch((error) => { status(error.message || "初始化失败"); });
+
+$("#qq-open-console")?.addEventListener("click", async () => {
+  const message = $("#qq-message");
+  message.textContent = "正在打开本机 QQ 控制台…";
+  try {
+    if (window.apiHubDesktop?.openQQ) {
+      const result = await window.apiHubDesktop.openQQ();
+      if (!result?.opened) throw new Error(result?.error || "QQ 控制台尚未启动");
+      message.textContent = "已打开独立 QQ 控制台。请在窗口中完成登录。";
+      $("#qq-status").textContent = "控制台已打开";
+    } else message.textContent = "当前运行环境尚未接入 QQ 原生窗口。";
+  } catch (error) {
+    message.textContent = error.message || "无法打开 QQ 控制台";
+    $("#qq-status").textContent = "未连接";
+  }
+});
+$("#qq-check-status")?.addEventListener("click", async () => {
+  try {
+    const response = await fetch("http://127.0.0.1:5099/", { method: "GET", cache: "no-store" });
+    $("#qq-message").textContent = response.ok ? "本机 QQ 控制台可访问，请确认账号登录状态。" : "QQ 控制台返回 HTTP " + response.status;
+    $("#qq-status").textContent = response.ok ? "服务可访问" : "连接异常";
+  } catch {
+    $("#qq-message").textContent = "未检测到本机 QQ 控制台。请先单独安装并启动接入端。";
+    $("#qq-status").textContent = "未启动";
+  }
+});
