@@ -20,8 +20,11 @@ if (!serverSource.includes("pinned conversation history")) {
 if (!serverSource.includes("extractToolCalls") || !serverSource.includes("tool_calls")) {
   throw new Error("Windows adapter must expose the OpenAI-compatible function tool bridge");
 }
-if (!serverSource.includes("collectImageInputs") || !serverSource.includes("attachDeepSeekImages") || !serverSource.includes("setInputFiles")) {
-  throw new Error("Windows adapter must implement DeepSeek Vision image upload");
+if (!serverSource.includes("collectImageInputs") || !serverSource.includes("attachDeepSeekImages") || !serverSource.includes("attachChatGPTImages") || !serverSource.includes("attachGeminiFiles") || !serverSource.includes("setInputFiles")) {
+  throw new Error("Windows adapter must implement evidence-checked image upload adapters");
+}
+if (!serverSource.includes("handleAudioTranscription") || !serverSource.includes("readMultipartForm")) {
+  throw new Error("Windows adapter must expose Gemini multipart audio transcription");
 }
 for (const provider of ["chatgpt", "deepseek", "claude", "doubao", "gemini", "kimi", "qwen"]) {
   if (!serverSource.includes(provider + ": { url:")) throw new Error("Missing Windows web provider adapter: " + provider);
@@ -87,8 +90,9 @@ try {
   });
   const capabilities = await capabilitiesResponse.json();
   if (!capabilitiesResponse.ok || capabilities.tools?.mode !== "prompt_emulated" || capabilities.tools?.native !== false ||
+      capabilities.image_input?.supported !== true || capabilities.image_input?.status !== "experimental" ||
       capabilities.audio_input?.supported !== false || capabilities.audio_output?.supported !== false) {
-    throw new Error("Capability discovery does not accurately report emulated tools and unsupported audio");
+    throw new Error("Capability discovery does not accurately report tool, image and audio support");
   }
 
   const audioResponse = await fetch(origin + "/v1/audio/speech", {
@@ -97,6 +101,13 @@ try {
     body: JSON.stringify({ model: "chatgpt-web", input: "test" })
   });
   if (audioResponse.status !== 501) throw new Error("Unsupported audio endpoint did not return HTTP 501");
+
+  const transcriptionResponse = await fetch(origin + "/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key },
+    body: (() => { const form = new FormData(); form.append("model", "chatgpt-web"); form.append("file", new Blob(["mock audio"], { type: "audio/wav" }), "mock.wav"); return form; })()
+  });
+  if (transcriptionResponse.status !== 501) throw new Error("Gemini-only transcription route must explicitly reject other providers with HTTP 501");
 
   const unsupported = await fetch(origin + "/v1/chat/completions", {
     method: "POST",
