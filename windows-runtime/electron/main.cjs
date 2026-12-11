@@ -189,6 +189,7 @@ async function openQQView(bounds) {
     qqView.webContents.on("render-process-gone", () => { log("AstrBot console renderer exited"); });
     await qqView.webContents.loadURL("http://127.0.0.1:6185/");
   }
+  if (personalQQView) personalQQView.setVisible(false);
   qqView.setBounds(safeBounds);
   qqView.setVisible(true);
   return { opened: true };
