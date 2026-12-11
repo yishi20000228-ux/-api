@@ -221,12 +221,11 @@ function updateConnectionModeFields() {
 $("#connection-mode").addEventListener("change", updateConnectionModeFields);
 
 async function testConnection() {
-  if(!key()) throw new Error("请先输入模型 API 密钥");
+  if(!key()) throw new Error(connectionMode()==="gateway" ? "请先输入 API Hub client key" : "请先输入模型 API 密钥");
   if(connectionMode()==="standalone" && !providerModel()) throw new Error("请填写模型名称");
   const modelList = await loadModels();
-  if(connectionMode()==="gateway") await api("/memory/v1/memories?limit=1");
-  await checkHealth();
   if (connectionMode() === "gateway") { gatewayKeyVerified = true; $("#copy-api-key").disabled = false; }
+  await checkHealth();
   return modelList;
 }
 $("#save-settings").addEventListener("click",async()=>{
