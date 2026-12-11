@@ -9,7 +9,7 @@ on:
   pull_request:
     branches: [main, ui/wenku8-inspired-clean]
   push:
-    branches: [main, feat/unified-web-to-api-gateway]
+    branches: [main, feat/unified-web-to-api-gateway, feat/android-webview-session-runtime]
 
 jobs:
   build-android:
