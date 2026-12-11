@@ -11,3 +11,14 @@
 .qq-avatar{width:44px;height:44px;border-radius:13px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:750;letter-spacing:.4px}
 .qq-account-copy b,.qq-account-copy small{display:block}.qq-account-copy small{margin-top:3px;color:var(--muted);font-size:11px}
 @media(max-width:800px){.sidebar nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Quiet disclosure panels keep primary actions visible while retaining every advanced control. */
+.api-advanced,.settings-advanced,.provider-advanced{margin:12px 0 16px}
+.api-advanced>summary,.settings-advanced>summary,.provider-advanced>summary{cursor:pointer;list-style:none;padding:13px 15px;border:1px solid var(--line);border-radius:11px;background:#fff;color:#716b7b;font-size:12px;font-weight:650}
+.api-advanced>summary::-webkit-details-marker,.settings-advanced>summary::-webkit-details-marker,.provider-advanced>summary::-webkit-details-marker{display:none}
+.api-advanced[open]>summary,.settings-advanced[open]>summary,.provider-advanced[open]>summary{border-radius:11px 11px 0 0;background:var(--accent-soft);color:var(--accent)}
+.api-advanced>.card{margin-top:0;border-top:0;border-radius:0 0 11px 11px;box-shadow:none}
+.settings-advanced-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;padding-top:12px}
+.provider-advanced>summary{padding:9px 11px;background:#fff}
+.provider-advanced .settings-actions{margin-top:9px}
+@media(max-width:800px){.settings-advanced-grid{grid-template-columns:1fr}}
