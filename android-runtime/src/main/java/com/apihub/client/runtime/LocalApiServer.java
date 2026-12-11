@@ -161,18 +161,18 @@ final class LocalApiServer {
                 for (int j = 0; j < parts.length(); j++) {
                     JSONObject part = parts.optJSONObject(j);
                     if (part != null && "text".equals(part.optString("type"))) {
-                        if (joined.length() > 0) joined.append("\\n");
+                        if (joined.length() > 0) joined.append("\n");
                         joined.append(part.optString("text"));
                     }
                 }
                 text = joined.toString();
             }
             if (!text.trim().isEmpty()) {
-                if (prompt.length() > 0) prompt.append("\\n\\n");
+                if (prompt.length() > 0) prompt.append("\n\n");
                 prompt.append(role.toUpperCase()).append(": ").append(text);
             }
         }
-        prompt.append("\\n\\nASSISTANT:");
+        prompt.append("\n\nASSISTANT:");
         return prompt.toString();
     }
 
@@ -213,7 +213,7 @@ final class LocalApiServer {
             ProviderWebViewController.StreamHandle handle, String model) throws Exception {
         String id = "chatcmpl-" + UUID.randomUUID().toString().replace("-", "");
         long created = System.currentTimeMillis() / 1000;
-        out.write(("HTTP/1.1 200 OK\\r\\nContent-Type: text/event-stream; charset=utf-8\\r\\nTransfer-Encoding: chunked\\r\\nConnection: close\\r\\nCache-Control: no-cache\\r\\nX-Accel-Buffering: no\\r\\n\\r\\n").getBytes(StandardCharsets.US_ASCII));
+        out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nTransfer-Encoding: chunked\r\nConnection: close\r\nCache-Control: no-cache\r\nX-Accel-Buffering: no\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
         writeSse(out, sseChunk(id, model, created, new JSONObject().put("role", "assistant"), null));
         long deadline = System.currentTimeMillis() + 130000;
         String failure = "";
@@ -234,7 +234,7 @@ final class LocalApiServer {
             writeSse(out, sseChunk(id, model, created, new JSONObject(), "stop"));
         }
         writeSse(out, "[DONE]");
-        out.write("0\\r\\n\\r\\n".getBytes(StandardCharsets.US_ASCII));
+        out.write("0\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
         out.flush();
     }
 
@@ -246,10 +246,10 @@ final class LocalApiServer {
     }
 
     private static void writeSse(BufferedOutputStream out, String data) throws Exception {
-        byte[] bytes = ("data: " + data + "\\n\\n").getBytes(StandardCharsets.UTF_8);
-        out.write((Integer.toHexString(bytes.length) + "\\r\\n").getBytes(StandardCharsets.US_ASCII));
+        byte[] bytes = ("data: " + data + "\n\n").getBytes(StandardCharsets.UTF_8);
+        out.write((Integer.toHexString(bytes.length) + "\r\n").getBytes(StandardCharsets.US_ASCII));
         out.write(bytes);
-        out.write("\\r\\n".getBytes(StandardCharsets.US_ASCII));
+        out.write("\r\n".getBytes(StandardCharsets.US_ASCII));
         out.flush();
     }
 
@@ -298,8 +298,8 @@ final class LocalApiServer {
             : status == 413 ? "Payload Too Large" : status == 504 ? "Gateway Timeout"
             : status == 503 ? "Service Unavailable" : "Bad Gateway";
         out.write(("HTTP/1.1 " + status + " " + label
-            + "\\r\\nContent-Type: application/json; charset=utf-8\\r\\nContent-Length: " + bytes.length
-            + "\\r\\nConnection: close\\r\\nCache-Control: no-store\\r\\n\\r\\n")
+            + "\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: " + bytes.length
+            + "\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n")
             .getBytes(StandardCharsets.US_ASCII));
         out.write(bytes);
         out.flush();
