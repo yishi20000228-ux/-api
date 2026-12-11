@@ -1,4 +1,4 @@
-from gateway.app import build_memory_system_message, extract_last_user_text
+from gateway.app import build_memory_system_message, extract_last_user_text, memory_recall_requested
 
 
 def test_extract_last_user_message_supports_text_parts():
@@ -403,3 +403,12 @@ def test_metrics_endpoint_is_authenticated_and_uses_low_cardinality_labels(monke
     assert 'route="metrics"' in response.text
     assert gateway.metric_route("/memory/v1/memories/private-record-id") == "memory_proxy"
     assert "private-record-id" not in response.text
+
+
+
+def test_memory_recall_is_opt_in_for_api_compatibility():
+    assert memory_recall_requested(None) is False
+    assert memory_recall_requested("") is False
+    assert memory_recall_requested("false") is False
+    assert memory_recall_requested("true") is True
+    assert memory_recall_requested(" TRUE ") is True
