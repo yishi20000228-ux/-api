@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,16 +65,45 @@ def main() -> int:
         ])
         count += 1
 
-    # Token-Free Gateway exposes logged-in web sessions as an OpenAI-compatible upstream.
-    # Only exact model IDs confirmed by GET /v1/models are configured.
+    # Discover the real, currently authorized model IDs from Token-Free Gateway.
+    # An explicit TFG_MODELS list may restrict exposure; empty means auto-discover.
     tfg_base_url = os.getenv("TFG_BASE_URL", "http://host.docker.internal:3456/v1").strip().rstrip("/")
     tfg_api_key = os.getenv("TFG_API_KEY", "").strip()
-    tfg_models = [item.strip() for item in os.getenv("TFG_MODELS", "").split(",") if item.strip()]
-    if any((tfg_api_key, tfg_models)) and not (tfg_api_key and tfg_models):
-        print("TFG_API_KEY and TFG_MODELS must both be configured when using the web-session gateway.", file=sys.stderr)
+    tfg_enabled = os.getenv("TFG_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
+    configured_models = [item.strip() for item in os.getenv("TFG_MODELS", "").split(",") if item.strip()]
+    tfg_models: list[str] = []
+    if tfg_enabled:
+        headers = {"Accept": "application/json"}
+        if tfg_api_key:
+            headers["Authorization"] = f"Bearer {tfg_api_key}"
+        request = urllib.request.Request(f"{tfg_base_url}/models", headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=8) as response:
+                model_payload = json.loads(response.read().decode("utf-8"))
+            discovered = model_payload.get("data", []) if isinstance(model_payload, dict) else []
+            available = {
+                item.get("id") for item in discovered
+                if isinstance(item, dict) and isinstance(item.get("id"), str) and item.get("id")
+            }
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+            print(f"Token-Free Gateway model discovery failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 5
+        tfg_models = configured_models or sorted(available)
+        missing = [model_id for model_id in tfg_models if model_id not in available]
+        if missing:
+            print("These TFG_MODELS are not currently authorized/available: " + ", ".join(missing), file=sys.stderr)
+            return 5
+    elif configured_models or tfg_api_key:
+        print("Set TFG_ENABLED=true to enable Token-Free Gateway model discovery.", file=sys.stderr)
         return 5
+
+    aliases: set[str] = set()
     for model_id in tfg_models:
         alias = "web-" + "".join(ch if ch.isalnum() or ch in "-_." else "-" for ch in model_id)
+        if alias in aliases:
+            print(f"Duplicate API model alias generated for upstream model: {model_id}", file=sys.stderr)
+            return 5
+        aliases.add(alias)
         lines.extend([
             f"  - model_name: {yaml_string(alias)}",
             "    litellm_params:",
@@ -96,7 +127,7 @@ def main() -> int:
         count += 1
 
     if count == 0:
-        print("No provider configured. Add PROVIDER_n_* settings, configure TFG_API_KEY + TFG_MODELS after authorizing Token-Free Gateway, or enable ENABLE_LOCAL_MODEL.", file=sys.stderr)
+        print("No provider configured. Add PROVIDER_n_* settings, set TFG_ENABLED=true and authorize providers in Token-Free Gateway, or enable ENABLE_LOCAL_MODEL.", file=sys.stderr)
         return 4
 
     lines.extend([
