@@ -546,7 +546,18 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
     }
     message.textContent = "服务已启动，正在打开个人 QQ 登录窗口…";
     const port = Number($("#qq-protocol-port")?.value || protocol.webUiPort || 5099);
-    await plugin.openPersonalQQConsole({ port });
+    let opened = false;
+    let lastOpenError = null;
+    for (let attempt = 0; attempt < 20 && !opened; attempt++) {
+      try {
+        await plugin.openPersonalQQConsole({ port });
+        opened = true;
+      } catch (error) {
+        lastOpenError = error;
+        await wait(750);
+      }
+    }
+    if (!opened) throw lastOpenError || new Error("个人 QQ 协议端 WebUI 尚未就绪。");
     $("#qq-protocol-area")?.classList.add("active");
     $("#qq-status").textContent = "等待扫码登录";
     message.textContent = "协议端 WebUI 已打开。QQ 扫码需要兼容的原生 QQ 客户端接入；完成后再检查 OneBot 连接状态。";
