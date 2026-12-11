@@ -643,3 +643,44 @@ $("#qq-astrbot-install")?.addEventListener("click", async () => {
     await refreshAstrBotRuntimeStatus();
   }
 });
+
+async function refreshSnowLumaRuntimeStatus() {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin?.snowLumaRuntimeStatus) return;
+  try {
+    const state = await plugin.snowLumaRuntimeStatus();
+    const output = $("#qq-astrbot-runtime-status");
+    if (output) output.textContent += "；SnowLuma：" + (state.installing ? "安装中" : state.running ? "运行中" : "已停止");
+  } catch {}
+}
+$("#qq-snowluma-install")?.addEventListener("click", async () => {
+  const button = $("#qq-snowluma-install");
+  button.disabled = true;
+  button.textContent = "正在下载 SnowLuma…";
+  $("#qq-message").textContent = "正在下载 52.5 MB ARM64 完整版并校验 SHA-256，然后在 Ubuntu 中解压。";
+  try {
+    const result = await providerPlugin().installSnowLumaRuntime();
+    $("#qq-message").textContent = result.message || "SnowLuma 安装已启动。";
+  } catch (error) { $("#qq-message").textContent = error.message || "SnowLuma 安装失败"; }
+  finally { button.disabled = false; button.textContent = "安装个人 QQ 协议端"; await refreshAstrBotRuntimeStatus(); await refreshSnowLumaRuntimeStatus(); }
+});
+$("#qq-snowluma-start")?.addEventListener("click", async () => {
+  const button = $("#qq-snowluma-start");
+  button.disabled = true;
+  try {
+    await providerPlugin().startSnowLumaRuntime();
+    $("#qq-message").textContent = "已请求启动 SnowLuma，正在等待 5099 WebUI。";
+    await new Promise(resolve => setTimeout(resolve, 1800));
+    await refreshSnowLumaRuntimeStatus();
+    await providerPlugin().openPersonalQQConsole({ port: Number($("#qq-protocol-port")?.value || 5099) });
+    $("#qq-protocol-area")?.classList.add("active");
+  } catch (error) { $("#qq-message").textContent = error.message || "SnowLuma 启动失败"; }
+  finally { button.disabled = false; }
+});
+$("#qq-snowluma-stop")?.addEventListener("click", async () => {
+  try {
+    await providerPlugin().stopSnowLumaRuntime();
+    $("#qq-message").textContent = "已请求停止 API Hub 管理的 SnowLuma 进程。";
+    await refreshSnowLumaRuntimeStatus();
+  } catch (error) { $("#qq-message").textContent = error.message || "停止 SnowLuma 失败"; }
+});
