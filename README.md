@@ -2,11 +2,11 @@
 
 一个独立运行的统一 AI API 与长期记忆软件，目标设备为 Windows + Android。
 
-它不依赖用户电脑上已有的 Token-Free Gateway、Edge 登录态、OCS、3456/8070/8081 等本地服务。模型通过用户单独配置的官方/兼容 API 接入，也可以选择运行独立的本地 Ollama 模型。
+它的核心是把不同 AI 上游转换并统一暴露为标准 API。支持官方/兼容 API，也通过可选的 Token-Free Gateway 将用户授权的 AI 网页会话转换为 OpenAI 兼容 API；不是一个要求用户在里面聊天的客户端。
 
 ## 当前实现
 
-- LiteLLM Proxy：统一 OpenAI 兼容 API 路由。
+- LiteLLM Proxy：统一 OpenAI 兼容 API 路由。\n- Web-to-API：可选集成 Token-Free Gateway，将 ChatGPT、Claude、DeepSeek、豆包、Gemini、Kimi、Qwen 等已授权网页会话映射为 API Hub 模型别名；浏览器会话和密钥保留在本机。
 - 独立 Provider 配置：最多配置 8 个 OpenAI-compatible API 上游，凭证保存在本机 `.env`。
 - Ollama：可选本地推理服务，独立 Docker 容器。
 - Memory service：独立 SQLite + FTS5 记忆存储，支持鉴权、单条读取、写入、搜索、导出和删除。
