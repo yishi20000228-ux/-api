@@ -43,6 +43,15 @@ def parse_index(raw: bytes) -> dict[str, dict[str, str]]:
     return result
 
 
+def verify_aarch64_elf(path: Path) -> None:
+    header = path.read_bytes()[:20]
+    if len(header) < 20 or header[:4] != b"\\x7fELF":
+        raise SystemExit(f"{path.name} is not an ELF binary")
+    byte_order = "little" if header[5] == 1 else "big" if header[5] == 2 else None
+    if byte_order is None or int.from_bytes(header[18:20], byte_order) != 183:
+        raise SystemExit(f"{path.name} is not an AArch64 ELF binary")
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -52,6 +61,8 @@ def sha256(path: Path) -> str:
 
 
 def main() -> None:
+    if OUT.exists():
+        shutil.rmtree(OUT)
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="api-hub-termux-") as temp_name:
         temp = Path(temp_name)
@@ -91,6 +102,8 @@ def main() -> None:
         shutil.copy2(loader, OUT / "loader")
         os.chmod(OUT / "proot", 0o755)
         os.chmod(OUT / "loader", 0o755)
+        verify_aarch64_elf(OUT / "proot")
+        verify_aarch64_elf(OUT / "loader")
 
         libs_out = OUT / "lib"
         libs_out.mkdir(exist_ok=True)
