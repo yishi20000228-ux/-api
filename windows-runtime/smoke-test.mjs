@@ -72,6 +72,9 @@ try {
   const unauthorized = await fetch(origin + "/v1/models");
   if (unauthorized.status !== 401) throw new Error("Unauthenticated model request was not rejected");
 
+  const unauthenticatedReset = await fetch(origin + "/api/session/reset", { method: "POST" });
+  if (unauthenticatedReset.status !== 401) throw new Error("Unauthenticated conversation reset was not rejected");
+
   const unsupported = await fetch(origin + "/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
