@@ -27,13 +27,14 @@ The API Hub desktop manager only launches the user-selected local distribution. 
 AstrBot's OneBot v11 adapter documentation: https://github.com/AstrBotDevs/AstrBot/blob/master/docs/zh/platform/aiocqhttp.md
 
 ## Android status
-- The Android branch now includes an app-owned PRoot runtime path. APK packaging resolves pinned ARM64 PRoot + loader + shared libraries from official Termux package artifacts and verifies SHA-256 before bundling them as generated assets.
-- The app can install a SHA-256-verified Ubuntu Noble ARM64 rootfs, install AstrBot with Python 3.12/uv, and manage its foreground process and local logs.
-- The app can download and verify the SnowLuma v2.2.1 full ARM64 archive, extract it inside Ubuntu, configure its WebUI to `5099`, preconfigure the OneBot reverse-WebSocket client to `ws://127.0.0.1:6199/ws`, and manage its foreground process.
-- The QQ page includes in-app runtime status and log viewing. After all three components are installed, **一键启动并打开协议端** checks the packaged PRoot, Ubuntu, AstrBot and protocol-client files, starts AstrBot and the protocol service in order, waits for each process, then opens the embedded protocol WebUI. It does not claim that a process start equals successful QQ login.
-- After both services start, create an AstrBot OneBot v11 reverse-WebSocket adapter using host `127.0.0.1` and port `6199`; fresh SnowLuma installs already point their WS client to `ws://127.0.0.1:6199/ws`.
-- Automatic attachment to the QQ native client and automatic QR generation/login are not implemented. The one-click action opens the protocol client WebUI. It does not create or display a QQ QR code by itself; that requires the compatible Linux QQ desktop and native-client integration, which are not yet implemented in API Hub. SnowLuma's own local QQ setup remains manual; API Hub does not deploy native process hooks or inject code into QQ.
-- The implementation details, package pins and SHA-256 values are documented in [Android PRoot and personal QQ runtime research](ANDROID-PROOT-QQ-RESEARCH.md). No APK build or real-device acceptance has been run for this branch yet.
+
+- The Android branch provisions an app-private Ubuntu Noble ARM64 PRoot rootfs and manages AstrBot in a foreground service.
+- The Robot Center now has a **一键准备 QQ 扫码登录** action. It downloads the original Tencent Linux QQ 3.2.34-53644 ARM64 package on explicit user action, verifies its pinned size and SHA-256, installs Xvfb/Fluxbox/x11vnc/noVNC/websockify from Ubuntu repositories, compiles the generic MIT-licensed PRoot compatibility helper, starts the desktop and launches Linux QQ.
+- The noVNC desktop is shown in an API Hub WebView at `127.0.0.1:6081`. VNC and WebSocket services bind to loopback only. QQ account data stays in the app-private Ubuntu rootfs.
+- Desktop installation, package pins, source attribution and runtime details are documented in [Android Linux QQ desktop and in-app QR login](ANDROID-LINUX-QQ-DESKTOP.md) and [Android desktop notices](ANDROID-DESKTOP-NOTICES.md).
+- SnowLuma's optional native-library startup profile is not configured by this change. Its native component has separate EULA requirements for third-party automated deployment. Do not treat a visible QR or running Linux QQ process as a connected OneBot bridge.
+- Once an authorized SnowLuma setup is present, configure AstrBot OneBot v11 with host `127.0.0.1`, port `6199`, and the same token used by SnowLuma at `ws://127.0.0.1:6199/ws`. Verify the adapter connection and an actual message round-trip.
+- No APK build, automated tests or real-device acceptance has been run for this branch.
 
 ## Boundaries and operational notes
 - OneBot v11 is a bridge protocol, not a QQ login client.
