@@ -62,6 +62,21 @@ The Android implementation should follow this sequence:
 
 ## Current API Hub Android state
 
+### Newly added lifecycle layer (PR #26)
+
+- `AstrBotRuntimeService` is an app-owned Android foreground service. It starts only a child process it owns, captures output to the app-private `astrbot-runtime.log`, supports explicit stop, and waits before force-killing the child.
+- `ProviderSessionPlugin` exposes start, stop and readiness/status methods to the UI.
+- The QQ page now exposes Android-only start/stop/environment-check controls.
+- The runtime checks for an Android PRoot executable, PRoot loader, Ubuntu rootfs and an installed AstrBot tree before attempting launch. It does not claim installation when those assets are missing.
+- The launcher sets `PROOT_NO_SECCOMP=1` for Android 14+ compatibility and configures `PROOT_LOADER`, `LD_LIBRARY_PATH` and `PROOT_TMP_DIR`.
+
+### Still required before this becomes one-click install
+
+- The Android ARM64 PRoot executable, loader, `libtalloc` and `libandroid-shmem` are not yet packaged. Termux's current recipe pins PRoot `5.1.107.105` and declares `libandroid-shmem` and `libtalloc` as runtime dependencies. The Android package must be built from the Termux fork; the generic upstream Linux release is not suitable.
+- The Ubuntu rootfs archive and SHA-256-pinned download/bootstrap pipeline are not yet added.
+- AstrBot installation into the Ubuntu guest is not yet automated.
+- SnowLuma ARM64 installation, verification and process supervision are not yet implemented.
+
 Already implemented in PR #26:
 - Loopback-only embedded WebViews for an already-running protocol WebUI and AstrBot console.
 - Configurable protocol WebUI port (default 5099), AstrBot console port 6185 and OneBot reverse-WS port 6199 status probe.
@@ -70,7 +85,7 @@ Already implemented in PR #26:
 Not implemented:
 - PRoot binary/loader packaging.
 - Ubuntu rootfs bootstrap and storage lifecycle.
-- AstrBot installation/start/stop/log supervision on Android.
+- AstrBot start/stop process supervision and app-private logging; automated installation and real-device launch verification remain pending.
 - SnowLuma ARM64 download, verification, extraction and process management.
 - End-to-end QR login, OneBot connection and message-flow acceptance.
 
