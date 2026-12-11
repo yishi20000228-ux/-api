@@ -592,6 +592,15 @@ async function withTempImageFiles(images, callback) {
   } finally { await fs.promises.rm(tempDir, { recursive: true, force: true }); }
 }
 
+async function waitWithCancellation(current, milliseconds, signal) {
+  const deadline = Date.now() + milliseconds;
+  while (Date.now() < deadline) {
+    if (signal?.aborted) throw new Error("Request cancelled");
+    await current.waitForTimeout(Math.min(100, deadline - Date.now()));
+  }
+  if (signal?.aborted) throw new Error("Request cancelled");
+}
+
 async function waitForAttachmentGrowth(current, selector, baseline, timeoutMs = 10000, signal) {
   const locator = current.locator(selector);
   const deadline = Date.now() + timeoutMs;
@@ -610,8 +619,11 @@ async function attachChatGPTImages(current, images, signal) {
     const evidence = 'button[aria-label*="uploaded image" i],img[src^="blob:" i],img[src*="backend-api/estuary" i],img[src*="backend-api/files" i]';
     const baseline = await current.locator(evidence).count().catch(() => 0);
     const input = current.locator('input[type="file"][accept*="image" i],input[type="file"]').first();
+    if (signal?.aborted) throw new Error("Request cancelled");
     await input.waitFor({ state: "attached", timeout: 8000 });
+    if (signal?.aborted) throw new Error("Request cancelled");
     await input.setInputFiles(files);
+    if (signal?.aborted) throw new Error("Request cancelled");
     if (!await waitForAttachmentGrowth(current, evidence, baseline, 12000, signal)) {
       throw new Error("ChatGPT accepted the file input but no new image attachment evidence appeared; refusing to send text-only");
     }
@@ -650,7 +662,7 @@ async function attachGeminiFiles(current, files, signal) {
       const candidate = current.locator(selector).first();
       if (await candidate.isVisible().catch(() => false)) { menu = candidate; break; }
     }
-    if (!menu) await current.waitForTimeout(500);
+    if (!menu) await waitWithCancellation(current, 500, signal);
   }
   if (signal?.aborted) throw new Error("Request cancelled");
   if (!menu) throw new Error("Gemini upload menu is unavailable");
@@ -661,7 +673,7 @@ async function attachGeminiFiles(current, files, signal) {
     for (const candidate of await items.all()) {
       if (await candidate.isVisible().catch(() => false)) { item = candidate; break; }
     }
-    if (!item) await current.waitForTimeout(250);
+    if (!item) await waitWithCancellation(current, 250, signal);
   }
   if (!item) throw new Error("Gemini upload menu opened but no visible file item was found");
   if (signal?.aborted) throw new Error("Request cancelled");
@@ -673,7 +685,7 @@ async function attachGeminiFiles(current, files, signal) {
   await chooser.setFiles(files);
   const size = await Promise.all(files.map(file => fs.promises.stat(file).then(stat => stat.size)));
   const settle = Math.min(30000, 1500 + Math.round(size.reduce((a,b)=>a+b,0) / 1024 / 1024) * 1000);
-  await current.waitForTimeout(settle);
+  await waitWithCancellation(current, settle, signal);
   if (!await waitForAttachmentGrowth(current, evidence, baseline, 8000, signal)) {
     throw new Error("Gemini accepted the file chooser but no new attachment preview appeared; refusing to send text-only");
   }
