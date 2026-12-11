@@ -263,7 +263,9 @@ function buildPrompt(messages, tools = [], toolChoice = "auto") {
   if (tools.length) {
     const definitions = tools.filter(t => t && t.type === "function" && t.function && typeof t.function.name === "string");
     if (definitions.length !== tools.length) throw new Error("Only valid function tools are supported");
-    const requirement = toolChoice === "required" ? " You MUST call at least one tool and must not answer with ordinary prose." : " If no tool is needed, answer normally.";
+    const requirement = toolChoice === "required" || (typeof toolChoice === "object" && toolChoice.type === "function")
+      ? " You MUST call the required tool and must not answer with ordinary prose."
+      : " If no tool is needed, answer normally.";
     parts.push("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\"tool_calls\":[{\"id\":\"call_unique_id\",\"type\":\"function\",\"function\":{\"name\":\"tool_name\",\"arguments\":\"JSON string\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls." + requirement + " Tool definitions: " + JSON.stringify(definitions));
   }
   if (latestUser.trim() && toolResults.length === 0) parts.push("User: " + latestUser);
