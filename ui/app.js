@@ -511,7 +511,8 @@ $("#qq-open-personal")?.addEventListener("click", async () => {
   button.disabled = true;
   message.textContent = "正在检查本机个人 QQ 协议端（127.0.0.1:5099）…";
   try {
-    await plugin.openPersonalQQConsole();
+    const port = Number($("#qq-protocol-port")?.value || 5099);
+    await plugin.openPersonalQQConsole({ port });
     $("#qq-protocol-area")?.classList.add("active");
     $("#qq-status").textContent = "个人 QQ 登录窗口已打开";
     message.textContent = "请在个人 QQ 协议端窗口完成扫码登录。登录态由协议端本机保存。";
@@ -547,7 +548,9 @@ $("#qq-check-status")?.addEventListener("click", async () => {
     return;
   }
   try {
-    const [astrbot, protocol] = await Promise.all([plugin.qqConsoleStatus(), plugin.personalQQStatus()]);
+    const port = Number($("#qq-protocol-port")?.value || 5099);
+    const [astrbot, protocol] = await Promise.all([plugin.qqConsoleStatus(), plugin.personalQQStatus({ port })]);
+    $("#qq-protocol-port").value = String(protocol.port || port);
     $("#qq-status").textContent = astrbot.available && protocol.available ? "两个本机控制台可访问" : "部分服务未启动";
     message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；OneBot 6199：" + (astrbot.onebotListener ? "监听中" : "未监听") + "；个人 QQ 协议端：" + (protocol.available ? "运行中" : "未启动") + "。监听状态不代表 QQ 已登录或适配器已连接。";
   } catch (error) {
