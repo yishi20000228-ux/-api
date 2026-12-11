@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
+import android.content.res.AssetManager;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -118,13 +119,15 @@ public final class LinuxDesktopRuntimeService extends Service {
                 }
                 if (!QQ_SHA256.equals(sha256(deb))) throw new IOException("Linux QQ SHA-256 校验失败");
                 File log = new File(getFilesDir(), "linux-desktop.log");
+                installCompatAssets();
                 ProcessBuilder b = guest("set -e; export DEBIAN_FRONTEND=noninteractive; "
                     + "apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 update; "
                     + "apt-get -o Acquire::ForceIPv4=true install -y --no-install-recommends "
-                    + "xvfb xauth fluxbox x11vnc novnc websockify dbus-x11 x11-utils; "
+                    + "xvfb xauth fluxbox x11vnc novnc websockify dbus-x11 x11-utils build-essential python3; "
                     + "dpkg -i /downloads/linuxqq_3.2.34-53644_arm64.deb || "
                     + "apt-get -o Acquire::ForceIPv4=true install -f -y; "
-                    + "test -x /opt/QQ/qq");
+                    + "gcc -shared -fPIC -O2 -o /manager/extensions/desktop/libguest-compat.so /manager/extensions/desktop/guest_compat.c -ldl; "
+                    + "chmod 755 /manager/extensions/desktop/guest-compat; test -x /opt/QQ/qq");
                 b.redirectOutput(ProcessBuilder.Redirect.appendTo(log));
                 Process p = b.start();
                 int code = p.waitFor();
@@ -133,6 +136,24 @@ public final class LinuxDesktopRuntimeService extends Service {
             } catch (Exception e) { append("安装失败：" + e.getMessage()); }
             finally { installing = false; stopForeground(true); stopSelf(); }
         }, "api-hub-linux-desktop-install").start();
+    }
+
+    private void installCompatAssets() throws Exception {
+        File base = new File(rootfs(), "manager/extensions/desktop");
+        if (!base.exists() && !base.mkdirs()) throw new IOException("无法创建 Linux 桌面兼容目录");
+        AssetManager assets = getAssets();
+        String[] names = {"guest_compat.c", "guest-compat", "proc_locks.py"};
+        for (String name : names) {
+            File target = new File(base, name);
+            File staged = new File(base, name + ".part");
+            try (InputStream in = assets.open("desktop/" + name); FileOutputStream out = new FileOutputStream(staged)) {
+                byte[] buffer = new byte[32768]; int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                out.getFD().sync();
+            }
+            if (target.exists() && !target.delete()) throw new IOException("无法更新桌面兼容文件：" + name);
+            if (!staged.renameTo(target)) throw new IOException("无法安装桌面兼容文件：" + name);
+        }
     }
 
     private void download(File target) throws Exception {
@@ -175,7 +196,7 @@ public final class LinuxDesktopRuntimeService extends Service {
             String cmd = "set -e; test -x /opt/QQ/qq; mkdir -p /root/qq-home/.config /root/qq-home/.local/share /root/qq-home/.cache /root/qq-runtime; chmod 700 /root/qq-runtime; "
                 + "export DISPLAY=:20 HOME=/root/qq-home XDG_CONFIG_HOME=/root/qq-home/.config XDG_DATA_HOME=/root/qq-home/.local/share XDG_CACHE_HOME=/root/qq-home/.cache XDG_RUNTIME_DIR=/root/qq-runtime; "
                 + "xdpyinfo -display :20 >/dev/null; cd /opt/QQ; "
-                + "exec dbus-run-session -- ./qq --no-sandbox --disable-gpu --disable-dev-shm-usage --in-process-gpu --disable-gpu-compositing --disable-features=Vulkan";
+                + "exec dbus-run-session -- /usr/bin/python3 /manager/extensions/desktop/guest-compat ./qq --no-sandbox --disable-gpu --disable-dev-shm-usage --in-process-gpu --disable-gpu-compositing --disable-features=Vulkan";
             qqProcess = guest(cmd).start();
             qqRunning = true;
             watch(qqProcess, false);
