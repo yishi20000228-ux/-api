@@ -67,8 +67,8 @@ public final class AstrBotRuntimeService extends Service {
             File bash = new File(rootfs, "bin/bash");
             File astrbot = new File(rootfs, "root/.local/bin/astrbot");
             File project = new File(rootfs, "root/AstrBot/.astrbot");
-            if (!proot.isFile() || !proot.canExecute()) throw new IOException("缺少 Android ARM64 PRoot 可执行文件：libproot.so");
-            if (!loader.isFile() || !loader.canRead()) throw new IOException("缺少 PRoot loader：libproot-loader.so");
+            if (!proot.isFile() || !proot.canExecute()) throw new IOException("缺少 Android ARM64 PRoot 可执行文件：proot");
+            if (!loader.isFile() || !loader.canExecute()) throw new IOException("缺少 PRoot loader：loader");
             if (!bash.isFile() || !astrbot.isFile() || !project.isFile()) throw new IOException("Ubuntu/AstrBot 环境未安装完整；请先安装 AstrBot。");
             File temp = new File(files, "usr/tmp");
             if (!temp.exists() && !temp.mkdirs()) throw new IOException("无法创建 PRoot 临时目录");
@@ -92,8 +92,11 @@ public final class AstrBotRuntimeService extends Service {
             running = true;
             ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID, notification("AstrBot 正在运行 · 127.0.0.1:6185"));
             Thread watcher = new Thread(() -> {
-                try { child.waitFor(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                int exit = -1;
+                try { exit = child.waitFor(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                if (process == child) process = null;
                 running = false;
+                appendLog("AstrBot 进程退出，exit=" + exit);
                 stopSelf();
             }, "api-hub-astrbot-watch");
             watcher.setDaemon(true);
@@ -151,7 +154,7 @@ public final class AstrBotRuntimeService extends Service {
             Thread watcher = new Thread(() -> {
                 int exit = -1;
                 try { exit = child.waitFor(); } catch (InterruptedException error) { Thread.currentThread().interrupt(); }
-                process = null;
+                if (process == child) process = null;
                 installing = false;
                 appendLog("AstrBot 安装进程退出，exit=" + exit);
                 stopForeground(true);
@@ -265,8 +268,12 @@ public final class AstrBotRuntimeService extends Service {
         installing = false;
         if (old != null) {
             old.destroy();
-            try { if (!old.waitFor(3, TimeUnit.SECONDS)) old.destroyForcibly(); }
-            catch (InterruptedException error) { Thread.currentThread().interrupt(); old.destroyForcibly(); }
+            try {
+                if (!old.waitFor(3, TimeUnit.SECONDS)) {
+                    old.destroyForcibly();
+                    old.waitFor(1, TimeUnit.SECONDS);
+                }
+            } catch (InterruptedException error) { Thread.currentThread().interrupt(); old.destroyForcibly(); }
         }
     }
 
