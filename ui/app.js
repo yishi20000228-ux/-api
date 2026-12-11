@@ -575,6 +575,81 @@ function positionPersonalQQConsole() {
 }
 window.addEventListener("resize", positionPersonalQQConsole);
 window.addEventListener("scroll", positionPersonalQQConsole, true);
+async function refreshPersonalQQStatus() {
+  const result = await window.apiHubDesktop?.personalQQStatus?.();
+  if (!result) throw new Error("个人 QQ 运行时管理仅在 Windows 桌面版可用。");
+  $("#qq-status").textContent = result.available ? "协议端运行中" : result.configured ? "已配置，未启动" : "未配置";
+  $("#qq-account-name").textContent = result.available ? "个人 QQ 协议端可访问" : "等待协议端启动";
+  $("#qq-account-detail").textContent = result.configured
+    ? result.endpoint
+    : "先选择已解压的协议端目录";
+  return result;
+}
+$("#qq-configure-protocol")?.addEventListener("click", async () => {
+  const button = $("#qq-configure-protocol");
+  const message = $("#qq-message");
+  if (!isDesktopRuntime() || !window.apiHubDesktop?.configurePersonalQQ) {
+    message.textContent = "协议端目录管理目前先在 Windows 桌面版提供。";
+    return;
+  }
+  button.disabled = true;
+  try {
+    const port = Number($("#qq-protocol-port")?.value || 5099);
+    const result = await window.apiHubDesktop.configurePersonalQQ(port);
+    if (result?.canceled) return;
+    $("#qq-protocol-port").value = String(result.port || port);
+    message.textContent = "协议端目录已保存。点击“启动个人 QQ 协议端”即可启动本机服务。";
+    await refreshPersonalQQStatus();
+  } catch (error) {
+    message.textContent = error.message || "保存协议端目录失败";
+  } finally { button.disabled = false; }
+});
+$("#qq-start-protocol")?.addEventListener("click", async () => {
+  const button = $("#qq-start-protocol");
+  const message = $("#qq-message");
+  if (!isDesktopRuntime() || !window.apiHubDesktop?.startPersonalQQ) {
+    message.textContent = "协议端一键启停目前先在 Windows 桌面版提供。";
+    return;
+  }
+  button.disabled = true;
+  message.textContent = "正在启动个人 QQ 协议端，请稍候…";
+  try {
+    const result = await window.apiHubDesktop.startPersonalQQ();
+    $("#qq-protocol-port").value = String(result.port || 5099);
+    message.textContent = result.available
+      ? "个人 QQ 协议端已启动。现在可以打开登录窗口完成扫码。"
+      : "启动命令已执行，但 WebUI 尚未就绪。请查看日志。";
+    await refreshPersonalQQStatus();
+  } catch (error) {
+    message.textContent = error.message || "启动个人 QQ 协议端失败";
+  } finally { button.disabled = false; }
+});
+$("#qq-stop-protocol")?.addEventListener("click", async () => {
+  const button = $("#qq-stop-protocol");
+  const message = $("#qq-message");
+  if (!isDesktopRuntime() || !window.apiHubDesktop?.stopPersonalQQ) {
+    message.textContent = "协议端启停目前先在 Windows 桌面版提供。";
+    return;
+  }
+  button.disabled = true;
+  try {
+    await window.apiHubDesktop.stopPersonalQQ();
+    await window.apiHubDesktop.hidePersonalQQ?.();
+    personalQQConsoleOpened = false;
+    message.textContent = "已停止 API Hub 启动的个人 QQ 协议端。";
+    await refreshPersonalQQStatus();
+  } catch (error) {
+    message.textContent = error.message || "停止个人 QQ 协议端失败";
+  } finally { button.disabled = false; }
+});
+$("#qq-protocol-logs")?.addEventListener("click", async () => {
+  try {
+    const value = await window.apiHubDesktop?.personalQQLogs?.();
+    $("#qq-protocol-log").textContent = value || "暂无协议端日志。";
+  } catch (error) {
+    $("#qq-protocol-log").textContent = error.message || "读取协议端日志失败";
+  }
+});
 $("#qq-open-personal")?.addEventListener("click", async () => {
   const button = $("#qq-open-personal");
   const message = $("#qq-message");
