@@ -712,9 +712,9 @@ $("#qq-check-status")?.addEventListener("click", async () => {
     if (!astrbot || !protocol) throw new Error("当前桌面运行时未提供完整状态检测");
     $("#qq-status").textContent = astrbot.available && protocol.available ? "两个本机控制台可访问" : "部分服务未启动";
     if (astrbot.available && protocol.available) {
-      message.textContent = "个人 QQ 协议端与 AstrBot 控制台均可访问。请在 AstrBot 日志确认 OneBot v11 适配器已连接；端口可访问不代表 QQ 已登录。";
+      message.textContent = "个人 QQ 协议端与 AstrBot 控制台均可访问；OneBot 6199 监听：" + (astrbot.onebotListener ? "已开启" : "未开启") + "。端口监听不代表协议端已连接，仍需在 AstrBot 日志确认适配器连接。";
     } else {
-      message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；个人 QQ 协议端：" + (protocol.available ? "运行中" : "未启动") + "。";
+      message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；OneBot 6199：" + (astrbot.onebotListener ? "监听中" : "未监听") + "；个人 QQ 协议端：" + (protocol.available ? "运行中" : "未启动") + "。";
     }
   } catch (error) {
     message.textContent = error.message || "检查个人 QQ 连接状态失败";
