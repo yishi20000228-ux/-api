@@ -502,6 +502,23 @@ public class ProviderSessionPlugin extends Plugin {
 
 
     @PluginMethod
+    public void syncSnowLumaOneBot(PluginCall call) {
+        Integer requestedPort = call.getInt("port");
+        final int port = requestedPort == null ? 5099 : requestedPort;
+        String wsUrl = call.getString("wsUrl", "ws://127.0.0.1:6199/ws");
+        new Thread(() -> {
+            try {
+                JSObject result = JSObject.fromJSONObject(
+                    SnowLumaWebUiClient.syncAccounts(getContext(), port, wsUrl)
+                );
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject(error.getMessage() == null ? "SnowLuma 自动配置失败" : error.getMessage(), error);
+            }
+        }, "api-hub-snowluma-webui-sync").start();
+    }
+
+    @PluginMethod
     public void installSnowLumaRuntime(PluginCall call) {
         startSnowLumaAction(call, SnowLumaRuntimeService.ACTION_INSTALL);
     }
