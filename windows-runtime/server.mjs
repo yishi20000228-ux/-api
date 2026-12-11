@@ -168,6 +168,7 @@ function buildPrompt(messages, tools = []) {
     if (!message || !["system", "user", "assistant", "tool"].includes(message.role)) throw new Error("Unsupported message role");
     if (message.role === "system" && typeof message.content === "string" && message.content.trim()) systems.push(message.content);
     if (message.role === "user") {
+      toolResults.length = 0;
       if (typeof message.content === "string") latestUser = message.content;
       else if (Array.isArray(message.content)) {
         latestUser = message.content.filter(part => part?.type === "text" && typeof part.text === "string").map(part => part.text).join("\n");
@@ -193,21 +194,20 @@ function buildPrompt(messages, tools = []) {
 function collectImageInputs(messages) {
   const images = [];
   let totalBytes = 0;
-  for (const message of messages || []) {
-    if (message?.role !== "user" || !Array.isArray(message.content)) continue;
-    for (const part of message.content) {
-      if (part?.type !== "image_url") continue;
-      const url = typeof part.image_url === "string" ? part.image_url : part.image_url?.url;
-      if (typeof url !== "string" || !url.startsWith("data:image/")) throw new Error("DeepSeek Vision currently accepts base64 data:image URLs only; remote image URLs are not fetched");
-      const match = url.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
-      if (!match) throw new Error("Unsupported image data URL. Use PNG, JPEG, WEBP or GIF base64.");
-      const bytes = Buffer.from(match[2], "base64");
-      if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error("Each image must be between 1 byte and 10 MiB");
-      totalBytes += bytes.length;
-      if (totalBytes > 20 * 1024 * 1024) throw new Error("Combined image payload must not exceed 20 MiB");
-      images.push({ mime: match[1].toLowerCase(), bytes });
-      if (images.length > 4) throw new Error("At most 4 images can be sent in one request");
-    }
+  const last = Array.isArray(messages) ? messages[messages.length - 1] : null;
+  if (last?.role !== "user" || !Array.isArray(last.content)) return images;
+  for (const part of last.content) {
+    if (part?.type !== "image_url") continue;
+    const url = typeof part.image_url === "string" ? part.image_url : part.image_url?.url;
+    if (typeof url !== "string" || !url.startsWith("data:image/")) throw new Error("DeepSeek Vision currently accepts base64 data:image URLs only; remote image URLs are not fetched");
+    const match = url.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
+    if (!match) throw new Error("Unsupported image data URL. Use PNG, JPEG, WEBP or GIF base64.");
+    const bytes = Buffer.from(match[2], "base64");
+    if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error("Each image must be between 1 byte and 10 MiB");
+    totalBytes += bytes.length;
+    if (totalBytes > 20 * 1024 * 1024) throw new Error("Combined image payload must not exceed 20 MiB");
+    images.push({ mime: match[1].toLowerCase(), bytes });
+    if (images.length > 4) throw new Error("At most 4 images can be sent in one request");
   }
   return images;
 }
