@@ -642,11 +642,14 @@ public final class ProviderSessionWebView extends WebView {
             "window.__apiHubAborters&&window.__apiHubAborters[" + JSONObject.quote(requestId) + "]"
             + "&&window.__apiHubAborters[" + JSONObject.quote(requestId) + "].abort();"
             + "window.__apiHubDomAborters&&window.__apiHubDomAborters[" + JSONObject.quote(requestId) + "]"
-            + "&&window.__apiHubDomAborters[" + JSONObject.quote(requestId) + "]()", null));
+            + "&&window.__apiHubDomAborters[" + JSONObject.quote(requestId) + "]();"
+            + "window.__apiHubSpeechCancel&&window.__apiHubSpeechCancel()", null));
         ResultCallback result = requests.remove(requestId);
         if (result != null) result.onResult(0, "", "Request cancelled");
         StreamCallback stream = streams.remove(requestId);
         if (stream != null) stream.onComplete("Request cancelled");
+        SpeechCallback speech = speeches.remove(requestId);
+        if (speech != null) speech.onComplete("", "Request cancelled");
     }
 
     private boolean isAllowedMethod(String method) {
