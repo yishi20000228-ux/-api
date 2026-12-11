@@ -74,7 +74,7 @@ def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
     assert "localStorage.setItem(KEY_NAME" not in app_js
     assert "const apiKey = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || \"\"" in app_js
     assert 'apiEndpoint("/api/v1/chat/completions")' in app_js
-    assert 'apiEndpoint("/api/v1/models")' in app_js
+    assert 'getJson("/api/v1/models")' in app_js
     assert 'id="request-json"' in index_html
     assert 'id="send-test"' in index_html
     assert 'id="copy-curl"' in index_html
