@@ -84,7 +84,6 @@ public final class AstrBotRuntimeService extends Service {
             );
             builder.environment().put("LD_LIBRARY_PATH", new File(nativeDir, "lib").getAbsolutePath());
             builder.environment().put("PROOT_LOADER", loader.getAbsolutePath());
-        builder.environment().put("PROOT_NO_SECCOMP", "1");
             builder.environment().put("PROOT_NO_SECCOMP", "1");
             builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
             builder.redirectErrorStream(true);
@@ -148,6 +147,7 @@ public final class AstrBotRuntimeService extends Service {
             );
             builder.environment().put("LD_LIBRARY_PATH", new File(nativeDir, "lib").getAbsolutePath());
             builder.environment().put("PROOT_LOADER", loader.getAbsolutePath());
+            builder.environment().put("PROOT_NO_SECCOMP", "1");
             builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
             builder.redirectErrorStream(true);
             builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log));
