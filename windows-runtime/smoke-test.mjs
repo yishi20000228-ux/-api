@@ -11,11 +11,11 @@ const origin = "http://127.0.0.1:3456";
 const child = spawn(process.execPath, [serverPath], {
   cwd: root,
   env: { ...process.env, LOCALAPPDATA: tempLocalAppData, API_HUB_SKIP_BROWSER: "1" },
-  stdio: "ignore",
+  stdio: ["ignore", "pipe", "pipe"],
   windowsHide: true
 });
 
-async function waitForHealth() {
+let childOutput = "";\nchild.stdout.on("data", chunk => { childOutput += chunk.toString("utf8"); });\nchild.stderr.on("data", chunk => { childOutput += chunk.toString("utf8"); });\n\nasync function waitForHealth() {
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline) {
     try {
@@ -24,7 +24,7 @@ async function waitForHealth() {
     } catch {}
     await new Promise(resolve => setTimeout(resolve, 200));
   }
-  throw new Error("Windows local runtime did not start within 20 seconds");
+  throw new Error("Windows local runtime did not start within 20 seconds. Child output: " + childOutput);
 }
 
 try {
