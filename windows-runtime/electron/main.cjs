@@ -98,7 +98,7 @@ function qqConsoleHealth() {
 }
 async function openQQView(bounds) {
   const health = await qqConsoleHealth();
-  if (!health.available) return { opened: false, error: "未检测到本机 AstrBot 控制台（127.0.0.1:6185）。请先单独安装并启动接入端。" };
+  if (!health.available) return { opened: false, error: "未检测到本机 AstrBot 控制台（127.0.0.1:6185）。请先在机器人中心点击“一键部署并启动”。" };
   if (!mainWindow || mainWindow.isDestroyed()) return { opened: false, error: "API Hub 主窗口尚未就绪。" };
   const safeBounds = {
     x: Math.max(0, Math.round(bounds?.x || 0)),
