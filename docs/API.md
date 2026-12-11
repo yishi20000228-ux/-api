@@ -18,7 +18,7 @@ The Windows and Android installations are independent. They do not synchronize p
 | GET | `/v1/capabilities` | Report the selected provider's supported and experimental features |
 | POST | `/v1/chat/completions` | OpenAI-compatible text completion, JSON or SSE |
 | POST | `/v1/audio/transcriptions` | Experimental Gemini/Doubao prompt-mediated transcription |
-| POST | `/v1/audio/speech` | Experimental Doubao visible-UI read-aloud capture; WAV only |
+| POST | `/v1/audio/speech` | Experimental Gemini/Doubao visible-UI read-aloud capture; WAV only |
 | POST | `/v1/audio/translations` | Explicitly unsupported; returns HTTP 501 |
 
 Unknown routes return an OpenAI-style JSON error. Unsupported parameters are rejected instead of silently ignored.
@@ -71,7 +71,7 @@ Windows and Android expose experimental Gemini and Doubao `POST /v1/audio/transc
 
 Supported audio formats: WAV, MP3, OGG, FLAC, M4A/MP4, AAC and WEBM. Maximum file size is 20 MiB.
 
-Doubao additionally exposes experimental `POST /v1/audio/speech` with JSON `model`, `input`, optional `voice=default` and `response_format=wav`. The adapter asks Doubao to reproduce the input exactly, clicks its visible read-aloud control, captures the rendered Web Audio output and converts it to WAV. It refuses to synthesize if Doubao changes the text. This path is not live-account verified. Other providers, microphone capture, audio translation and generated-audio streaming remain unsupported and return HTTP 501. Browser/OS TTS is not presented as provider-generated audio.
+Gemini and Doubao additionally expose experimental `POST /v1/audio/speech` with JSON `model`, `input`, optional `voice=default` and `response_format=wav`. The adapter asks Doubao to reproduce the input exactly, clicks its visible read-aloud control, captures the rendered Web Audio output and converts it to WAV. It refuses to synthesize if Doubao changes the text. These paths are not live-account verified. Other providers, microphone capture, audio translation and generated-audio streaming remain unsupported and return HTTP 501. Browser/OS TTS is not presented as provider-generated audio.
 
 ## Conversation context and reset
 
