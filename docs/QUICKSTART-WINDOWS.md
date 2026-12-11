@@ -41,3 +41,9 @@ Use the API Hub-generated key as the Bearer token in your OpenAI-compatible clie
 - ChatGPT, DeepSeek and Claude are the website adapters wired in this build. Vision upload is currently implemented only for DeepSeek; other providers remain text-only.
 - Unsupported generation parameters are rejected instead of silently ignored.
 - Real provider DOM behavior still depends on the provider's current website and requires a live signed-in test on the target Windows machine.
+
+## 清理上下文并删除旧会话
+
+在“网关连接”页点击“清理上下文并删除旧会话”，确认后，Windows 运行时会排队等待当前 API 请求结束，通过当前服务商网页界面删除当前会话，再导航到新的空白会话并验证输入框就绪。只有删除和新会话均通过校验后才报告成功；失败会返回明确错误，不会把请求伪装成已重置。该操作不会退出账号、清除 Cookie 或更改 API Key。旧会话删除后无法通过 API Hub 恢复。
+
+此操作依赖服务商网页当前版本的侧边栏、菜单和确认框结构；若页面结构变化或无法唯一定位当前会话，操作会安全失败，不会猜测删除其他会话。
