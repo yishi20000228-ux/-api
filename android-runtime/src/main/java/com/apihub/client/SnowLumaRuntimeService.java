@@ -93,8 +93,7 @@ public final class SnowLumaRuntimeService extends Service {
             + "test -f /root/SnowLuma/launcher.sh; chmod 700 /root/SnowLuma/launcher.sh; "
             + "mkdir -p /root/SnowLuma/config; "
             + "if [ ! -f /root/SnowLuma/config/onebot.json ]; then "
-            + "printf '%s\\n' '{\\"networks\\":{\\"wsClients\\":[{\\"name\\":\\"api-hub-astrbot\\",\\"url\\":\\"ws://127.0.0.1:6199/ws\\",\\"role\\":\\"Universal\\",\\"reconnectIntervalMs\\":5000,\\"messageFormat\\":\\"array\\",\\"reportSelfMessage\\":false}]}}' "
-            + "> /root/SnowLuma/config/onebot.json; fi";
+            + "printf '%s' 'eyJuZXR3b3JrcyI6eyJ3c0NsaWVudHMiOlt7Im5hbWUiOiJhcGktaHViLWFzdHJib3QiLCJ1cmwiOiJ3czovLzEyNy4wLjAuMTo2MTk5L3dzIiwicm9sZSI6IlVuaXZlcnNhbCIsInJlY29ubmVjdEludGVydmFsTXMiOjUwMDAsIm1lc3NhZ2VGb3JtYXQiOiJhcnJheSIsInJlcG9ydFNlbGZNZXNzYWdlIjpmYWxzZX1dfX0=' | base64 -d > /root/SnowLuma/config/onebot.json; fi";
         Process child = buildProotCommand(rootfs, proot, loader, downloads, command, log).start();
         process = child;
         int exit = child.waitFor();
