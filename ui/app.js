@@ -932,6 +932,7 @@ $("#qq-snowluma-consent")?.addEventListener("click", async () => {
   try {
     const port = Number($("#qq-protocol-port")?.value || 5099);
     const accepted = await plugin.acceptSnowLumaAgreements({ port });
+    button.hidden = true;
     $("#qq-message").textContent = accepted.message || "协议确认已记录，正在等待 QQ 扫码登录。";
     let completed = false;
     for (let attempt = 0; attempt < 180; attempt++) {
