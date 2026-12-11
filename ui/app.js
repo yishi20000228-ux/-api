@@ -611,6 +611,8 @@ $("#qq-configure-protocol")?.addEventListener("click", async () => {
     message.textContent = error.message || "保存协议端目录失败";
   } finally { button.disabled = false; }
 });
+const snowLumaInstallButton = $("#qq-install-snowluma");
+if (snowLumaInstallButton && !isDesktopRuntime()) snowLumaInstallButton.hidden = true;
 $("#qq-install-snowluma")?.addEventListener("click", async () => {
   const button = $("#qq-install-snowluma");
   const message = $("#qq-message");
