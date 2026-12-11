@@ -113,7 +113,7 @@ public final class SnowLumaRuntimeService extends Service {
         Process child = buildProotCommand(rootfs, proot, loader, downloads, command, log).start();
         process = child;
         int exit = child.waitFor();
-        process = null;
+        if (process == child) process = null;
         installing = false;
         appendLog("SnowLuma 安装完成，exit=" + exit);
         if (exit != 0) throw new IOException("SnowLuma 解压失败，exit=" + exit + "，请查看本机日志");
