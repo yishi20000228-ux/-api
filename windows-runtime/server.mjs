@@ -1,0 +1,372 @@
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import crypto from "node:crypto";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const UI_DIR = path.resolve(ROOT, "..", "ui");
+const DATA_DIR = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "APIHub");
+const PROFILE_DIR = path.join(DATA_DIR, "ChromeProfile");
+const CONFIG_FILE = path.join(DATA_DIR, "config.json");
+const HOST = "127.0.0.1";
+const PORT = 3456;
+const CDP_PORT = 9222;
+const MODEL_ID = "chatgpt-web";
+const MAX_BODY = 1024 * 1024;
+const MAX_OUTPUT = 16 * 1024 * 1024;
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+function loadConfig() {
+  try {
+    const value = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8"));
+    if (typeof value.apiKey === "string" && value.apiKey.length >= 32) return value;
+  } catch {}
+  const config = { apiKey: "sk-local-" + crypto.randomBytes(32).toString("base64url") };
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { encoding: "utf8", mode: 0o600 });
+  return config;
+}
+const config = loadConfig();
+
+function chromeCandidates() {
+  const local = process.env.LOCALAPPDATA || "";
+  const pf = process.env.PROGRAMFILES || "";
+  const pfx86 = process.env["PROGRAMFILES(X86)"] || "";
+  return [
+    path.join(local, "Google", "Chrome", "Application", "chrome.exe"),
+    path.join(pf, "Google", "Chrome", "Application", "chrome.exe"),
+    path.join(pfx86, "Google", "Chrome", "Application", "chrome.exe"),
+    path.join(pf, "Microsoft", "Edge", "Application", "msedge.exe"),
+    path.join(pfx86, "Microsoft", "Edge", "Application", "msedge.exe")
+  ];
+}
+
+function findChrome() {
+  return chromeCandidates().find(candidate => fs.existsSync(candidate)) || null;
+}
+
+let chromeProcess = null;
+let browser = null;
+let context = null;
+let page = null;
+let busy = false;
+let activeAbort = null;
+
+async function waitForCdp(timeoutMs = 20000) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    try {
+      const response = await fetch("http://" + HOST + ":" + CDP_PORT + "/json/version");
+      if (response.ok) return true;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 300));
+  }
+  return false;
+}
+
+async function ensureBrowser(openLoginPage = false) {
+  if (browser && browser.isConnected()) {
+    if (!page || page.isClosed()) page = await context.newPage();
+    if (openLoginPage) await page.goto("https://chatgpt.com/", { waitUntil: "domcontentloaded" });
+    return page;
+  }
+
+  const chromePath = findChrome();
+  if (!chromePath) throw new Error("未找到 Chrome 或 Edge。请安装 Chrome/Edge 后重试。");
+
+  if (!chromeProcess || chromeProcess.exitCode !== null) {
+    fs.mkdirSync(PROFILE_DIR, { recursive: true });
+    chromeProcess = spawn(chromePath, [
+      "--remote-debugging-address=" + HOST,
+      "--remote-debugging-port=" + CDP_PORT,
+      "--user-data-dir=" + PROFILE_DIR,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "https://chatgpt.com/"
+    ], { detached: true, stdio: "ignore", windowsHide: false });
+    chromeProcess.unref();
+  }
+
+  if (!(await waitForCdp())) throw new Error("浏览器调试服务未能启动。");
+  browser = await chromium.connectOverCDP("http://" + HOST + ":" + CDP_PORT);
+  browser.on("disconnected", () => { browser = null; context = null; page = null; });
+  context = browser.contexts()[0] || await browser.newContext();
+  page = context.pages()[0] || await context.newPage();
+  if (openLoginPage || !page.url().startsWith("https://chatgpt.com")) {
+    await page.goto("https://chatgpt.com/", { waitUntil: "domcontentloaded" });
+  }
+  return page;
+}
+
+async function sessionStatus() {
+  const current = await ensureBrowser(false);
+  const input = current.locator("#prompt-textarea,[contenteditable=true][data-placeholder],textarea[placeholder]").first();
+  const ready = await input.count().catch(() => 0) > 0;
+  return { provider: "chatgpt", page_ready: ready, url: current.url(), title: await current.title().catch(() => "") };
+}
+
+async function openLogin() {
+  const current = await ensureBrowser(true);
+  await current.bringToFront().catch(() => {});
+  return { opened: true, provider: "chatgpt", url: current.url() };
+}
+
+function buildPrompt(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) throw new Error("messages must be a non-empty array");
+  const parts = [];
+  for (const message of messages) {
+    if (!message || !["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string") {
+      throw new Error("仅支持纯文本 system、user、assistant 消息");
+    }
+    const prefix = message.role === "system" ? "System instructions: "
+      : message.role === "assistant" ? "Previous assistant response: " : "User: ";
+    parts.push(prefix + message.content);
+  }
+  return parts.join("\n\n");
+}
+
+async function sendPrompt(prompt, onChunk, signal) {
+  const current = await ensureBrowser(false);
+  if (signal?.aborted) throw new Error("Request cancelled");
+
+  const newChat = current.locator('button[data-testid="create-new-chat-button"],a[data-testid="create-new-chat-button"],button[aria-label*="New chat"],a[aria-label*="New chat"]').first();
+  if (await newChat.count().catch(() => 0)) await newChat.click().catch(() => {});
+  await current.waitForTimeout(600);
+
+  const input = current.locator("#prompt-textarea,[contenteditable=true][data-placeholder],textarea[placeholder]").first();
+  await input.waitFor({ state: "visible", timeout: 30000 });
+  await input.fill(prompt);
+  const send = current.locator('button[data-testid="send-button"],button[aria-label*="Send"],form button[type="submit"]').first();
+  await send.waitFor({ state: "visible", timeout: 10000 });
+  await send.click();
+
+  let lastText = "";
+  let stableSince = 0;
+  const started = Date.now();
+  const assistant = current.locator('[data-message-author-role="assistant"]').last();
+
+  while (Date.now() - started < 180000) {
+    if (signal?.aborted) {
+      const stop = current.locator('button[data-testid="stop-button"],button[aria-label*="Stop"]').first();
+      await stop.click().catch(() => {});
+      throw new Error("Request cancelled");
+    }
+
+    const text = await assistant.innerText().catch(() => "");
+    if (text && text.length >= lastText.length) {
+      if (!text.startsWith(lastText)) throw new Error("Provider revised already streamed text; refusing to emit corrupted deltas");
+      const delta = text.slice(lastText.length);
+      if (delta) {
+        lastText = text;
+        if (Buffer.byteLength(lastText, "utf8") > MAX_OUTPUT) {
+          const stop = current.locator('button[data-testid="stop-button"],button[aria-label*="Stop"]').first();
+          await stop.click().catch(() => {});
+          throw new Error("Provider response exceeds 16 MiB");
+        }
+        onChunk(delta);
+      }
+      const stopCount = await current.locator('button[data-testid="stop-button"],button[aria-label*="Stop"]').count().catch(() => 0);
+      if (lastText && stopCount === 0) {
+        if (!stableSince) stableSince = Date.now();
+        if (Date.now() - stableSince >= 1800) return lastText;
+      } else {
+        stableSince = 0;
+      }
+    }
+    await current.waitForTimeout(120);
+  }
+  const stop = current.locator('button[data-testid="stop-button"],button[aria-label*="Stop"]').first();
+  await stop.click().catch(() => {});
+  throw new Error("Provider response timed out after 180 seconds");
+}
+
+function sendJson(res, status, value) {
+  const body = JSON.stringify(value);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(body),
+    "Cache-Control": "no-store"
+  });
+  res.end(body);
+}
+
+function apiError(res, status, type, message) {
+  sendJson(res, status, { error: { message, type, param: null, code: status } });
+}
+
+async function readJson(req) {
+  let raw = "";
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new Error("Request body exceeds 1 MiB");
+    raw += chunk.toString("utf8");
+  }
+  return JSON.parse(raw || "{}");
+}
+
+function authorized(req) {
+  const header = req.headers.authorization || "";
+  if (!header.toLowerCase().startsWith("bearer ")) return false;
+  const supplied = Buffer.from(header.slice(7).trim());
+  const expected = Buffer.from(config.apiKey);
+  return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+}
+
+function sse(res, value) {
+  res.write("data: " + JSON.stringify(value) + "\n\n");
+}
+
+function chunk(id, delta, finishReason = null) {
+  return {
+    id, object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model: MODEL_ID,
+    choices: [{ index: 0, delta, finish_reason: finishReason }]
+  };
+}
+
+async function handleChat(req, res) {
+  if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+  if (busy) return apiError(res, 429, "rate_limit_error", "The local browser session is busy. Retry shortly.");
+
+  let body;
+  try { body = await readJson(req); }
+  catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid JSON"); }
+
+  if (body.model !== MODEL_ID) return apiError(res, 400, "invalid_request_error", "Available model: " + MODEL_ID);
+  if (body.tools || body.functions) return apiError(res, 400, "unsupported_parameter", "Tool calling is not supported");
+  const unsupported = ["temperature", "top_p", "max_tokens", "max_completion_tokens", "stop", "presence_penalty",
+    "frequency_penalty", "logit_bias", "response_format", "seed", "n"];
+  const used = unsupported.find(key => Object.hasOwn(body, key));
+  if (used) return apiError(res, 400, "unsupported_parameter", "Parameter '" + used + "' is not supported");
+
+  let prompt;
+  try { prompt = buildPrompt(body.messages); }
+  catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
+
+  busy = true;
+  const id = "chatcmpl-" + crypto.randomBytes(12).toString("hex");
+  const controller = new AbortController();
+  activeAbort = controller;
+
+  if (body.stream === true) {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "X-Accel-Buffering": "no"
+    });
+    sse(res, chunk(id, { role: "assistant" }));
+    req.on("close", () => { if (!res.writableEnded) controller.abort(); });
+    try {
+      await sendPrompt(prompt, text => sse(res, chunk(id, { content: text })), controller.signal);
+      sse(res, chunk(id, {}, "stop"));
+      res.write("data: [DONE]\n\n");
+      res.end();
+    } catch (error) {
+      sse(res, { error: { message: error.message || "Provider request failed", type: "server_error" } });
+      res.write("data: [DONE]\n\n");
+      res.end();
+    } finally {
+      busy = false;
+      activeAbort = null;
+    }
+    return;
+  }
+
+  const chunks = [];
+  try {
+    await sendPrompt(prompt, text => chunks.push(text), controller.signal);
+    const answer = chunks.join("");
+    sendJson(res, 200, {
+      id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: MODEL_ID,
+      choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }]
+    });
+  } catch (error) {
+    apiError(res, 500, "server_error", error.message || "Provider request failed");
+  } finally {
+    busy = false;
+    activeAbort = null;
+  }
+}
+
+const MIME = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json", ".png": "image/png", ".ico": "image/x-icon"
+};
+
+async function handle(req, res) {
+  const url = new URL(req.url, "http://" + HOST + ":" + PORT);
+  let route = url.pathname;
+  if (route.startsWith("/api/v1/")) route = route.substring(4);
+
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, { "Access-Control-Allow-Origin": "http://127.0.0.1:" + PORT,
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type" });
+    return res.end();
+  }
+  if (req.method === "GET" && route === "/health") {
+    let ready = false;
+    try { ready = (await sessionStatus()).page_ready; } catch {}
+    return sendJson(res, 200, { status: "ok", runtime: "windows-local", provider: "chatgpt", provider_page_ready: ready });
+  }
+  if (req.method === "GET" && url.pathname === "/api/runtime/config") {
+    return sendJson(res, 200, { api_key: config.apiKey, base_url: "http://" + HOST + ":" + PORT + "/v1" });
+  }
+  if (req.method === "GET" && url.pathname === "/api/session/open") {
+    try { return sendJson(res, 200, await openLogin()); }
+    catch (error) { return sendJson(res, 503, { error: error.message || "Browser could not open" }); }
+  }
+  if (req.method === "GET" && url.pathname === "/api/session/status") {
+    try { return sendJson(res, 200, await sessionStatus()); }
+    catch (error) { return sendJson(res, 503, { error: error.message || "Browser session unavailable" }); }
+  }
+  if (req.method === "GET" && route === "/v1/models") {
+    if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+    let ready = false;
+    try { ready = (await sessionStatus()).page_ready; } catch {}
+    if (!ready) return apiError(res, 503, "server_error", "Open ChatGPT and complete official login first");
+    return sendJson(res, 200, { object: "list", data: [{ id: MODEL_ID, object: "model", created: Math.floor(Date.now() / 1000), owned_by: "chatgpt-web" }] });
+  }
+  if (req.method === "POST" && route === "/v1/chat/completions") return handleChat(req, res);
+
+  if (req.method === "GET") {
+    const relative = route === "/" ? "index.html" : route.replace(/^\//, "");
+    const file = path.resolve(UI_DIR, relative);
+    if (!file.startsWith(UI_DIR + path.sep) && file !== path.join(UI_DIR, "index.html")) {
+      res.writeHead(403); return res.end("Forbidden");
+    }
+    try {
+      const data = await fs.promises.readFile(file);
+      res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-cache" });
+      return res.end(data);
+    } catch {
+      res.writeHead(404); return res.end("Not found");
+    }
+  }
+
+  return apiError(res, 404, "not_found", "Route not found");
+}
+
+const server = http.createServer((req, res) => {
+  handle(req, res).catch(error => {
+    if (!res.headersSent) apiError(res, 500, "server_error", error.message || "Internal error");
+    else res.end();
+  });
+});
+
+server.listen(PORT, HOST, async () => {
+  console.log("API Hub Windows local runtime: http://" + HOST + ":" + PORT);
+  console.log("OpenAI-compatible Base URL: http://" + HOST + ":" + PORT + "/v1");
+  try { await ensureBrowser(true); console.log("Chrome opened. Sign in to ChatGPT, then use the API dashboard."); }
+  catch (error) { console.log("Browser setup: " + (error.message || error)); }
+});
+
+process.on("SIGINT", () => { activeAbort?.abort(); server.close(); process.exit(0); });
+process.on("SIGTERM", () => { activeAbort?.abort(); server.close(); process.exit(0); });
