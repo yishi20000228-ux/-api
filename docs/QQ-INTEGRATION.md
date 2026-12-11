@@ -29,6 +29,7 @@ AstrBot's OneBot v11 adapter documentation: https://github.com/AstrBotDevs/AstrB
 ## Android status
 - Android embeds the local protocol-client WebUI at `127.0.0.1:5099` and AstrBot WebUI at `127.0.0.1:6185` when those services already exist.
 - The PRoot Ubuntu bootstrap, AstrBot lifecycle service and personal QQ protocol-client provisioning are not yet integrated into the API Hub Android APK. The Android branch is not a self-contained personal QQ runtime yet.
+- The implementation research and verified upstream architecture are documented in [Android PRoot and personal QQ runtime research](ANDROID-PROOT-QQ-RESEARCH.md). The preferred path is an app-owned Android/NDK PRoot runtime based on the maintained AstrBot-for-Android architecture, not a generic Linux PRoot release or an external Termux dependency.
 
 ## Boundaries and operational notes
 - OneBot v11 is a bridge protocol, not a QQ login client.
