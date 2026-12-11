@@ -28,6 +28,8 @@ jobs:
         run: |
           [scriptblock]::Create((Get-Content windows-runtime/launcher.ps1 -Raw)) | Out-Null
           [scriptblock]::Create((Get-Content windows-runtime/stop.ps1 -Raw)) | Out-Null
+          [scriptblock]::Create((Get-Content windows-runtime/install.ps1 -Raw)) | Out-Null
+          [scriptblock]::Create((Get-Content windows-runtime/uninstall.ps1 -Raw)) | Out-Null
       - name: Install runtime dependencies
         run: npm install --prefix windows-runtime --omit=dev
       - name: Audit runtime dependencies
@@ -43,6 +45,10 @@ jobs:
           Copy-Item "ui" (Join-Path $out "ui") -Recurse
           Copy-Item "windows-runtime/launcher.ps1" (Join-Path $out "launcher.ps1")
           Copy-Item "windows-runtime/start.cmd" (Join-Path $out "start.cmd")
+          Copy-Item "windows-runtime/install.ps1" (Join-Path $out "install.ps1")
+          Copy-Item "windows-runtime/install.cmd" (Join-Path $out "install.cmd")
+          Copy-Item "windows-runtime/uninstall.ps1" (Join-Path $out "uninstall.ps1")
+          Copy-Item "windows-runtime/uninstall.cmd" (Join-Path $out "uninstall.cmd")
           Copy-Item "windows-runtime/stop.ps1" (Join-Path $out "stop.ps1")
           Copy-Item "windows-runtime/stop.cmd" (Join-Path $out "stop.cmd")
           Copy-Item "windows-runtime/README.md" (Join-Path $out "README.md")
