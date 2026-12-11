@@ -397,14 +397,26 @@ $("#start-local-api").addEventListener("click", async () => {
     button.disabled = false;
   }
 });
-function updateResetAvailability() {
+let resetAvailabilityRequest = 0;
+async function updateResetAvailability() {
+  const request = ++resetAvailabilityRequest;
   const button = $("#reset-conversation");
+  let activeProvider = null;
+  if (isDesktopRuntime()) {
+    try {
+      const response = await fetch("/api/session/status");
+      const data = await response.json();
+      if (response.ok) activeProvider = data.provider || null;
+    } catch {}
+  }
+  if (request !== resetAvailabilityRequest) return;
+  const selectedProvider = $("#provider-select").value;
   const supported = isDesktopRuntime()
-    ? ["chatgpt", "deepseek", "claude"].includes($("#provider-select").value)
+    ? activeProvider === selectedProvider && ["chatgpt", "deepseek", "claude"].includes(activeProvider)
     : isNative();
   button.disabled = !supported;
   button.title = supported ? "" : (isDesktopRuntime()
-    ? "Windows 当前仅支持 ChatGPT、DeepSeek、Claude 的旧会话删除"
+    ? "请先打开并确认当前服务商；Windows 仅支持 ChatGPT、DeepSeek、Claude 的旧会话删除"
     : "请在 API Hub Android App 中执行会话重置");
   button.textContent = supported ? "清理上下文并删除旧会话" : "当前服务商暂不支持清理";
 }
