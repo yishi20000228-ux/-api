@@ -500,6 +500,8 @@ public class ProviderSessionPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("running", SnowLumaRuntimeService.isRunning());
         result.put("installing", SnowLumaRuntimeService.isInstalling());
+        java.io.File rootfs = new java.io.File(getContext().getFilesDir(), "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
+        result.put("installed", new java.io.File(rootfs, "root/SnowLuma/launcher.sh").isFile());
         result.put("webUiUrl", "http://127.0.0.1:5099");
         call.resolve(result);
     }
