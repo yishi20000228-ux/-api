@@ -232,3 +232,31 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .message-content th, .message-content td { min-width: 90px; padding: 9px 11px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .message-content th { background: var(--surface-soft); font-weight: 650; }
 .message-content tr:last-child td { border-bottom: 0; }
+
+/* API gateway console */
+.api-intro,.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.api-intro{padding:18px 0 16px}
+.api-intro h2,.panel h2{margin:0 0 7px;font-size:17px}
+.api-intro p,.panel-heading p{margin:0;max-width:760px;line-height:1.65}
+.api-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:14px}
+.api-stat{display:flex;flex-direction:column;gap:8px}
+.api-stat strong{font-size:21px;font-weight:650}
+.api-stat small,.api-model-row small{color:var(--muted);font-size:12px}
+.api-endpoint-panel{margin-bottom:14px}
+.panel{margin-bottom:14px}
+.panel-heading{margin-bottom:16px}
+.copy-field{display:flex;align-items:center;gap:10px;margin:7px 0 15px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft)}
+.copy-field code{min-width:0;flex:1;overflow-wrap:anywhere;font-size:13px}
+.copy-field button{flex-shrink:0}
+.api-model-list{display:grid;gap:0}
+.api-model-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line)}
+.api-model-row:last-child{border-bottom:0}
+.api-model-row>div{display:grid;gap:4px;min-width:0}
+.api-model-row strong{overflow-wrap:anywhere;font-size:13px}
+.api-route-list{display:grid;gap:10px;margin:14px 0}
+.api-route-list>div{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.api-route-list code{min-width:250px;color:var(--accent-strong);font-size:13px}
+.api-route-list span{color:var(--muted);font-size:13px}
+.status-good{color:var(--green)}
+.status-warn{color:var(--red)}
+@media(max-width:760px){.api-stats{grid-template-columns:1fr}.api-intro{align-items:flex-start}.api-intro p{font-size:13px}.panel-heading{align-items:flex-start}.copy-field{align-items:flex-start;flex-wrap:wrap}.copy-field code{flex-basis:100%}.api-route-list>div{display:grid;gap:4px}.api-route-list code{min-width:0}}
