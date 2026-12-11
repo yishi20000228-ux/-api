@@ -566,7 +566,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
         if (!protocolState.installing && protocolState.installed) { installed = true; break; }
         if (!protocolState.installing && !protocolState.installed) {
           const log = await plugin.readSnowLumaRuntimeLog().catch(() => null);
-          throw new Error(log?.text?.split("\\n").slice(-10).join("\\n") || "SnowLuma 安装或原生兼容配置失败。");
+          throw new Error(log?.text?.split("\n").slice(-10).join("\n") || "SnowLuma 安装或原生兼容配置失败。");
         }
       }
       if (!installed) throw new Error("SnowLuma 安装超过 10 分钟仍未完成。");
