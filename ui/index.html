@@ -92,8 +92,9 @@
       <article class="card">
         <div class="card-head"><div><h2>个人 QQ 接入与控制台</h2><p>使用个人 QQ 协议端接入 OneBot v11 反向 WebSocket；AstrBot 负责消息处理和模型回复。</p></div><span class="status-chip" id="qq-status">尚未连接</span></div>
         <div class="qq-account-row"><div class="qq-avatar" >QQ</div><div class="qq-account-copy"><b id="qq-account-name">尚未连接机器人</b><small id="qq-account-detail">连接后显示机器人状态</small></div></div>
-        <div class="quick-actions"><button class="button primary" id="qq-open-console">连接并显示控制台</button><button class="button secondary" id="qq-check-status">检查连接</button></div>
+        <div class="quick-actions"><button class="button primary" id="qq-open-personal">打开个人 QQ 登录窗口</button><button class="button secondary" id="qq-open-console">打开 AstrBot 控制台</button><button class="button secondary" id="qq-check-status">检查连接</button></div>
         <p class="hint" id="qq-message" role="status">这里接入的是个人 QQ，不是 QQ 开放平台机器人。先在 AstrBot 创建 OneBot v11 平台，再让个人 QQ 协议端连接本机反向 WebSocket。</p>
+        <div id="qq-protocol-area" class="qq-console-area"><div class="qq-console-placeholder">个人 QQ 协议端控制台未打开。默认地址为本机 127.0.0.1:5099。</div></div>
         <div class="onebot-setup">
           <b>个人 QQ · OneBot v11 连接参数</b>
           <p>在 AstrBot「机器人 → 创建机器人」中选择 OneBot v11，设置反向 WebSocket 主机 <code>127.0.0.1</code>、端口 <code>6199</code>。协议端连接下面的地址：</p>
