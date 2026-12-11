@@ -35,6 +35,11 @@ jobs:
         run: |
           node --check ui/app.js
           node --check ui/sw.js
+      - name: Verify pinned provider conversation and LAN controls
+        run: |
+          ! grep -F 'fresh.click()' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
+          grep -F 'new Semaphore(1, true)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'setLanAccess' android-runtime/src/main/java/com/apihub/client/ProviderSessionPlugin.java
       - name: Verify npm dependency advisories
         run: |
           npm ls tar --all
