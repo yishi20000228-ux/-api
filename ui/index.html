@@ -10,7 +10,7 @@
 <div class="app-shell">
   <aside class="sidebar">
     <a class="brand" href="#" aria-label="API Hub 首页"><img src="/icon.svg" alt=""><span><b>API Hub</b><small>API GATEWAY</small></span></a>
-    <nav><button class="nav active" data-page="console">概览与接口</button><button class="nav" data-page="settings">网关连接</button><button class="nav" data-page="qq">机器人</button></nav>
+    <nav><button class="nav active" data-page="console">概览与接口</button><button class="nav" data-page="settings">网关连接</button><button class="nav" data-page="qq">QQ 酒馆</button></nav>
     <div class="sidebar-foot"><i class="dot" id="side-dot"></i><span id="side-status">等待连接</span></div>
   </aside>
   <main class="main">
@@ -76,7 +76,7 @@
       </div>
     </section>
     <section id="page-qq" class="page">
-      <div class="settings-intro"><h2>机器人中心</h2><p>在 API Hub 的应用内窗口显示本机 AstrBot 管理控制台；API Hub 不读取 QQ 密码，也不上传登录凭据。</p></div>
+      <div class="settings-intro"><h2>QQ 酒馆</h2><p>在这里管理个人 QQ 登录、协议桥与 AstrBot 连接。扫码窗口独立弹出，不占用整个控制台。</p></div>
       <article class="card" id="astrbot-android-runtime-note" hidden>
         <h2>Android 本机运行环境</h2>
         <p>API Hub 已加入 AstrBot 前台进程管理。APK 构建时会从 Termux 官方仓库下载并校验 Android ARM64 PRoot 及依赖；首次使用依次安装 Ubuntu、AstrBot、SnowLuma，再启动两个服务。QQ 原生客户端接入仍需按 SnowLuma 文档完成；API Hub 不注入 QQ 进程或读取账号凭据。安装与启动日志只保存在本机。</p>
@@ -89,8 +89,8 @@
       <article class="card">
         <div class="card-head"><div><h2>机器人与控制台</h2><p>接入个人 QQ OneBot v11 反向 WebSocket；AstrBot 负责消息处理和模型回复。</p></div><span class="status-chip" id="qq-status">尚未连接</span></div>
         <div class="qq-account-row"><div class="qq-avatar" >QQ</div><div class="qq-account-copy"><b id="qq-account-name">尚未连接机器人</b><small id="qq-account-detail">连接后显示机器人状态</small></div></div>
-        <div class="quick-actions"><button class="button primary" id="qq-one-click-start">一键准备 QQ 扫码登录</button><button class="button secondary" id="qq-linux-desktop-install">安装 Linux 桌面与官方 QQ</button><button class="button secondary" id="qq-linux-desktop-stop">停止 QQ 桌面</button><button class="button secondary" id="qq-linux-desktop-log">查看扫码桌面日志</button><label class="inline-field">协议端 WebUI 端口 <input id="qq-protocol-port" type="number" min="1024" max="65535" value="5099" /></label><button class="button primary" id="qq-snowluma-install">安装个人 QQ 协议端</button><button class="button secondary" id="qq-snowluma-start">启动个人 QQ 协议端</button><button class="button secondary" id="qq-snowluma-stop">停止协议端</button><button class="button secondary" id="qq-snowluma-consent" hidden>我已阅读并同意 SnowLuma 当前协议</button><button class="button primary" id="qq-open-personal">打开个人 QQ 协议端</button><button class="button secondary" id="qq-open-console">打开 AstrBot 控制台</button><button class="button secondary" id="qq-check-status">检查连接</button></div>
-        <div id="qq-protocol-area" class="qq-console-area"><div class="qq-console-placeholder">点击“一键准备 QQ 扫码登录”后，会在 API Hub 内弹出 Linux QQ 桌面（127.0.0.1:6081）。</div></div>
+        <div class="quick-actions"><button class="button primary" id="qq-one-click-start">QQ 酒馆</button><button class="button secondary" id="qq-linux-desktop-install">安装 Linux 桌面与官方 QQ</button><button class="button secondary" id="qq-linux-desktop-stop">停止 QQ 桌面</button><button class="button secondary" id="qq-linux-desktop-log">查看扫码桌面日志</button><label class="inline-field">协议端 WebUI 端口 <input id="qq-protocol-port" type="number" min="1024" max="65535" value="5099" /></label><button class="button primary" id="qq-snowluma-install">安装个人 QQ 协议端</button><button class="button secondary" id="qq-snowluma-start">启动个人 QQ 协议端</button><button class="button secondary" id="qq-snowluma-stop">停止协议端</button><button class="button secondary" id="qq-snowluma-consent" hidden>我已阅读并同意 SnowLuma 当前协议</button><button class="button primary" id="qq-open-personal">打开个人 QQ 协议端</button><button class="button secondary" id="qq-open-console">打开 AstrBot 控制台</button><button class="button secondary" id="qq-check-status">检查连接</button></div>
+        <div id="qq-protocol-area" class="qq-console-area"><div class="qq-console-placeholder">启动后会弹出独立扫码小窗；登录完成后自动发现账号并接入 OneBot。</div></div>
         <div class="onebot-setup">
           <b>个人 QQ · OneBot v11 连接参数</b>
           <p>API Hub 会自动配置 AstrBot 的 OneBot v11 反向 WebSocket 服务端（<code>127.0.0.1:6199</code>），并在 SnowLuma 启动前配置反向客户端（<code>ws://127.0.0.1:6199/ws</code>）。扫码后点“检查连接”；实际私聊往返才算验收通过。</p>
