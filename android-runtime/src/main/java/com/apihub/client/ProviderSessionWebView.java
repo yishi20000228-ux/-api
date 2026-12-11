@@ -1,0 +1,212 @@
+package com.apihub.client;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * App-owned provider WebView transport.
+ *
+ * Provider requests are executed by the logged-in page itself so browser
+ * cookies remain in Android's app-scoped WebView cookie store. No cookie or
+ * bearer token is copied into the API server or sent to a third-party host.
+ *
+ * This class is a transport primitive; provider-specific request construction
+ * and response parsing belong in provider adapters.
+ */
+public final class ProviderSessionWebView extends WebView {
+    public interface ResultCallback {
+        void onResult(int status, String body, String error);
+    }
+
+    public interface StreamCallback {
+        void onChunk(String chunk);
+        void onComplete(String error);
+    }
+
+    private static final Map<String, String> PROVIDER_START_URLS = Map.ofEntries(
+        Map.entry("chatgpt", "https://chatgpt.com/"),
+        Map.entry("claude", "https://claude.ai/"),
+        Map.entry("deepseek", "https://chat.deepseek.com/"),
+        Map.entry("doubao", "https://www.doubao.com/chat/"),
+        Map.entry("gemini", "https://gemini.google.com/"),
+        Map.entry("kimi", "https://www.kimi.com/"),
+        Map.entry("qwen", "https://chat.qwen.ai/")
+    );
+
+    private static final Set<String> ALLOWED_HOSTS = Set.of(
+        "chatgpt.com", "claude.ai", "chat.deepseek.com", "www.doubao.com",
+        "gemini.google.com", "www.kimi.com", "chat.qwen.ai"
+    );
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Map<String, ResultCallback> requests = new ConcurrentHashMap<>();
+    private final Map<String, StreamCallback> streams = new ConcurrentHashMap<>();
+    private volatile String providerId = "";
+    private volatile String pageOrigin = "";
+
+    public ProviderSessionWebView(Context context) {
+        super(context);
+        getSettings().setJavaScriptEnabled(true);
+        getSettings().setDomStorageEnabled(true);
+        getSettings().setDatabaseEnabled(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
+        addJavascriptInterface(new NativeCallbacks(), "ApiHubNative");
+        setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                android.net.Uri uri = android.net.Uri.parse(url);
+                String host = uri.getHost();
+                if (uri.getScheme() != null && uri.getScheme().equals("https")
+                        && host != null && ALLOWED_HOSTS.contains(host)) {
+                    pageOrigin = uri.getScheme() + "://" + host;
+                } else {
+                    pageOrigin = "";
+                }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                android.net.Uri uri = android.net.Uri.parse(url);
+                String host = uri.getHost();
+                return !"https".equalsIgnoreCase(uri.getScheme())
+                    || host == null
+                    || !ALLOWED_HOSTS.contains(host);
+            }
+        });
+    }
+
+    public Set<String> getProviders() {
+        return PROVIDER_START_URLS.keySet();
+    }
+
+    public void login(String provider) {
+        String url = PROVIDER_START_URLS.get(provider);
+        if (url == null) throw new IllegalArgumentException("Unsupported provider");
+        providerId = provider;
+        pageOrigin = "";
+        main.post(() -> loadUrl(url));
+    }
+
+    public String getProviderId() { return providerId; }
+    public String getPageOrigin() { return pageOrigin; }
+    public boolean isLoggedInPageReady() { return !pageOrigin.isEmpty(); }
+
+    /**
+     * Execute a same-origin request inside the provider WebView.
+     * path must be a relative path beginning with exactly one slash.
+     */
+    public void fetch(String requestId, String method, String path,
+                      String headersJson, String body, ResultCallback callback) {
+        if (!isSafeRelativePath(path)) {
+            callback.onResult(0, "", "Only same-origin relative paths are allowed");
+            return;
+        }
+        if (pageOrigin.isEmpty()) {
+            callback.onResult(0, "", "Provider login page is not ready");
+            return;
+        }
+        requests.put(requestId, callback);
+        try {
+            JSONObject headers = new JSONObject(headersJson == null ? "{}" : headersJson);
+            String script = "(async()=>{try{"
+                + "const id=" + JSONObject.quote(requestId) + ";"
+                + "const h=" + headers.toString() + ";"
+                + "const r=await fetch(" + JSONObject.quote(path) + ",{"
+                + "method:" + JSONObject.quote(method == null ? "GET" : method.toUpperCase()) + ","
+                + "headers:h,credentials:'include',"
+                + (body == null ? "" : "body:" + JSONObject.quote(body) + ",")
+                + "});"
+                + "const t=await r.text();"
+                + "ApiHubNative.onResult(id,r.status,t,'');"
+                + "}catch(e){ApiHubNative.onResult(" + JSONObject.quote(requestId)
+                + ",0,'',String(e&&e.message||e));}})();";
+            main.post(() -> evaluateJavascript(script, null));
+        } catch (Exception error) {
+            requests.remove(requestId);
+            callback.onResult(0, "", "Invalid request headers");
+        }
+    }
+
+    /** Stream a same-origin response to native code without buffering the full body. */
+    public void fetchStream(String requestId, String method, String path,
+                            String headersJson, String body, StreamCallback callback) {
+        if (!isSafeRelativePath(path)) {
+            callback.onComplete("Only same-origin relative paths are allowed");
+            return;
+        }
+        if (pageOrigin.isEmpty()) {
+            callback.onComplete("Provider login page is not ready");
+            return;
+        }
+        streams.put(requestId, callback);
+        try {
+            JSONObject headers = new JSONObject(headersJson == null ? "{}" : headersJson);
+            String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";try{"
+                + "const r=await fetch(" + JSONObject.quote(path) + ",{"
+                + "method:" + JSONObject.quote(method == null ? "POST" : method.toUpperCase()) + ","
+                + "headers:" + headers.toString() + ",credentials:'include',"
+                + (body == null ? "" : "body:" + JSONObject.quote(body) + ",")
+                + "});"
+                + "if(!r.ok){ApiHubNative.onStreamDone(id,'HTTP '+r.status+': '+(await r.text()));return;}"
+                + "if(!r.body){ApiHubNative.onStreamDone(id,'Response has no stream body');return;}"
+                + "const reader=r.body.getReader();const decoder=new TextDecoder();"
+                + "while(true){const x=await reader.read();if(x.done)break;"
+                + "ApiHubNative.onStreamChunk(id,decoder.decode(x.value,{stream:true}));}"
+                + "const tail=decoder.decode();if(tail)ApiHubNative.onStreamChunk(id,tail);"
+                + "ApiHubNative.onStreamDone(id,'');"
+                + "}catch(e){ApiHubNative.onStreamDone(id,String(e&&e.message||e));}})();";
+            main.post(() -> evaluateJavascript(script, null));
+        } catch (Exception error) {
+            streams.remove(requestId);
+            callback.onComplete("Invalid request headers");
+        }
+    }
+
+    public void cancel(String requestId) {
+        main.post(() -> evaluateJavascript(
+            "window.__apiHubAbort&&window.__apiHubAbort(" + JSONObject.quote(requestId) + ")", null));
+        ResultCallback result = requests.remove(requestId);
+        if (result != null) result.onResult(0, "", "Request cancelled");
+        StreamCallback stream = streams.remove(requestId);
+        if (stream != null) stream.onComplete("Request cancelled");
+    }
+
+    private boolean isSafeRelativePath(String path) {
+        return path != null && path.startsWith("/") && !path.startsWith("//")
+            && !path.contains("\\") && !path.contains("://")
+            && !path.contains("/../") && !path.endsWith("/..");
+    }
+
+    private final class NativeCallbacks {
+        @JavascriptInterface
+        public void onResult(String id, int status, String body, String error) {
+            ResultCallback callback = requests.remove(id);
+            if (callback != null) main.post(() -> callback.onResult(status, body, error));
+        }
+
+        @JavascriptInterface
+        public void onStreamChunk(String id, String chunk) {
+            StreamCallback callback = streams.get(id);
+            if (callback != null) main.post(() -> callback.onChunk(chunk));
+        }
+
+        @JavascriptInterface
+        public void onStreamDone(String id, String error) {
+            StreamCallback callback = streams.remove(id);
+            if (callback != null) main.post(() -> callback.onComplete(error));
+        }
+    }
+}
