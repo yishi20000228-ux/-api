@@ -178,13 +178,13 @@ async function sendDeepSeekPrompt(prompt, onChunk, signal) {
   const current = await ensureBrowser(false, "deepseek");
   if (signal?.aborted) throw new Error("Request cancelled");
 
-  const fresh = current.locator('[aria-label*="New chat" i],[title*="New chat" i],div._5a8ac7a').first();
+  const fresh = current.locator('[aria-label*="New chat" i]:visible,[title*="New chat" i]:visible,div._5a8ac7a:visible').first();
   if (await fresh.count().catch(() => 0)) await fresh.click().catch(() => {});
   await current.waitForTimeout(600);
 
   const messages = () => current.locator(".ds-markdown");
   const before = await messages().count().catch(() => 0);
-  const input = current.locator("#chat-input,textarea,[contenteditable=true]").first();
+  const input = current.locator("#chat-input:visible,textarea:visible,[contenteditable=true]:visible").first();
   await input.waitFor({ state: "visible", timeout: 30000 });
   await input.fill(prompt);
 
