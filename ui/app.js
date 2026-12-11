@@ -141,6 +141,17 @@ async function getJson(path) {
   if (!response.ok) throw new Error(data?.detail || data?.error?.message || data?.message || ("HTTP " + response.status));
   return data;
 }
+async function waitForLocalApi() {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      const response = await fetch(apiEndpoint("/health"), { cache: "no-store" });
+      const health = await response.json();
+      if (response.ok && health.runtime === "android-local") return health;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error("本机 API 服务启动超时，请重试启动。");
+}
 async function loadModels() {
   $("#model-list").innerHTML = '<div class="empty">正在读取模型…</div>';
   if (!apiKey()) {
@@ -313,7 +324,9 @@ $("#provider-login").addEventListener("click", async () => {
       localStorage.setItem(SERVER_NAME, "http://127.0.0.1:3456");
       $("#server-url").value = "http://127.0.0.1:3456";
       $("#api-key").value = result.api_key;
-      $("#provider-status").textContent = "网页登录完成，本机 API 正在启动。Base URL：http://127.0.0.1:3456/v1";
+      $("#provider-status").textContent = "网页登录完成，本机 API 正在启动…";
+      await waitForLocalApi();
+      $("#provider-status").textContent = "本机 API 已启动。Base URL：http://127.0.0.1:3456/v1";
       await refreshDashboard();
       await runDiagnostics();
     } else {
@@ -346,6 +359,7 @@ $("#start-local-api").addEventListener("click", async () => {
     $("#api-key").value = result.api_key;
     $("#provider-status").textContent = "本机 API 正在启动。Base URL：http://127.0.0.1:3456/v1";
     $("#provider-status").className = "form-status good-text";
+    await waitForLocalApi();
     await refreshDashboard();
     await runDiagnostics();
   } catch (error) {
