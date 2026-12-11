@@ -1,20 +1,40 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
+# Keep secrets, generated config and downloaded models outside the source folder.
+$dataRoot = Join-Path $env:APPDATA "APIHub"
+New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
+$envFile = Join-Path $dataRoot ".env"
+$migratedLegacyEnv = $false
+if (-not (Test-Path $envFile)) {
+    if (Test-Path ".env") {
+        Copy-Item ".env" $envFile
+        $migratedLegacyEnv = $true
+        Write-Host "Migrated the existing .env into $dataRoot" -ForegroundColor Yellow
+    } else {
+        Copy-Item ".env.example" $envFile
+        Write-Host "Created $envFile. Configure a provider, then run again." -ForegroundColor Yellow
+        exit 2
+    }
+}
+$env:API_HUB_DATA_DIR = $dataRoot
+$env:API_HUB_ENV_FILE = $envFile
+
+$oldModels = Join-Path (Get-Location) "models"
+$newModels = Join-Path $dataRoot "models"
+if ((Test-Path $oldModels) -and -not (Test-Path $newModels)) {
+    Copy-Item $oldModels $newModels -Recurse
+}
+New-Item -ItemType Directory -Force -Path $newModels | Out-Null
+
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     throw "Docker Desktop is required. Install and start Docker Desktop, then rerun this script."
 }
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
     throw "Python 3.11+ is required for local configuration and model setup. Install Python, then rerun this script."
 }
-if (-not (Test-Path ".env")) {
-    Copy-Item ".env.example" ".env"
-    Write-Host "Created .env. Configure at least one model provider (or enable the local model), then run again. Local service keys are generated automatically." -ForegroundColor Yellow
-    exit 2
-}
-
 $envValues = @{}
-Get-Content ".env" | ForEach-Object {
+Get-Content $envFile | ForEach-Object {
     if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
         $envValues[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'")
     }
@@ -27,7 +47,7 @@ function New-LocalSecret {
     return "sk-" + [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
 }
 
-$envLines = @(Get-Content ".env")
+$envLines = @(Get-Content $envFile)
 $secretsChanged = $false
 foreach ($name in @("API_HUB_KEY", "LITELLM_MASTER_KEY", "MEMORY_API_KEY")) {
     $value = $envValues[$name]
@@ -47,14 +67,14 @@ foreach ($name in @("API_HUB_KEY", "LITELLM_MASTER_KEY", "MEMORY_API_KEY")) {
 }
 if ($secretsChanged) {
     $utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
-    [System.IO.File]::WriteAllLines((Join-Path (Get-Location) ".env"), $envLines, $utf8NoBom)
-    Write-Host "Generated strong local service keys and saved them to .env." -ForegroundColor Green
+    [System.IO.File]::WriteAllLines($envFile, $envLines, $utf8NoBom)
+    Write-Host "Generated strong local service keys and saved them to AppData." -ForegroundColor Green
 }
 Write-Host "API Hub client key (use this in UI, Android and port 4010): $($envValues['API_HUB_KEY'])" -ForegroundColor Cyan
 
 python "scripts/generate_config.py"
 if ($LASTEXITCODE -ne 0) {
-    throw "Provider configuration failed. Set PROVIDER_n_BASE_URL, PROVIDER_n_API_KEY and PROVIDER_n_MODEL, or enable the local model."
+    throw "Provider configuration failed. Edit $envFile and set provider URL, key and model, or enable the local model."
 }
 
 # Kurolace is optional at runtime, but install its small CPU models on first start.
@@ -64,10 +84,14 @@ if ($LASTEXITCODE -ne 0) {
     Write-Warning "Kurolace models are unavailable; memory search will use keyword fallback until models are installed."
 }
 
+if ($migratedLegacyEnv -and (Test-Path ".env")) {
+    Remove-Item ".env" -Force
+    Write-Host "Removed the old in-project .env after successful migration." -ForegroundColor Green
+}
 if ($envValues["ENABLE_LOCAL_MODEL"] -match "^(?i:true|1|yes)$") {
-    docker compose --profile local-model up -d --build
+    docker compose --env-file $envFile --profile local-model up -d --build
 } else {
-    docker compose up -d --build
+    docker compose --env-file $envFile up -d --build
 }
 if ($LASTEXITCODE -ne 0) {
     throw "Docker Compose failed. Run 'docker compose logs' to inspect the error."

@@ -4,9 +4,10 @@
 
 - **LiteLLM Proxy** is the direct OpenAI-compatible provider router on port 4000. The startup script generates up to eight provider routes from local `.env` settings; an optional Ollama container provides local inference.
 - **Memory-aware gateway** is a small FastAPI proxy on port 4010. It authenticates with the API Hub key, optionally retrieves local memories, injects them as untrusted context, supports opt-in capture of user turns, forwards request IDs, bounds request size, and relays SSE without buffering.
-- **Memory service** is a separate FastAPI + SQLite service on port 8010. It owns CRUD, export, FTS5/CJK fallback, and optional per-sentence Kurolace embedding/reranking. Its secret is only available to containers on the internal Docker network; the browser reaches it through the gateway.
+- **Memory service** is a separate FastAPI + SQLite service on port 8010. It owns CRUD, export/import, FTS5/CJK fallback, and optional per-sentence Kurolace embedding/reranking. Its secret is only available to containers on the internal Docker network; the browser reaches it through the gateway.
 - **Nginx UI** is served on port 8080. It provides Chinese responsive chat, model selection, streaming, separate memory recall/capture switches, memory CRUD/search/export, health checks, and PWA assets.
-- **Android client** is generated with Capacitor in GitHub Actions. It is a client to the Windows/server backend, not a local Docker host.
+- **Android client** is generated with Capacitor in GitHub Actions. Standalone mode stores chats and memories in that Android app’s local WebView storage; gateway mode connects to the Windows/server backend.
+- **Windows user data** (provider secrets, generated model config, downloaded Kurolace assets and cache) lives under `%APPDATA%\APIHub`, while SQLite persists in a Docker named volume. The app can be updated or moved without storing these files inside the source folder.
 
 ## Request flow
 
@@ -58,7 +59,15 @@ These are design references, not copied source code.
 
 1. SQLite is appropriate for this single-host personal stack. A multi-instance deployment needs shared storage and a distributed rate limiter.
 2. API Hub currently uses one local gateway key. If exposing it to multiple untrusted users, add per-client key issuance, revocation, per-key limits, and tenant-bound memory identities before doing so.
-3. SQLite data is not encrypted at rest; backup/restore and key rotation should be documented and tested on the target Windows machine.
+3. SQLite data is not encrypted at rest; JSON backup/restore is available for chats and memories, but the Docker named volume should still be included in any full-machine disaster recovery plan.
 4. Token accounting, provider spend budgets, provider health dashboards, and cross-provider circuit breakers are not implemented by the custom gateway. LiteLLM handles provider routing/retries; do not infer exact spend from gateway latency metrics.
 5. The Android workflow produces a debug-signed APK for testing. A release needs a separately managed signing key and a deliberate release process.
 6. Live inference depends on the user's own provider credentials and terms. Automated CI uses mocked upstreams and does not prove a specific provider account works.
+
+
+## Local backup and web answer capture
+
+- The UI exports one versioned JSON file containing chats, memories and non-secret settings. Provider API keys, gateway keys, tokens and secrets are deliberately excluded.
+- Import validates the complete JSON structure before writing. Memory replacement is performed in one SQLite transaction in gateway mode; standalone mode replaces the local memory list only after validation. The existing API key is never read from or written to the backup.
+- Android uses the system share sheet when the WebView exposes file sharing; otherwise it falls back to a normal local file download. Windows downloads the JSON file for the user to upload to their own cloud drive if desired.
+- The separate `browser-extension/` Chromium extension observes rendered AI chat DOM and stores revisions locally. It never reads cookies/tokens or sends data to a server. It is desktop-only at present; Android cross-app automatic capture is not claimed.

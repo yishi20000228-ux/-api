@@ -38,11 +38,18 @@ jobs:
         run: |
           node --check ui/app.js
           node --check ui/sw.js
+          node --check browser-extension/content.js
+          node --check browser-extension/background.js
+          node --check browser-extension/popup.js
+          python -c "import json; json.load(open('browser-extension/manifest.json', encoding='utf-8'))"
           python -c "import json; json.load(open('ui/manifest.webmanifest', encoding='utf-8'))"
       - name: Run tests
         run: python -m pytest -q
       - name: Validate Docker Compose configuration
-        run: docker compose --env-file .env.example config -q
+        run: |
+          mkdir -p "$RUNNER_TEMP/api-hub-data/models"
+          touch "$RUNNER_TEMP/api-hub-data/litellm.generated.yaml"
+          API_HUB_DATA_DIR="$RUNNER_TEMP/api-hub-data" docker compose --env-file .env.example config -q
       - name: Build service images
         run: |
           docker build -t ai-api-hub-memory ./memory
@@ -67,6 +74,16 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile(
             (Join-Path $PWD "scripts/start.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+          }
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD "scripts/stop.ps1"),
             [ref]$tokens,
             [ref]$errors
           ) | Out-Null

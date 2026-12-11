@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 import tempfile
 import urllib.request
@@ -8,7 +9,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL_ROOT = ROOT / "models"
+MODEL_ROOT = Path(os.getenv("API_HUB_DATA_DIR", ROOT)) / "models"
 ASSETS = {
     "kurolace-embed-base-zh-v1": {
         "url": "https://github.com/bxybfy-hash/kurolace-memory-models/releases/download/v1.0.0/kurolace-embed-base-zh-v1-onnx-int8.zip",
@@ -99,7 +100,7 @@ def install_model(archive: Path, model_name: str) -> None:
 
 
 def main() -> int:
-    cache = ROOT / ".cache" / "kurolace"
+    cache = Path(os.getenv("API_HUB_DATA_DIR", ROOT)) / ".cache" / "kurolace"
     try:
         for model_name, metadata in ASSETS.items():
             target = MODEL_ROOT / model_name

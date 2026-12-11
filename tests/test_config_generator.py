@@ -65,9 +65,16 @@ def test_ui_proxy_maps_public_prefixes_to_service_api_paths():
     assert "X-Memory-Recall" in config
 
     app_js = (Path(__file__).parents[1] / "ui" / "app.js").read_text(encoding="utf-8")
-    assert 'const key = () => sessionStorage.getItem(KEY_NAME) || localStorage.getItem(KEY_NAME)' in app_js
+    assert "const secureStore = () => window.Capacitor?.Plugins?.SecureStorage" in app_js
+    assert "await secureStore().set({ key: KEY_NAME, value })" in app_js
+    assert "localStorage.setItem(KEY_NAME" not in app_js
+    assert "if (isNative())" in app_js
+    assert 'const key = () => runtimeKey || sessionStorage.getItem(KEY_NAME) || ""' in app_js
     assert 'const route="/api/v1/chat/completions"' in app_js
     assert 'X-Memory-Recall' in app_js
+    assert 'connectionMode()==="standalone"?{}:' in app_js
+    assert 'readLocalMemories()' in app_js
+    assert 'AbortController()' in app_js
     assert '"/direct/v1/chat/completions"' not in app_js
     assert "location /memory/" in config
     assert "proxy_pass http://chat-gateway:4010/memory/;" in config

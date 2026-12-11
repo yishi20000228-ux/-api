@@ -11,16 +11,16 @@ API Hub is an independent AI API stack with a compact Chinese UI. It does **not*
 
 ## 2. Configure providers
 
-Copy `.env.example` to `.env`. Fill in at least one complete provider group:
+The first run copies `.env.example` to `%APPDATA%\APIHub\.env`. Provider secrets, generated LiteLLM config, model files and download cache are stored under `%APPDATA%\APIHub`, separately from the program folder. If upgrading from the previous layout, `start.ps1` migrates the existing `.env` and copies existing model files before starting. Edit that AppData `.env` and fill in at least one complete provider group:
 
 - `PROVIDER_1_ALIAS`: short name shown to API clients, such as `deepseek-chat`
 - `PROVIDER_1_BASE_URL`: provider's official OpenAI-compatible API base URL
 - `PROVIDER_1_API_KEY`: API key issued by that provider
 - `PROVIDER_1_MODEL`: exact model ID accepted by that provider
 
-You can configure up to eight providers with `PROVIDER_2_*` through `PROVIDER_8_*`. Keep provider keys in `.env`; never commit them or paste them into chat.
+You can configure up to eight providers with `PROVIDER_2_*` through `PROVIDER_8_*`. Keep provider keys in `%APPDATA%\APIHub\.env`; never commit them or paste them into chat.
 
-The local service keys do not need manual setup. On first start, `start.ps1` generates strong random `API_HUB_KEY`, `LITELLM_MASTER_KEY`, and `MEMORY_API_KEY` values if the placeholders remain, saves them to `.env`, and prints only the API Hub client key to paste into the UI. The memory-service key stays inside the Docker network.
+The local service keys do not need manual setup. On first start, `start.ps1` generates strong random `API_HUB_KEY`, `LITELLM_MASTER_KEY`, and `MEMORY_API_KEY` values if the placeholders remain, saves them to `%APPDATA%\APIHub\.env`, and prints only the API Hub client key to paste into the UI. The memory-service key stays inside the Docker network.
 
 A free web-chat login is not an API key. This app uses provider APIs or a local model; it does not borrow browser login sessions or promise unlimited free access.
 

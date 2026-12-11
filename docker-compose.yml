@@ -13,7 +13,10 @@ services:
       PROVIDER_7_API_KEY: ${PROVIDER_7_API_KEY:-}
       PROVIDER_8_API_KEY: ${PROVIDER_8_API_KEY:-}
     volumes:
-      - ./config/litellm.generated.yaml:/app/config.yaml:ro
+      - type: bind
+        source: ${API_HUB_DATA_DIR:?Set API_HUB_DATA_DIR in the launcher}/litellm.generated.yaml
+        target: /app/config.yaml
+        read_only: true
     ports:
       - "127.0.0.1:4000:4000"
     restart: unless-stopped
@@ -29,7 +32,10 @@ services:
       KUROLACE_THREADS: 4
     volumes:
       - memory_data:/data
-      - ./models:/models:ro
+      - type: bind
+        source: ${API_HUB_DATA_DIR:?Set API_HUB_DATA_DIR in the launcher}/models
+        target: /models
+        read_only: true
     ports:
       - "127.0.0.1:8010:8010"
     restart: unless-stopped
