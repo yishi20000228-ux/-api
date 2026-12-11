@@ -133,11 +133,17 @@ public class ProviderSessionPlugin extends Plugin {
 
     @PluginMethod
     public void openPersonalQQConsole(PluginCall call) {
+        Integer requestedPort = call.getInt("port");
+        final int consolePort = requestedPort == null ? 5099 : requestedPort;
+        if (consolePort < 1024 || consolePort > 65535) {
+            call.reject("协议端 WebUI 端口必须在 1024–65535 之间。");
+            return;
+        }
         new Thread(() -> {
             final int status;
-            try { status = probeLocalEndpoint("http://127.0.0.1:5099/"); }
+            try { status = probeLocalEndpoint("http://127.0.0.1:" + consolePort + "/"); }
             catch (Exception error) {
-                call.reject("未检测到本机个人 QQ 协议端控制台（127.0.0.1:5099）。请先启动协议端。", error);
+                call.reject("未检测到本机个人 QQ 协议端控制台（端口 " + consolePort + "）。请先启动协议端。", error);
                 return;
             }
             if (status < 200 || status >= 400) {
@@ -165,7 +171,7 @@ public class ProviderSessionPlugin extends Plugin {
                         private boolean isLocal(String value) {
                             android.net.Uri uri = android.net.Uri.parse(value);
                             return "http".equalsIgnoreCase(uri.getScheme()) && "127.0.0.1".equals(uri.getHost())
-                                && "5099".equals(uri.getPort() < 0 ? "" : String.valueOf(uri.getPort()));
+                                && String.valueOf(consolePort).equals(uri.getPort() < 0 ? "" : String.valueOf(uri.getPort()));
                         }
                         @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return !isLocal(url); }
                     });
@@ -178,7 +184,7 @@ public class ProviderSessionPlugin extends Plugin {
                     personalQQDialog.show();
                     personalQQDialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                         (int) (getActivity().getResources().getDisplayMetrics().heightPixels * 0.92f));
-                    console.loadUrl("http://127.0.0.1:5099/");
+                    console.loadUrl("http://127.0.0.1:" + consolePort + "/");
                     call.resolve(new JSObject());
                 } catch (Exception error) { call.reject("无法打开个人 QQ 协议端控制台", error); }
             });
@@ -188,12 +194,18 @@ public class ProviderSessionPlugin extends Plugin {
 
     @PluginMethod
     public void personalQQStatus(PluginCall call) {
+        Integer requestedPort = call.getInt("port");
+        final int consolePort = requestedPort == null ? 5099 : requestedPort;
+        if (consolePort < 1024 || consolePort > 65535) {
+            call.reject("协议端 WebUI 端口必须在 1024–65535 之间。");
+            return;
+        }
         new Thread(() -> {
             boolean available = false;
             int status = 0;
             java.net.HttpURLConnection connection = null;
             try {
-                java.net.URL url = new java.net.URL("http://127.0.0.1:5099/");
+                java.net.URL url = new java.net.URL("http://127.0.0.1:" + consolePort + "/");
                 connection = (java.net.HttpURLConnection) url.openConnection();
                 connection.setConnectTimeout(900);
                 connection.setReadTimeout(900);
@@ -208,6 +220,7 @@ public class ProviderSessionPlugin extends Plugin {
             JSObject result = new JSObject();
             result.put("available", available);
             result.put("status", status);
+            result.put("port", consolePort);
             call.resolve(result);
         }).start();
     }
