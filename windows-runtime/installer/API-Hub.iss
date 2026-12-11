@@ -41,7 +41,4 @@ Filename: "{sys}\wscript.exe"; Parameters: """{app}\{#AppExe}"""; Description: "
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\stop.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "StopAPIHub"
 
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}"
-
 ; 用户数据位于 %LOCALAPPDATA%\APIHub，安装和卸载均不触碰该目录。
