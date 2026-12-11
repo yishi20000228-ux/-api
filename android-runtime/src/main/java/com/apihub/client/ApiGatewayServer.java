@@ -404,8 +404,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
             return jsonError(Response.Status.SERVICE_UNAVAILABLE, "server_error", "Request interrupted while waiting in queue");
         }
         if (tools.length() > 0) return completeToolChat(requestId, prompt, tools, request.optBoolean("stream", false), images, choiceMode);
-        if (images.length() > 0) return completeImageChat(requestId, prompt, images, request.optBoolean("stream", false));
-        if (request.optBoolean("stream", false)) return streamChat(requestId, prompt);
+        if (request.optBoolean("stream", false)) return streamChat(requestId, prompt, images);
+        if (images.length() > 0) return completeImageChat(requestId, prompt, images, false);
         return completeChat(requestId, prompt);
     }
 
@@ -445,7 +445,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
     }
 
-    private Response streamChat(String requestId, String prompt) {
+    private Response streamChat(String requestId, String prompt, JSONArray images) {
         try {
             PipedInputStream input = new PipedInputStream(64 * 1024);
             PipedOutputStream output = new PipedOutputStream(input);
@@ -471,7 +471,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             writer.start();
 
             queue.offer(sseEvent(chunkJson(requestId, "assistant", null)));
-            sendPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
+            sendPrompt(requestId, prompt, images, new ProviderSessionWebView.StreamCallback() {
                 @Override public void onResponse(int status) {
                     if (status < 200 || status >= 300) {
                         queue.offer(sseEvent(errorJson("Provider request failed: HTTP " + status)));
