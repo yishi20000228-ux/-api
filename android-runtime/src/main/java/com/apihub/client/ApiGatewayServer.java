@@ -468,7 +468,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
             CountDownLatch done = new CountDownLatch(1);
             StringBuilder text = new StringBuilder();
             AtomicReference<String> error = new AtomicReference<>("");
-            sendPrompt(requestId, prompt, new ProviderSessionWebView.StreamCallback() {
+            sendPrompt(requestId, prompt, images, new ProviderSessionWebView.StreamCallback() {
                 @Override public void onResponse(int status) { if (status < 200 || status >= 300) error.set("Provider request failed: HTTP " + status); }
                 @Override public void onChunk(String chunk) { synchronized (text) { text.append(chunk); } }
                 @Override public void onComplete(String message) { if (message != null && !message.isEmpty()) error.set(message); done.countDown(); }
