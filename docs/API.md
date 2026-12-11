@@ -4,7 +4,7 @@ The standalone stack exposes three public application ports by default on loopba
 
 | Service | Default URL | Purpose |
 |---|---|---|
-| Web UI / PWA | http://127.0.0.1:8080 | Chinese chat UI, memory controls and settings |
+| Web UI / PWA | http://127.0.0.1:8080 | API gateway console, model discovery, memory controls and connection settings |
 | Direct model API | http://127.0.0.1:4000/v1 | Localhost-only LiteLLM endpoint for administration/debugging |
 | Memory-aware API | http://127.0.0.1:4010/v1 | Authenticated gateway with optional recall and opt-in capture |
 | Raw memory API | http://127.0.0.1:8010 | Internal memory service; UI should use the gateway proxy |
