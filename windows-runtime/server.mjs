@@ -526,10 +526,12 @@ async function handle(req, res) {
     return;
   }
   if (req.method === "GET" && url.pathname === "/api/session/open") {
+    if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Browser login control is available only on this device");
     try { return sendJson(res, 200, await openLogin(url.searchParams.get("provider") || "chatgpt")); }
     catch (error) { return sendJson(res, 503, { error: error.message || "Browser could not open" }); }
   }
   if (req.method === "GET" && url.pathname === "/api/session/status") {
+    if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Browser session status is available only on this device");
     try { return sendJson(res, 200, await sessionStatus()); }
     catch (error) { return sendJson(res, 503, { error: error.message || "Browser session unavailable" }); }
   }
