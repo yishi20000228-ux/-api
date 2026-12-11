@@ -184,6 +184,9 @@ public final class ApiGatewayServer extends NanoHTTPD {
 
         JSONArray messages = request.optJSONArray("messages");
         JSONArray tools = request.optJSONArray("tools");
+        if (request.has("tools") && tools == null) {
+            return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "'tools' must be an array of function tools");
+        }
         if (tools == null) tools = new JSONArray();
         if (tools.length() > 32) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "'tools' may contain at most 32 functions");
         JSONArray images;
@@ -577,7 +580,9 @@ public final class ApiGatewayServer extends NanoHTTPD {
             normalizedFn.put("name", name);
             normalizedFn.put("arguments", args.toString());
             JSONObject normalized = new JSONObject();
-            normalized.put("id", call.optString("id", "call_" + UUID.randomUUID().toString().replace("-", "")));
+            String callId = call.optString("id", "");
+            if (callId.isEmpty()) callId = "call_" + UUID.randomUUID().toString().replace("-", "");
+            normalized.put("id", callId);
             normalized.put("type", "function");
             normalized.put("function", normalizedFn);
             result.put(normalized);
