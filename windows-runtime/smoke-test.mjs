@@ -37,6 +37,10 @@ try {
   if (typeof config.api_key !== "string" || !config.api_key.startsWith("sk-local-")) {
     throw new Error("Local API key was not generated");
   }
+  const storedConfig = JSON.parse(await fs.readFile(path.join(tempLocalAppData, "APIHub", "config.json"), "utf8"));
+  if (storedConfig.apiKey || typeof storedConfig.apiKeyProtected !== "string") {
+    throw new Error("Windows API key was not stored as a DPAPI-protected value");
+  }
 
   const unauthorized = await fetch(origin + "/v1/models");
   if (unauthorized.status !== 401) throw new Error("Unauthenticated model request was not rejected");
@@ -66,7 +70,7 @@ try {
   });
   if (!stopResponse.ok) throw new Error("Authenticated shutdown endpoint failed");
   await exited;
-  process.stdout.write("Windows runtime smoke test passed: health, local key, auth rejection, unsupported-parameter rejection and shutdown.\n");
+  process.stdout.write("Windows runtime smoke test passed: health, DPAPI-protected local key, auth rejection, unsupported-parameter rejection and shutdown.\n");
 } finally {
   if (child.exitCode === null) child.kill();
   await fs.rm(tempLocalAppData, { recursive: true, force: true });
