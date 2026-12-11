@@ -159,6 +159,76 @@ async function openLogin(provider = "chatgpt") {
   return { opened: true, provider, url: current.url() };
 }
 
+
+async function resetProviderConversation() {
+  const current = await ensureBrowser(false);
+  const provider = selectedProvider;
+  const oldUrl = current.url();
+  const idPatterns = {
+    chatgpt: /\/c\/([^/?#]+)/,
+    deepseek: /\/(?:a\/)?chat\/s\/([^/?#]+)/,
+    claude: /\/chat\/([^/?#]+)/
+  };
+  if (!idPatterns[provider]) throw new Error("当前服务商暂不支持安全删除会话");
+  const match = oldUrl.match(idPatterns[provider]);
+  const oldId = match?.[1] || "";
+  if (oldId) {
+    const deleted = await current.evaluate(async ({ oldId, oldUrl }) => {
+      const visible = el => !!el && el.getClientRects().length > 0;
+      const anchors = [...document.querySelectorAll("a[href]")].filter(a => {
+        try { return new URL(a.href, location.href).pathname.includes(oldId); } catch { return false; }
+      });
+      const link = anchors.find(a => visible(a));
+      if (!link) return { ok: false, error: "找不到当前会话在侧边栏中的记录，已停止操作以避免误删其他会话" };
+      let row = link;
+      for (let depth = 0; depth < 6 && row.parentElement; depth++) {
+        if (row.querySelectorAll("button,[role=button]").length) break;
+        row = row.parentElement;
+      }
+      const label = el => [el.getAttribute("aria-label"), el.getAttribute("title"), el.innerText].filter(Boolean).join(" ");
+      let menu = [...row.querySelectorAll("button,[role=button]")].find(el => visible(el) && /more|option|menu|更多|选项|菜单/i.test(label(el)));
+      if (!menu) {
+        row.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 350));
+        menu = [...row.querySelectorAll("button,[role=button]")].find(el => visible(el) && /more|option|menu|更多|选项|菜单/i.test(label(el)));
+      }
+      if (!menu) return { ok: false, error: "找不到当前会话的菜单按钮，未执行删除" };
+      menu.click();
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const deleteItem = [...document.querySelectorAll('[role=menuitem],button,[role=button]')]
+        .find(el => visible(el) && /^(delete|删除|移除|remove)(\s|$)/i.test((el.innerText || el.getAttribute("aria-label") || "").trim()));
+      if (!deleteItem) return { ok: false, error: "会话菜单中没有识别到删除操作，未执行删除" };
+      deleteItem.click();
+      await new Promise(resolve => setTimeout(resolve, 250));
+      const dialogs = [...document.querySelectorAll('[role=dialog],dialog,[aria-modal=true]')].filter(visible);
+      const scope = dialogs[dialogs.length - 1] || document;
+      const confirm = [...scope.querySelectorAll("button,[role=button]")].find(el =>
+        visible(el) && /^(delete|删除|confirm|确认|移除)$/i.test((el.innerText || el.getAttribute("aria-label") || "").trim()));
+      if (!confirm) return { ok: false, error: "未出现可确认的删除对话框，未确认删除" };
+      confirm.click();
+      const deadline = Date.now() + 10000;
+      while (Date.now() < deadline) {
+        const stillListed = [...document.querySelectorAll("a[href]")].some(a => {
+          try { return new URL(a.href, location.href).pathname.includes(oldId); } catch { return false; }
+        });
+        if (!stillListed || location.href !== oldUrl) return { ok: true };
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      return { ok: false, error: "服务商未确认旧会话已删除；为避免污染新上下文，已停止重置" };
+    }, { oldId, oldUrl });
+    if (!deleted?.ok) throw new Error(deleted?.error || "旧会话删除状态无法确认");
+  }
+  await current.goto(providerUrl(provider), { waitUntil: "domcontentloaded" });
+  const composer = provider === "deepseek"
+    ? "#chat-input:visible,textarea:visible,[contenteditable=true]:visible"
+    : provider === "claude"
+      ? "div[data-testid=chat-input] [contenteditable=true]:visible,[contenteditable=true]:visible,textarea:visible"
+      : "#prompt-textarea:visible,[contenteditable=true][data-placeholder]:visible,textarea[placeholder]:visible";
+  await current.locator(composer).first().waitFor({ state: "visible", timeout: 30000 });
+  if (oldId && current.url().includes(oldId)) throw new Error("新会话校验失败：页面仍指向旧会话");
+  return { ok: true, provider, deleted: !!oldId, url: current.url() };
+}
+
 function buildPrompt(messages, tools = []) {
   if (!Array.isArray(messages) || messages.length === 0) throw new Error("messages must be a non-empty array");
   const systems = [];
@@ -639,6 +709,16 @@ async function handle(req, res) {
     if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Browser login control is available only on this device");
     try { return sendJson(res, 200, await openLogin(url.searchParams.get("provider") || "chatgpt")); }
     catch (error) { return sendJson(res, 503, { error: error.message || "Browser could not open" }); }
+  }
+  if (req.method === "POST" && url.pathname === "/api/session/reset") {
+    if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Conversation reset is available only on this device");
+    if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
+    try {
+      const result = await resetProviderConversation();
+      return sendJson(res, 200, result);
+    } catch (error) {
+      return sendJson(res, 409, { error: error.message || "Conversation reset failed", reset: false });
+    }
   }
   if (req.method === "GET" && url.pathname === "/api/session/status") {
     if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Browser session status is available only on this device");
