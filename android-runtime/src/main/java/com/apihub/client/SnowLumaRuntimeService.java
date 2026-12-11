@@ -138,7 +138,7 @@ public final class SnowLumaRuntimeService extends Service {
         if (!launcher.isFile()) throw new IOException("尚未安装 SnowLuma，请先点击安装个人 QQ 协议端");
         File log = new File(getFilesDir(), "snowluma-runtime.log");
         Process child = buildProotCommand(rootfs, proot(), loader(), new File(getFilesDir(), "downloads"),
-            "cd /root/SnowLuma && exec ./launcher.sh", log).start();
+            "cd /root/SnowLuma && export SNOWLUMA_HOOK_AUTOLOAD=0 SNOWLUMA_WEBUI_HOST=127.0.0.1 SNOWLUMA_WEBUI_PORT=5099 && exec ./launcher.sh", log).start();
         process = child;
         running = true;
         ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID, notification("个人 QQ 协议端运行中 · WebUI 已启动"));
