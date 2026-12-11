@@ -79,7 +79,7 @@
       <div class="settings-intro"><h2>机器人中心</h2><p>在 API Hub 的应用内窗口显示本机 AstrBot 管理控制台；API Hub 不读取 QQ 密码，也不上传登录凭据。</p></div>
       <article class="card" id="astrbot-android-runtime-note" hidden>
         <h2>Android 本机运行环境</h2>
-        <p>API Hub 已加入 AstrBot 前台进程管理。APK 构建时会从 Termux 官方仓库下载并校验 Android ARM64 PRoot 及依赖；首次使用先安装 Ubuntu，再安装 AstrBot。安装与启动日志只保存在本机。</p>
+        <p>API Hub 已加入 AstrBot 前台进程管理。APK 构建时会从 Termux 官方仓库下载并校验 Android ARM64 PRoot 及依赖；首次使用依次安装 Ubuntu、AstrBot、SnowLuma，再启动两个服务。QQ 原生客户端接入仍需按 SnowLuma 文档完成；API Hub 不注入 QQ 进程或读取账号凭据。安装与启动日志只保存在本机。</p>
         <div class="quick-actions"><button class="button primary" id="qq-ubuntu-install">安装 Ubuntu 运行环境</button><button class="button primary" id="qq-astrbot-install">安装 AstrBot</button><button class="button primary" id="qq-astrbot-start">启动本机 AstrBot</button><button class="button secondary" id="qq-astrbot-stop">停止本机 AstrBot</button><button class="button secondary" id="qq-astrbot-runtime-check">检查运行环境</button></div>
         <p class="hint" id="qq-astrbot-runtime-status">运行环境尚未检查。</p>
       </article>
