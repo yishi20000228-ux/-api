@@ -143,6 +143,7 @@ function resizeQQView(bounds) {
     width: Math.max(320, Math.round(bounds.width || 320)),
     height: Math.max(240, Math.round(bounds.height || 240))
   });
+  qqView.setVisible(true);
   return true;
 }
 
