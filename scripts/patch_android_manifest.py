@@ -190,6 +190,16 @@ if "ShareReceiverPlugin.class" not in activity:
     else:
         raise SystemExit("SecureStoragePlugin registration is missing; cannot safely register ShareReceiverPlugin.")
 
+if "ProviderSessionPlugin.class" not in activity:
+    if "registerPlugin(ShareReceiverPlugin.class);" in activity:
+        activity = activity.replace(
+            "registerPlugin(ShareReceiverPlugin.class);",
+            "registerPlugin(ShareReceiverPlugin.class);\\n        registerPlugin(ProviderSessionPlugin.class);",
+            1,
+        )
+    else:
+        raise SystemExit("ShareReceiverPlugin registration is missing; cannot safely register ProviderSessionPlugin.")
+
 if "onNewIntent(Intent intent)" not in activity:
     if "import android.content.Intent;" not in activity:
         activity = activity.replace(
