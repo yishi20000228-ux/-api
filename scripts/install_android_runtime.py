@@ -28,7 +28,7 @@ if not gradle.is_file():
 gradle_text = gradle.read_text(encoding="utf-8")
 dependency = "implementation 'org.nanohttpd:nanohttpd:2.3.1'"
 if dependency not in gradle_text:
-    match = re.search(r"dependencies\\s*\\{", gradle_text)
+    match = re.search(r"dependencies\s*\{", gradle_text)
     if not match:
         raise SystemExit("Could not locate dependencies block in generated Android build.gradle.")
     gradle_text = gradle_text[:match.end()] + "\\n    " + dependency + gradle_text[match.end():]
