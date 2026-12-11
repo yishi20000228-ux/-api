@@ -536,7 +536,12 @@ public class ProviderSessionPlugin extends Plugin {
         java.io.File runtimeConfig = new java.io.File(rootfs, "root/SnowLuma/config/runtime.json");
         if (runtimeConfig.isFile()) {
             try {
-                org.json.JSONObject config = new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(runtimeConfig.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+                StringBuilder json = new StringBuilder();
+                try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(runtimeConfig))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) json.append(line);
+                }
+                org.json.JSONObject config = new org.json.JSONObject(json.toString());
                 webUiPort = config.optInt("webuiPort", 5099);
             } catch (Exception ignored) {}
         }
