@@ -73,7 +73,8 @@ function setStatus(text, ok=false) { $("#connection-label").textContent=text; $(
 function showPage(name) {
   document.querySelectorAll(".page").forEach((x)=>x.classList.toggle("active",x.id==="page-"+name));
   document.querySelectorAll(".nav").forEach((x)=>{const active=x.dataset.page===name;x.classList.toggle("active",active);if(active)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current");});
-  $("#page-title").textContent=({chat:"对话",memories:"长期记忆",settings:"连接设置"})[name];
+  $("#page-title").textContent=({api:"API 控制台",chat:"对话",memories:"长期记忆",settings:"连接设置"})[name];
+  if(name==="api") loadGatewayDashboard();
   if(name==="memories") loadMemories();
   if(name==="settings") checkHealth();
 }
@@ -149,6 +150,51 @@ async function checkHealth() {
     $("#health-list").innerHTML=[["模型服务",h.litellm],["记忆服务",h.memory],["Kurolace 语义模型",h.memory_semantic?(h.memory_semantic_status||"已加载"):"未加载（关键词回退）"]].map(([n,v])=>'<div class="health-row"><span>'+n+'</span><b class="'+((v==="reachable"||n==="Kurolace 语义模型"&&h.memory_semantic)?"ok":"")+'">'+esc(v||"未知")+"</b></div>").join("");
   } catch { $("#health-list").innerHTML='<div class="health-row">无法读取服务状态</div>'; }
 }
+function gatewayApiBase() {
+  const configured = serverBase();
+  if (configured) return configured.replace(/:8080$/, ":4010") + "/v1";
+  return window.location.protocol + "//" + window.location.hostname + ":4010/v1";
+}
+function renderGatewayModels(models) {
+  const root = $("#api-model-list");
+  if (!Array.isArray(models) || !models.length) {
+    root.innerHTML = '<div class="empty-state">当前没有已发布模型。先在连接设置中配置官方 API，或启用 Token-Free Gateway 并完成网页授权。</div>';
+    $("#api-model-count").textContent = "0"; return;
+  }
+  $("#api-model-count").textContent = String(models.length);
+  root.innerHTML = models.map((model) => {
+    const id = String(model.id || "");
+    return '<div class="api-model-row"><div><strong>' + esc(id) + '</strong><small>' + esc(model.owned_by || "API Hub") + '</small></div><button class="quiet" type="button" data-copy-model="' + esc(id) + '">复制 ID</button></div>';
+  }).join("");
+  root.querySelectorAll("[data-copy-model]").forEach((button) => button.addEventListener("click", () => copyText(button.dataset.copyModel, button)));
+}
+async function copyText(value, button) {
+  try { await navigator.clipboard.writeText(value); const previous = button.textContent; button.textContent = "已复制"; setTimeout(() => { button.textContent = previous; }, 1400); }
+  catch { alert("复制失败，请手动选择并复制。"); }
+}
+async function loadGatewayDashboard() {
+  $("#api-base-url").textContent = gatewayApiBase();
+  $("#api-key-state").textContent = key() ? "已解锁（仅当前设备/会话）" : "尚未配置";
+  try {
+    const health = await fetch(endpoint("/health")).then((response) => { if (!response.ok) throw new Error("HTTP " + response.status); return response.json(); });
+    const ready = health.status === "ok" && health.litellm === "reachable";
+    $("#api-health-state").textContent = ready ? "运行正常" : "部分服务异常";
+    $("#api-health-state").className = ready ? "status-good" : "status-warn";
+    $("#api-health-detail").textContent = "模型服务：" + (health.litellm || "未知") + " · 记忆：" + (health.memory || "未知");
+  } catch (error) { $("#api-health-state").textContent = "未连接"; $("#api-health-state").className = "status-warn"; $("#api-health-detail").textContent = error.message || "无法连接本机服务"; }
+  if (!key()) {
+    $("#api-model-count").textContent = "—";
+    $("#api-model-list").innerHTML = '<div class="empty-state">请到“连接设置”选择 API Hub 网关模式，填写 API Hub client key 后再读取模型。密钥可从 Windows 启动脚本输出中复制。</div>';
+    return;
+  }
+  try { const data = await api("/api/v1/models"); renderGatewayModels(data.data || data.models || []); }
+  catch (error) { $("#api-model-count").textContent = "—"; $("#api-model-list").innerHTML = '<div class="empty-state">' + esc(error.message || "读取模型列表失败") + '</div>'; }
+}
+$("#refresh-api-dashboard").addEventListener("click", loadGatewayDashboard);
+$("#reload-api-models").addEventListener("click", loadGatewayDashboard);
+$("#copy-api-base").addEventListener("click", (event) => copyText(gatewayApiBase(), event.currentTarget));
+$("#copy-api-key").addEventListener("click", (event) => { if (!key()) { alert("请先在连接设置中配置 API Hub client key。"); return; } copyText(key(), event.currentTarget); });
+
 async function testConnection() {
   if(!key()) throw new Error("请先输入模型 API 密钥");
   if(connectionMode()==="standalone" && !providerModel()) throw new Error("请填写模型名称");
@@ -592,6 +638,6 @@ window.addEventListener("api-hub-share", (event) => {
   appendSharedText(event.detail?.text);
   window.Capacitor?.Plugins?.ShareReceiver?.clearPendingShare?.().catch?.(() => {});
 });
-loadSecureKey().then(async()=>{ await importPendingShare(); if(key()) testConnection().catch(()=>setStatus("连接失败")); });
+loadSecureKey().then(async()=>{ await importPendingShare(); if(key()) testConnection().catch(()=>setStatus("连接失败")); if(document.querySelector("#page-api")?.classList.contains("active")) loadGatewayDashboard(); });
 if(connectionMode()==="standalone") setStatus("独立设备模式");
 if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
