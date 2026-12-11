@@ -1,3 +1,5 @@
+> **迁移说明（独立网页会话运行时重构中）**：当前 main 分支仍是 LiteLLM + Docker + API Key 上游架构，Android APK 仍是远程客户端，**不符合最终产品目标**。目标版本必须让 Windows 与 Android 各自独立登录 AI 官方网页、各自运行本机 API 服务；不要求用户填写上游 API Key，也不依赖另一台设备。当前重构验收标准见 [独立运行时设计](docs/INDEPENDENT-RUNTIMES.md)。在 Windows 与 Android 的真实网页登录、JSON、SSE 端到端验收通过前，不发布为完成版。
+
 # AI API Hub
 
 一个独立运行的统一 AI API 与长期记忆软件，目标设备为 Windows + Android。
