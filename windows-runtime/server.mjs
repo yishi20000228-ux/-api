@@ -733,38 +733,72 @@ async function readJson(req) {
 
 async function readMultipartForm(req) {
   const contentType = req.headers["content-type"] || "";
-  const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
-  if (!contentType.toLowerCase().startsWith("multipart/form-data") || !boundaryMatch) throw new Error("Expected multipart/form-data with a boundary");
-  const boundary = Buffer.from("--" + (boundaryMatch[1] || boundaryMatch[2]).trim());
+  const boundaryMatch = contentType.match(/^multipart\\/form-data\\s*;\\s*boundary=(?:"([^"]+)"|([^;\\s]+))/i);
+  if (!boundaryMatch) throw new Error("Expected multipart/form-data with a valid boundary");
+  const boundaryText = (boundaryMatch[1] || boundaryMatch[2] || "").trim();
+  if (!boundaryText || boundaryText.length > 70 || !/^[0-9A-Za-z'()+_,.\\/:=?-]+$/.test(boundaryText)) {
+    throw new Error("Invalid multipart boundary");
+  }
+  const boundary = Buffer.from("--" + boundaryText, "ascii");
+  const delimiter = Buffer.from("\\r\\n--" + boundaryText, "ascii");
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new Error("Audio upload exceeds 20 MiB");
+    if (size > MAX_BODY) {
+      const error = new Error("Audio multipart request exceeds 28 MiB");
+      error.statusCode = 413;
+      throw error;
+    }
     chunks.push(chunk);
   }
   const body = Buffer.concat(chunks);
-  const fields = {};
+  const fields = Object.create(null);
   let file = null;
-  let cursor = body.indexOf(boundary);
-  while (cursor !== -1) {
-    const headerStart = cursor + boundary.length + 2;
-    if (body.subarray(cursor + boundary.length, cursor + boundary.length + 2).toString() === "--") break;
-    const headerEnd = body.indexOf(Buffer.from("\r\n\r\n"), headerStart);
-    if (headerEnd === -1) break;
-    const nextBoundary = body.indexOf(boundary, headerEnd + 4);
-    if (nextBoundary === -1) break;
-    const headers = body.subarray(headerStart, headerEnd).toString("utf8");
-    const dataEnd = nextBoundary >= 2 && body.subarray(nextBoundary - 2, nextBoundary).toString() === "\r\n" ? nextBoundary - 2 : nextBoundary;
-    const data = body.subarray(headerEnd + 4, dataEnd);
-    const disposition = headers.match(/content-disposition:\s*form-data;([^\r\n]+)/i)?.[1] || "";
-    const name = disposition.match(/name="([^"]+)"/i)?.[1] || "";
-    const filename = disposition.match(/filename="([^"]*)"/i)?.[1] || "";
-    const mime = (headers.match(/content-type:\s*([^\r\n]+)/i)?.[1]?.trim().toLowerCase() || "application/octet-stream").split(";")[0].trim();
-    if (filename || name === "file") file = { filename: path.basename(filename || "audio-upload"), mime, bytes: Buffer.from(data) };
-    else if (name) fields[name] = data.toString("utf8");
-    cursor = nextBoundary;
+  let cursor = 0;
+  if (body.subarray(0, boundary.length).compare(boundary) !== 0 ||
+      body.subarray(boundary.length, boundary.length + 2).toString("ascii") !== "\\r\\n") {
+    throw new Error("Malformed multipart opening boundary");
   }
+  cursor = boundary.length + 2;
+  let closed = false;
+  let partCount = 0;
+  while (cursor < body.length) {
+    if (++partCount > 16) throw new Error("Multipart request contains too many fields");
+    const headerEnd = body.indexOf(Buffer.from("\\r\\n\\r\\n"), cursor);
+    if (headerEnd < 0 || headerEnd - cursor > 16384) throw new Error("Malformed or oversized multipart headers");
+    const headers = body.subarray(cursor, headerEnd).toString("latin1");
+    const nextDelimiter = body.indexOf(delimiter, headerEnd + 4);
+    if (nextDelimiter < 0) throw new Error("Multipart closing boundary is missing");
+    const data = body.subarray(headerEnd + 4, nextDelimiter);
+    const disposition = headers.match(/^content-disposition:\\s*form-data\\s*;([^\\r\\n]+)$/im)?.[1] || "";
+    if (!disposition) throw new Error("Multipart part is missing Content-Disposition");
+    const name = disposition.match(/(?:^|;)\\s*name="([^"]+)"/i)?.[1] || "";
+    const filenameMatch = disposition.match(/(?:^|;)\\s*filename="([^"]*)"/i);
+    if (!name) throw new Error("Multipart part is missing its field name");
+    if (filenameMatch || name === "file") {
+      if (name !== "file" || file) throw new Error("Exactly one multipart 'file' field is supported");
+      const filename = path.basename((filenameMatch?.[1] || "audio-upload").replace(/\\\\/g, "/"));
+      const mime = (headers.match(/^content-type:\\s*([^\\r\\n]+)/im)?.[1] || "application/octet-stream").split(";")[0].trim().toLowerCase();
+      file = { filename, mime, bytes: Buffer.from(data) };
+    } else {
+      if (Object.prototype.hasOwnProperty.call(fields, name)) throw new Error("Duplicate multipart field: " + name);
+      if (data.length > 8192) throw new Error("Multipart field '" + name + "' exceeds 8 KiB");
+      fields[name] = data.toString("utf8");
+    }
+    cursor = nextDelimiter + delimiter.length;
+    if (body.subarray(cursor, cursor + 2).toString("ascii") === "--") {
+      cursor += 2;
+      if (body.subarray(cursor, cursor + 2).toString("ascii") === "\\r\\n") cursor += 2;
+      closed = cursor === body.length;
+      break;
+    }
+    if (body.subarray(cursor, cursor + 2).toString("ascii") !== "\\r\\n") {
+      throw new Error("Malformed multipart boundary separator");
+    }
+    cursor += 2;
+  }
+  if (!closed) throw new Error("Multipart closing boundary is missing or malformed");
   if (!file || !file.bytes.length) throw new Error("Multipart request must include a non-empty 'file' field");
   return { fields, file };
 }
@@ -774,7 +808,7 @@ async function handleAudioTranscription(req, res) {
   if (selectedProvider !== "gemini") return apiError(res, 501, "unsupported_parameter", "Audio transcription upload is currently implemented only for the Gemini visible web adapter");
   let upload;
   try { upload = await readMultipartForm(req); }
-  catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid audio upload"); }
+  catch (error) { return apiError(res, error.statusCode || 400, "invalid_request_error", error.message || "Invalid audio upload"); }
   const fields = upload.fields;
   const unsupportedField = Object.keys(fields).find(key => !["model", "prompt", "language", "response_format"].includes(key));
   if (unsupportedField) return apiError(res, 400, "unsupported_parameter", "Multipart field '" + unsupportedField + "' is not supported");
