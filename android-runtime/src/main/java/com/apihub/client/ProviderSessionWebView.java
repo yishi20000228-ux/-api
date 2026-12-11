@@ -551,10 +551,12 @@ public final class ProviderSessionWebView extends WebView {
             + "if(!speak){ApiHubNative.onSpeechDone(id,'','Doubao visible read-aloud control was not found');return;}"
             + "if(window.__apiHubSpeechCaptureActive){ApiHubNative.onSpeechDone(id,'','Doubao speech capture is already active');return;}"
             + "window.__apiHubSpeechCaptureActive=true;"
-            + "let recorder=null,ctx=null,chunks=[],timer=null,settled=false;const original=AudioNode.prototype.connect;"
-            + "const cleanup=()=>{if(timer)clearTimeout(timer);try{if(recorder&&recorder.state!=='inactive')recorder.stop();}catch(e){}try{AudioNode.prototype.connect=original;}catch(e){}window.__apiHubSpeechCaptureActive=false;delete window.__apiHubSpeechCancel;};"
+            + "let recorder=null,ctx=null,chunks=[],timer=null,endTimer=null,settled=false,activeSources=0;const original=AudioNode.prototype.connect;const originalStart=window.AudioBufferSourceNode&&AudioBufferSourceNode.prototype.start;"
+            + "const cleanup=()=>{if(timer)clearTimeout(timer);if(endTimer)clearTimeout(endTimer);try{if(recorder&&recorder.state!=='inactive')recorder.stop();}catch(e){}try{AudioNode.prototype.connect=original;}catch(e){}try{if(originalStart)AudioBufferSourceNode.prototype.start=originalStart;}catch(e){}window.__apiHubSpeechCaptureActive=false;delete window.__apiHubSpeechCancel;};"
             + "const fail=message=>{if(settled)return;settled=true;cleanup();ApiHubNative.onSpeechDone(id,'',message);};"
             + "const finish=()=>{if(settled||!recorder||recorder.state==='inactive')return;try{recorder.stop();}catch(e){fail('Could not stop Doubao audio capture');}};"
+            + "const scheduleFinish=()=>{if(activeSources>0||!recorder||recorder.state==='inactive')return;if(endTimer)clearTimeout(endTimer);endTimer=setTimeout(finish,1400);};"
+            + "if(originalStart)AudioBufferSourceNode.prototype.start=function(...args){activeSources++;this.addEventListener('ended',()=>{activeSources=Math.max(0,activeSources-1);scheduleFinish();},{once:true});return originalStart.apply(this,args);};"
             + "window.__apiHubSpeechCancel=()=>fail('Request cancelled');"
             + "const b64=bytes=>{let out='';for(let i=0;i<bytes.length;i+=32768)out+=String.fromCharCode(...bytes.subarray(i,Math.min(i+32768,bytes.length)));return btoa(out);};"
             + "AudioNode.prototype.connect=function(destination,...args){const result=original.call(this,destination,...args);try{"
@@ -574,7 +576,7 @@ public final class ProviderSessionWebView extends WebView {
             + "if(settled)return;settled=true;cleanup();ApiHubNative.onSpeechDone(id,b64(new Uint8Array(wav)),'');"
             + "}catch(e){fail(String(e&&e.message||'Could not convert Doubao audio to WAV'));}};"
             + "recorder.start(250);ctx.addEventListener('statechange',()=>{if(ctx.state==='closed')finish();});}}catch(e){fail(String(e&&e.message||'Could not capture Doubao audio'));}return result;};"
-            + "timer=setTimeout(()=>{if(recorder&&recorder.state!=='inactive')finish();else fail('Doubao read-aloud produced no capturable audio');},120000);"
+            + "timer=setTimeout(()=>{if(recorder&&recorder.state!=='inactive')fail('Doubao read-aloud did not signal playback completion within 120 seconds');else fail('Doubao read-aloud produced no capturable audio');},120000);"
             + "try{speak.click();}catch(e){fail(String(e&&e.message||'Could not activate Doubao read-aloud'));}})();";
         main.post(() -> evaluateJavascript(script, null));
     }
