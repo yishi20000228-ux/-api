@@ -1,0 +1,129 @@
+"use strict";
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, shell } = require("electron");
+const path = require("node:path");
+const fs = require("node:fs");
+const http = require("node:http");
+const { spawn } = require("node:child_process");
+
+const PORT = 3456;
+const BASE = `http://127.0.0.1:${PORT}`;
+let mainWindow = null;
+let tray = null;
+let serverProcess = null;
+let quitting = false;
+let starting = null;
+
+const resource = (...parts) => path.join(process.resourcesPath, ...parts);
+const logFile = path.join(app.getPath("userData"), "desktop.log");
+function log(message) {
+  try { fs.appendFileSync(logFile, `[${new Date().toISOString()}] ${message}\n`); } catch {}
+}
+function health() {
+  return new Promise((resolve) => {
+    const req = http.get(BASE + "/health", { timeout: 1200 }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => body += chunk);
+      res.on("end", () => { try { resolve(res.statusCode === 200 ? JSON.parse(body) : null); } catch { resolve(null); } });
+    });
+    req.on("error", () => resolve(null));
+    req.on("timeout", () => { req.destroy(); resolve(null); });
+  });
+}
+async function waitReady() {
+  for (let i = 0; i < 40; i++) {
+    const data = await health();
+    if (data?.runtime === "windows-local") return data;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error("本机 API 服务启动超时。请查看 %LOCALAPPDATA%\\APIHub 日志。");
+}
+async function startServer() {
+  if (starting) return starting;
+  starting = (async () => {
+    const current = await health();
+    if (current?.runtime === "windows-local") return current;
+    if (current) throw new Error("端口 3456 已被其他程序占用，API Hub 不会接管该端口。");
+    const node = resource("runtime", "node.exe");
+    const server = resource("api-hub", "windows-runtime", "server.mjs");
+    if (!fs.existsSync(node) || !fs.existsSync(server)) throw new Error("桌面运行时文件不完整。");
+    const dataDir = path.join(process.env.LOCALAPPDATA || app.getPath("userData"), "APIHub");
+    fs.mkdirSync(dataDir, { recursive: true });
+    const out = fs.openSync(path.join(dataDir, "server.out.log"), "a");
+    const err = fs.openSync(path.join(dataDir, "server.err.log"), "a");
+    serverProcess = spawn(node, [server], {
+      cwd: path.dirname(server),
+      windowsHide: true,
+      stdio: ["ignore", out, err],
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }
+    });
+    serverProcess.on("error", (e) => log("server spawn error: " + e.message));
+    serverProcess.on("exit", (code) => { log("server exited: " + code); serverProcess = null; });
+    return await waitReady();
+  })().finally(() => { starting = null; });
+  return starting;
+}
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1240, height: 860, minWidth: 900, minHeight: 640,
+    show: false, backgroundColor: "#f7f6f3",
+    title: "API Hub",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  mainWindow.once("ready-to-show", () => mainWindow.show());
+  mainWindow.on("close", (event) => {
+    if (!quitting) { event.preventDefault(); mainWindow.hide(); }
+  });
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://")) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  mainWindow.loadURL(BASE);
+}
+function showWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+  else { mainWindow.show(); mainWindow.focus(); }
+}
+function createTray() {
+  const iconPath = path.join(process.resourcesPath, "api-hub", "ui", "icon.svg");
+  let icon = nativeImage.createEmpty();
+  try { icon = nativeImage.createFromPath(iconPath); } catch {}
+  tray = new Tray(icon);
+  tray.setToolTip("API Hub");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "打开 API Hub", click: showWindow },
+    { label: "重启本机 API 服务", click: async () => {
+      try {
+        if (serverProcess) { serverProcess.kill(); serverProcess = null; }
+        await startServer(); showWindow();
+      } catch (e) { log(e.message); }
+    }},
+    { type: "separator" },
+    { label: "退出 API Hub", click: () => { quitting = true; app.quit(); } }
+  ]));
+  tray.on("double-click", showWindow);
+}
+app.setAppUserModelId("com.apihub.desktop");
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+else {
+  app.on("second-instance", showWindow);
+  app.whenReady().then(async () => {
+    try { await startServer(); createWindow(); createTray(); }
+    catch (e) { log(e.stack || e.message); app.showErrorBox("API Hub 启动失败", e.message); app.quit(); }
+  });
+}
+ipcMain.handle("api-hub:status", async () => ({ running: !!(await health()) }));
+ipcMain.handle("api-hub:show", () => { showWindow(); return true; });
+app.on("before-quit", () => {
+  quitting = true;
+  if (serverProcess && !serverProcess.killed) {
+    try { serverProcess.kill(); } catch {}
+  }
+});
+app.on("window-all-closed", () => { /* Keep tray resident until explicit quit. */ });
