@@ -19,13 +19,13 @@ No upstream repository is copied blindly. Token-Free Gateway is run as a separat
 
 ## Local Windows integration (first target)
 
-1. Install Token-Free Gateway on Windows using its official npm package or release.
-2. Run `token-free-gateway webauth`; the user signs into only the provider accounts they own in the visible browser.
-3. Start the local gateway on port 3456 with a non-empty `TFG_API_KEY`.
-4. Set `TFG_BASE_URL=http://host.docker.internal:3456/v1` and `TFG_MODELS` to exact model IDs returned by `GET /v1/models`.
-5. Run the API Hub config generator. It creates one LiteLLM alias per verified model ID. External clients use only API Hub's authenticated `/v1` endpoint.
+1. Run `.\\scripts\\setup-web-gateway.ps1` once to install the official npm package.
+2. Run `token-free-gateway webauth` and authorize the providers in the visible browser.
+3. Set `TFG_ENABLED=true` in `%APPDATA%\\APIHub\\.env`. API Hub generates a strong local gateway key if none is present.
+4. Run `scripts/start.ps1`. It starts the gateway, checks readiness, fetches the actual authorized `GET /v1/models` list, and generates a LiteLLM route for each model. `TFG_MODELS` is an optional comma-separated allow-list; leave it empty to expose all models returned by the adapter.
+5. External applications call API Hub at `http://127.0.0.1:4010/v1` with the API Hub client key, not the internal TFG key.
 
-Do not expose the browser CDP port (normally 9222) or the Token-Free Gateway port to the public internet. Keep the TFG API key and browser profile local. The API Hub public key must remain different from the internal LiteLLM and TFG keys.
+The Token-Free Gateway server uses Bun's HTTP server and defaults to its configured port; the API Hub reaches it from Docker Desktop using `host.docker.internal`. Keep the adapter port and Chrome CDP port blocked from untrusted networks. Never expose CDP (9222).
 
 ## Supported API surface
 
