@@ -245,13 +245,13 @@ if "ApiRuntimeService.class" not in activity:
 if "android.permission.FOREGROUND_SERVICE" not in content:
     content = content.replace(
         "<application",
-        '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />\\n    <application',
+        '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />\n    <application',
         1,
     )
 if "ApiRuntimeService" not in content:
     content = content.replace(
         "</application>",
-        '        <service android:name=".runtime.ApiRuntimeService" android:exported="false" android:foregroundServiceType="dataSync" />\\n    </application>',
+        '        <service android:name=".runtime.ApiRuntimeService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>',
         1,
     )
 manifest.write_text(content, encoding="utf-8")
