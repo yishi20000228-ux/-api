@@ -12,7 +12,7 @@ const UI_DIR = path.resolve(ROOT, "..", "ui");
 const DATA_DIR = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "APIHub");
 const PROFILE_DIR = path.join(DATA_DIR, "ChromeProfile");
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
-const HOST = "127.0.0.1";
+let HOST = "127.0.0.1";
 const PORT = 3456;
 let selectedProvider = "chatgpt";
 
@@ -38,8 +38,8 @@ function unprotectApiKey(protectedKey) {
   return Buffer.from(Dpapi.unprotectData(Buffer.from(protectedKey, "base64"), null, "CurrentUser")).toString("utf8");
 }
 
-function saveConfig(apiKey) {
-  const value = { apiKeyProtected: protectApiKey(apiKey) };
+function saveConfig(apiKey, lanAccess = false) {
+  const value = { apiKeyProtected: protectApiKey(apiKey), lanAccess: lanAccess === true };
   const temporary = CONFIG_FILE + ".tmp";
   fs.writeFileSync(temporary, JSON.stringify(value, null, 2), { encoding: "utf8", mode: 0o600 });
   fs.renameSync(temporary, CONFIG_FILE);
@@ -50,19 +50,33 @@ function loadConfig() {
     const value = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8"));
     if (typeof value.apiKeyProtected === "string" && value.apiKeyProtected.length >= 32) {
       const apiKey = unprotectApiKey(value.apiKeyProtected);
-      if (apiKey.length >= 32) return { apiKey };
+      if (apiKey.length >= 32) return { apiKey, lanAccess: value.lanAccess === true };
     }
     // Migrate older plaintext local keys into Windows DPAPI protection.
     if (typeof value.apiKey === "string" && value.apiKey.length >= 32) {
-      saveConfig(value.apiKey);
-      return { apiKey: value.apiKey };
+      saveConfig(value.apiKey, value.lanAccess === true);
+      return { apiKey: value.apiKey, lanAccess: value.lanAccess === true };
     }
   } catch {}
-  const config = { apiKey: "sk-local-" + crypto.randomBytes(32).toString("base64url") };
-  saveConfig(config.apiKey);
+  const config = { apiKey: "sk-local-" + crypto.randomBytes(32).toString("base64url"), lanAccess: false };
+  saveConfig(config.apiKey, config.lanAccess);
   return config;
 }
 const config = loadConfig();
+HOST = config.lanAccess ? "0.0.0.0" : "127.0.0.1";
+
+function firstLanIPv4() {
+  for (const entries of Object.values(os.networkInterfaces())) {
+    for (const entry of entries || []) {
+      if (entry && entry.family === "IPv4" && !entry.internal) return entry.address;
+    }
+  }
+  return "";
+}
+function isLoopbackRequest(req) {
+  const address = String(req.socket.remoteAddress || "");
+  return address === "127.0.0.1" || address === "::1" || address.endsWith("::ffff:127.0.0.1");
+}
 
 function chromeCandidates() {
   const local = process.env.LOCALAPPDATA || "";
@@ -457,13 +471,17 @@ async function handle(req, res) {
   let route = url.pathname;
   if (route.startsWith("/api/v1/")) route = route.substring(4);
 
-  const trustedOrigin = "http://" + HOST + ":" + PORT;
-  if (req.headers.origin && req.headers.origin !== trustedOrigin) {
-    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-    return res.end("Cross-origin requests are not allowed");
+  const requestOrigin = req.headers.origin || "";
+  if (requestOrigin) {
+    let originHost = "";
+    try { originHost = new URL(requestOrigin).host; } catch {}
+    if (!req.headers.host || originHost !== req.headers.host) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      return res.end("Cross-origin requests are not allowed");
+    }
   }
   if (req.method === "OPTIONS") {
-    res.writeHead(204, { "Access-Control-Allow-Origin": trustedOrigin,
+    res.writeHead(204, { "Access-Control-Allow-Origin": requestOrigin || ("http://127.0.0.1:" + PORT),
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Authorization, Content-Type",
       "Vary": "Origin" });
@@ -478,6 +496,24 @@ async function handle(req, res) {
   }
   if (req.method === "GET" && url.pathname === "/api/runtime/config") {
     return sendJson(res, 200, { api_key: config.apiKey, base_url: "http://" + HOST + ":" + PORT + "/v1" });
+  }
+  if (req.method === "GET" && url.pathname === "/api/runtime/network") {
+    if (!isLoopbackRequest(req)) return apiError(res, 403, "permission_error", "Network settings are available only on this device");
+    const ip = firstLanIPv4();
+    return sendJson(res, 200, { lan_access: config.lanAccess === true, lan_url: ip ? "http://" + ip + ":" + PORT + "/v1" : "" });
+  }
+  if (req.method === "POST" && url.pathname === "/api/runtime/network") {
+    if (!isLoopbackRequest(req) || !authorized(req)) return apiError(res, 401, "authentication_error", "Local API key required");
+    let body;
+    try { body = await readJson(req); } catch { return apiError(res, 400, "invalid_request_error", "Invalid JSON"); }
+    if (typeof body.lan_access !== "boolean") return apiError(res, 400, "invalid_request_error", "lan_access must be a boolean");
+    config.lanAccess = body.lan_access;
+    saveConfig(config.apiKey, config.lanAccess);
+    const ip = firstLanIPv4();
+    sendJson(res, 200, { lan_access: config.lanAccess, lan_url: config.lanAccess && ip ? "http://" + ip + ":" + PORT + "/v1" : "", restarting: true });
+    const nextHost = config.lanAccess ? "0.0.0.0" : "127.0.0.1";
+    setTimeout(() => server.close(() => { HOST = nextHost; server.listen(PORT, HOST); }), 250);
+    return;
   }
   if (req.method === "POST" && url.pathname === "/api/runtime/shutdown") {
     if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
