@@ -397,25 +397,21 @@ public final class ProviderSessionWebView extends WebView {
         final String messageSelector;
         final String sendSelector;
         final String stopSelector;
-        final String newChatSelector;
         if ("qwen".equals(providerId)) {
             inputSelector = "[role=textbox][contenteditable=true],#chat-input,textarea.text-area-box-web,textarea.message-input-textarea,[contenteditable=true],textarea";
             messageSelector = ".chat-answers-card-wrap,.answer-common-card,.qk-markdown-react,.markdown-pc-special-class,[class*=message-select-wrapper-answer]";
             sendSelector = "button[aria-label=发送消息],button[aria-label*=发送],button[type=submit],[data-testid*=send]";
             stopSelector = "button[aria-label*=停止],button[title*=停止]";
-            newChatSelector = "[aria-label*=新对话],[title*=新对话]";
         } else if ("kimi".equals(providerId)) {
             inputSelector = "[data-testid=msh-chatinput-editor],[role=textbox][contenteditable=true],[data-testid=chat-input][contenteditable=true],div[contenteditable=true],textarea[name=message],textarea";
             messageSelector = ".chat-content-item-assistant,.segment-assistant";
             sendSelector = "button[aria-label=Submit],button[aria-label*=发送],button[type=submit],button[data-testid*=send]";
             stopSelector = "button[aria-label*=Stop i],button[aria-label*=停止],button[title*=停止]";
-            newChatSelector = "[aria-label*=New i],[title*=New i],[aria-label*=新对话]";
         } else if ("doubao".equals(providerId)) {
             inputSelector = "textarea,[role=textbox],[contenteditable=true]";
             messageSelector = "[data-message-author-role=assistant],[data-testid*=assistant],[class*=assistant][class*=message],[class*=message][class*=assistant],[class*=markdown]";
             sendSelector = "button[data-testid=chat_input_send_button],button[data-testid*=send],button[aria-label*=发送],button[title*=发送]";
             stopSelector = "button[aria-label*=停止],button[title*=停止]";
-            newChatSelector = "[aria-label*=新对话],[title*=新对话]";
         } else {
             callback.onComplete("Unsupported domestic provider adapter");
             return;
