@@ -255,6 +255,27 @@ public class ProviderSessionPlugin extends Plugin {
             } finally {
                 try { socket.close(); } catch (Exception ignored) {}
             }
+            boolean onebotConnected = false;
+            String connectionLog = "";
+            File runtimeLog = new File(getContext().getFilesDir(), "astrbot-runtime.log");
+            if (runtimeLog.isFile()) {
+                try (java.io.RandomAccessFile log = new java.io.RandomAccessFile(runtimeLog, "r")) {
+                    long length = log.length();
+                    long start = Math.max(0L, length - 1024L * 1024L);
+                    log.seek(start);
+                    byte[] bytes = new byte[(int)(length - start)];
+                    log.readFully(bytes);
+                    String tail = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                    String marker = "aiocqhttp(OneBot v11) 适配器已连接";
+                    onebotConnected = tail.contains(marker);
+                    int markerIndex = tail.lastIndexOf(marker);
+                    if (markerIndex >= 0) {
+                        int lineStart = tail.lastIndexOf('\n', markerIndex);
+                        int lineEnd = tail.indexOf('\n', markerIndex);
+                        connectionLog = tail.substring(lineStart < 0 ? 0 : lineStart + 1, lineEnd < 0 ? tail.length() : lineEnd).trim();
+                    }
+                } catch (Exception ignored) {}
+            }
             final boolean ready = available;
             final int responseCode = status;
             final boolean onebotListener = listener;
@@ -262,6 +283,8 @@ public class ProviderSessionPlugin extends Plugin {
             result.put("available", ready);
             result.put("status", responseCode);
             result.put("onebotListener", onebotListener);
+            result.put("onebotConnected", onebotConnected);
+            result.put("connectionLog", connectionLog);
             result.put("onebotPort", 6199);
             call.resolve(result);
         }).start();
