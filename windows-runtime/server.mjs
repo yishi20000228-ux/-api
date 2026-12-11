@@ -995,7 +995,7 @@ async function generateWebsiteSpeech(provider, input, signal) {
       ].filter(Boolean).join(" ")));
       if (speak) break;
     }
-    if (!speak) throw new Error("Visible read-aloud control was not found for " + provider + "");
+    if (!speak) throw new Error("Visible read-aloud control was not found");
     if (window.__apiHubSpeechCaptureActive) throw new Error("Speech capture is already active");
     window.__apiHubSpeechCaptureActive = true;
     return await new Promise((resolve, reject) => {
