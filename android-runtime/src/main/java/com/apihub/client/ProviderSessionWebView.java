@@ -246,7 +246,7 @@ public final class ProviderSessionWebView extends WebView {
         String script = "(async()=>{const id=" + JSONObject.quote(requestId) + ";"
             + "window.__apiHubDomAborters=window.__apiHubDomAborters||{};"
             + "let observer=null,timer=null,stableTimer=null,lastText='',started=false,finished=false;"
-            + "const fresh=document.querySelector('button[data-testid=create-new-chat-button],a[data-testid=create-new-chat-button],button[aria-label*=New chat],a[aria-label*=New chat]');"
+            + "const fresh=document.querySelector('button[data-testid=create-new-chat-button],a[data-testid=create-new-chat-button],button[aria-label*=\"New chat\"],a[aria-label*=\"New chat\"]');"
             + "if(fresh)fresh.click();await new Promise(resolve=>setTimeout(resolve,600));"
             + "const before=[...document.querySelectorAll('[data-message-author-role=assistant]')];"
             + "const previous=before.length?before[before.length-1]:null;"
