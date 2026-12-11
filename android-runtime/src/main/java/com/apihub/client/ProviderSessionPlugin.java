@@ -125,8 +125,8 @@ public class ProviderSessionPlugin extends Plugin {
     private JSObject startLocalServer() throws Exception {
         ProviderSessionWebView session = activeSession;
         if (session == null || !session.isProviderPageReady()
-                || !"chatgpt".equals(session.getProviderId())) {
-            throw new IllegalStateException("请先完成 ChatGPT 官方网页登录。");
+                || (!"chatgpt".equals(session.getProviderId()) && !"deepseek".equals(session.getProviderId()))) {
+            throw new IllegalStateException("请先完成 ChatGPT 或 DeepSeek 官方网页登录。");
         }
         String key = ApiKeyStore.getOrCreate(getContext());
         android.content.Intent intent = new android.content.Intent(getContext(), ApiGatewayService.class);
@@ -140,7 +140,7 @@ public class ProviderSessionPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("api_key", key);
         result.put("base_url", "http://127.0.0.1:" + ApiGatewayService.PORT + "/v1");
-        result.put("model", "chatgpt-web");
+        result.put("model", session.getProviderId() + "-web");
         result.put("status", "starting");
         return result;
     }
