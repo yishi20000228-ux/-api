@@ -180,16 +180,19 @@ final class LocalApiServer {
             ProviderWebViewController.StreamHandle handle, String model) throws Exception {
         StringBuilder answer = new StringBuilder();
         String failure = "";
+        boolean completed = false;
         long deadline = System.currentTimeMillis() + 130000;
         while (System.currentTimeMillis() < deadline) {
             String item = handle.next(1000);
             if (item == null) continue;
             if (ProviderWebViewController.StreamHandle.isTerminal(item)) {
                 failure = ProviderWebViewController.StreamHandle.terminalError(item);
+                completed = true;
                 break;
             }
             answer.append(item);
         }
+        if (!completed) failure = "TIMEOUT";
         if (!failure.isEmpty()) {
             int status = failure.contains("LOGIN_REQUIRED") ? 401 : failure.contains("TIMEOUT") ? 504 : 502;
             respond(out, status, error(failureMessage(failure)));
@@ -229,6 +232,7 @@ final class LocalApiServer {
             JSONObject delta = new JSONObject().put("content", item);
             writeSse(out, sseChunk(id, model, created, delta, null));
         }
+        if (!completed) failure = "TIMEOUT";
         if (!failure.isEmpty()) {
             writeSse(out, new JSONObject().put("error", new JSONObject()
                 .put("message", failureMessage(failure)).put("type", "server_error")).toString());
