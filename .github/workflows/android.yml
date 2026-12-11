@@ -41,6 +41,10 @@ jobs:
           ! grep -F 'newChatSelector' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
           grep -F 'new Semaphore(1, true)' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'setLanAccess' android-runtime/src/main/java/com/apihub/client/ProviderSessionPlugin.java
+          grep -F 'extractToolCalls' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'completeImageChat' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'extractImages' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'DataTransfer' android-runtime/src/main/java/com/apihub/client/ProviderSessionWebView.java
       - name: Verify npm dependency advisories
         run: |
           npm ls tar --all
