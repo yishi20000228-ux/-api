@@ -558,3 +558,47 @@ $("#qq-check-status")?.addEventListener("click", async () => {
     message.textContent = error.message || "检查个人 QQ 连接状态失败";
   }
 });
+
+
+async function refreshAstrBotRuntimeStatus() {
+  const plugin = providerPlugin();
+  const output = $("#qq-astrbot-runtime-status");
+  if (!output) return;
+  if (!isNative() || !plugin?.astrBotRuntimeStatus) {
+    output.textContent = "仅 Android 原生 App 支持本机 PRoot 运行环境。";
+    return;
+  }
+  try {
+    const state = await plugin.astrBotRuntimeStatus();
+    output.textContent = "PRoot：" + (state.prootAvailable ? "已就绪" : "缺少 Android ARM64 可执行文件")
+      + "；Ubuntu：" + (state.ubuntuAvailable ? "已就绪" : "未安装")
+      + "；AstrBot：" + (state.astrbotAvailable ? "已安装" : "未安装")
+      + "；进程：" + (state.running ? "运行中" : "已停止")
+      + "；日志：" + (state.logPath || "不可用");
+  } catch (error) { output.textContent = error.message || "读取运行环境失败"; }
+}
+$("#qq-astrbot-start")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  const button = $("#qq-astrbot-start");
+  button.disabled = true;
+  try {
+    const result = await plugin.startAstrBotRuntime();
+    $("#qq-message").textContent = result.message || "已请求启动 AstrBot。";
+    await new Promise(resolve => setTimeout(resolve, 900));
+    await refreshAstrBotRuntimeStatus();
+  } catch (error) { $("#qq-message").textContent = error.message || "启动 AstrBot 失败"; }
+  finally { button.disabled = false; }
+});
+$("#qq-astrbot-stop")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  const button = $("#qq-astrbot-stop");
+  button.disabled = true;
+  try {
+    await plugin.stopAstrBotRuntime();
+    $("#qq-message").textContent = "已请求停止 API Hub 管理的 AstrBot 进程。";
+    await refreshAstrBotRuntimeStatus();
+  } catch (error) { $("#qq-message").textContent = error.message || "停止 AstrBot 失败"; }
+  finally { button.disabled = false; }
+});
+$("#qq-astrbot-runtime-check")?.addEventListener("click", refreshAstrBotRuntimeStatus);
+if (isNative()) refreshAstrBotRuntimeStatus();
