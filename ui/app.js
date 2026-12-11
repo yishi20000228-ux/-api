@@ -202,7 +202,7 @@ async function loadGatewayDashboard() {
 }
 $("#refresh-api-dashboard").addEventListener("click", loadGatewayDashboard);
 $("#reload-api-models").addEventListener("click", loadGatewayDashboard);
-$("#copy-api-base").addEventListener("click", (event) => copyText(gatewayApiBase(), event.currentTarget));
+$("#copy-api-base").addEventListener("click", (event) => { if (connectionMode() !== "gateway") { alert("当前设备未运行 API 网关，没有可复制的本机 API 地址。"); return; } copyText(gatewayApiBase(), event.currentTarget); });
 $("#copy-api-key").addEventListener("click", (event) => { if (connectionMode() !== "gateway") { alert("当前是直连客户端模式，没有 API Hub 网关密钥。"); return; } if (!key()) { alert("请先在连接设置中配置 API Hub client key。"); return; } copyText(key(), event.currentTarget); });
 
 async function testConnection() {
