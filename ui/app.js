@@ -38,6 +38,34 @@ function status(text, good = false) {
   $("#gateway-status").textContent = text;
   $("#gateway-status").classList.toggle("good", good);
 }
+async function refreshLanAccess() {
+  const toggle = $("#lan-access-toggle");
+  const info = $("#lan-access-info");
+  if (!toggle || !info) return;
+  try {
+    const data = await window.Capacitor?.Plugins?.ProviderSession?.serverStatus?.() || { lan_access: false };
+    toggle.checked = data.lan_access === true;
+    info.textContent = data.lan_access
+      ? "已开启：" + (data.lan_url || "请查看本机网络 IP") + " · 使用本机 API Key"
+      : "默认关闭。开启后，其他设备需使用本机 IP、端口 3456 和 API Key。";
+  } catch (error) { info.textContent = error.message || "读取局域网状态失败"; }
+}
+$("#lan-access-toggle")?.addEventListener("change", async (event) => {
+  const enabled = event.currentTarget.checked;
+  event.currentTarget.disabled = true;
+  try {
+    const data = await window.Capacitor?.Plugins?.ProviderSession?.setLanAccess?.({ enabled });
+    if (!data) throw new Error("Android 局域网设置插件不可用");
+    $("#lan-access-info").textContent = enabled
+      ? "已开启：" + (data.lan_url || "请查看本机网络 IP") + " · 使用本机 API Key"
+      : "已关闭。API 仅允许本机访问。";
+    status(enabled ? "局域网 API 已开启" : "局域网 API 已关闭", true);
+  } catch (error) {
+    event.currentTarget.checked = !enabled;
+    $("#lan-access-info").textContent = error.message || "切换失败";
+  } finally { event.currentTarget.disabled = false; }
+});
+
 async function loadSecureKey() {
   const legacy = localStorage.getItem(KEY_NAME) || "";
   let migrated = !legacy;
@@ -402,5 +430,6 @@ loadSecureKey().then(async () => {
   $("#server-url").value = serverBase() || (isNative() ? "http://127.0.0.1:3456" : "");
   if (apiKey()) $("#api-key").value = apiKey();
   await refreshDashboard();
+  await refreshLanAccess();
   await runDiagnostics();
 }).catch((error) => { status(error.message || "初始化失败"); });
