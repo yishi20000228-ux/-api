@@ -602,7 +602,9 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
               wsUrl: "ws://127.0.0.1:6199/ws"
             });
             if (sync.consentRequired) {
-              message.textContent = sync.message + " 完成后点击“检查连接”继续。";
+              message.textContent = sync.message + " 正在打开 SnowLuma 协议页面。";
+              try { await plugin.openPersonalQQConsole({ port: current.webUiPort || 5099 }); } catch (_) {}
+              message.textContent = sync.message + " 请在刚打开的协议页面完成确认，然后点击“检查连接”继续。";
               break;
             }
             if (sync.waitingForQrLogin) {
