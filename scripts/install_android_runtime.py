@@ -70,5 +70,24 @@ if service_name not in manifest_text:
 """
     manifest_text = manifest_text.replace("</application>", service + "    </application>", 1)
 
+
+# The PRoot-backed AstrBot supervisor owns only the process it starts.
+astrbot_service = "com.apihub.client.AstrBotRuntimeService"
+if astrbot_service not in manifest_text:
+    if "android.permission.FOREGROUND_SERVICE_DATA_SYNC" not in manifest_text:
+        manifest_text = manifest_text.replace(
+            "<application",
+            '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />' + chr(10) + "    <application",
+            1
+        )
+    service = """
+        <service
+            android:name="com.apihub.client.AstrBotRuntimeService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+"""
+    manifest_text = manifest_text.replace("</application>", service + "    </application>", 1)
+
 manifest.write_text(manifest_text, encoding="utf-8")
 print(f"Installed {len(sources)} Android runtime Java source files, NanoHTTPD dependency and foreground API service.")
