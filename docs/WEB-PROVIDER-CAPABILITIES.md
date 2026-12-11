@@ -24,7 +24,7 @@ This is not native provider-side tool calling, does not execute arbitrary client
 
 ## Image input
 
-Android currently implements DeepSeek image upload only, using base64 data URLs and the normal visible website upload control. Limits are four images, 10 MiB per image and 20 MiB combined. Other providers return an explicit unsupported-capability error. A provider supporting images in its consumer product is not sufficient evidence that this adapter works.
+Android implements DeepSeek image upload and adds experimental visible-UI file-input adapters for ChatGPT and Gemini. Those experimental paths require a newly appearing attachment preview before sending and are not yet live-account E2E verified. Other providers return an explicit unsupported-capability error. Requests use base64 data URLs; limits are four images, 10 MiB per image and 20 MiB combined. A provider supporting images in its consumer product is not sufficient evidence that this adapter works.
 
 ## Capability discovery
 
