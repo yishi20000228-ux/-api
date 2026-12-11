@@ -492,7 +492,7 @@ async function refreshAstrBotRuntime() {
     const state = await astrbotRequest("status");
     statusNode.textContent = state.webui ? "运行中" : state.running ? "启动中" : state.installed ? "已部署" : "尚未部署";
     $("#astrbot-runtime-message").textContent = state.webui
-      ? "AstrBot WebUI 已就绪（127.0.0.1:6185）。可以打开控制台完成 QQ 官方机器人扫码绑定。"
+      ? "AstrBot WebUI 已就绪（127.0.0.1:6185）。可以在 AstrBot 中配置个人 QQ 的 OneBot v11 反向 WebSocket。"
       : state.installed ? "运行环境已部署。点击“启动”开启 AstrBot 服务。"
       : state.installBusy ? "正在部署 AstrBot，请稍候。"
       : "尚未部署。点击“一键部署并启动”开始准备运行环境。";
@@ -553,6 +553,15 @@ function positionQQConsole() {
 }
 window.addEventListener("resize", positionQQConsole);
 window.addEventListener("scroll", positionQQConsole, true);
+$("#onebot-copy-url")?.addEventListener("click", async () => {
+  const value = $("#onebot-ws-url")?.textContent?.trim() || "ws://127.0.0.1:6199/ws";
+  try {
+    await navigator.clipboard.writeText(value);
+    $("#qq-message").textContent = "OneBot 反向 WebSocket 地址已复制。";
+  } catch {
+    $("#qq-message").textContent = "请手动复制地址：" + value;
+  }
+});
 $("#qq-open-console")?.addEventListener("click", async () => {
   const message = $("#qq-message");
   message.textContent = "正在连接本机 AstrBot 控制台…";
@@ -568,7 +577,7 @@ $("#qq-open-console")?.addEventListener("click", async () => {
     qqConsoleOpened = true;
     $("#qq-console-area").classList.add("active");
     $("#qq-status").textContent = "控制台已打开";
-    message.textContent = "控制台已嵌入当前页面。请在其中完成 AstrBot 服务登录。";
+    message.textContent = "控制台已嵌入当前页面。请创建 OneBot v11 平台，再让个人 QQ 协议端连接 ws://127.0.0.1:6199/ws。";
   } catch (error) {
     message.textContent = error.message || "无法打开 AstrBot 控制台";
     $("#qq-status").textContent = "未连接";
@@ -579,7 +588,7 @@ $("#qq-check-status")?.addEventListener("click", async () => {
   try {
     const result = await window.apiHubDesktop?.qqStatus?.();
     if (!result) throw new Error("当前运行环境尚未提供 QQ 状态检测");
-    message.textContent = result.available ? "本机 AstrBot 控制台可访问，请确认账号登录状态。" : "未检测到本机 AstrBot 控制台。请先部署并启动本机 AstrBot 服务。";
+    message.textContent = result.available ? "本机 AstrBot 控制台可访问；请确认 OneBot v11 适配器已启用，个人 QQ 协议端已连接。" : "未检测到本机 AstrBot 控制台。请先部署并启动本机 AstrBot 服务。";
     $("#qq-status").textContent = result.available ? "服务可访问" : "未启动";
   } catch (error) {
     message.textContent = error.message || "检查 QQ 状态失败";
