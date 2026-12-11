@@ -173,6 +173,16 @@ async function copyText(value, button) {
   catch { alert("复制失败，请手动选择并复制。"); }
 }
 async function loadGatewayDashboard() {
+  if (connectionMode() === "standalone") {
+    $("#api-base-url").textContent = "此设备未运行 API 网关";
+    $("#api-key-state").textContent = "当前密钥属于上游服务商，不是 API Hub 网关密钥";
+    $("#api-health-state").textContent = "客户端模式";
+    $("#api-health-state").className = "status-warn";
+    $("#api-health-detail").textContent = "Android 独立模式目前仅直连模型 API，尚未实现本机网页会话转 API 服务。";
+    $("#api-model-count").textContent = "—";
+    $("#api-model-list").innerHTML = '<div class="empty-state">此设备当前没有本机 /v1/models 服务端点。请在 Windows 网关上使用 API Hub，Android 独立网关运行时仍待实现。</div>';
+    return;
+  }
   $("#api-base-url").textContent = gatewayApiBase();
   $("#api-key-state").textContent = key() ? "已解锁（仅当前设备/会话）" : "尚未配置";
   try {
@@ -193,7 +203,7 @@ async function loadGatewayDashboard() {
 $("#refresh-api-dashboard").addEventListener("click", loadGatewayDashboard);
 $("#reload-api-models").addEventListener("click", loadGatewayDashboard);
 $("#copy-api-base").addEventListener("click", (event) => copyText(gatewayApiBase(), event.currentTarget));
-$("#copy-api-key").addEventListener("click", (event) => { if (!key()) { alert("请先在连接设置中配置 API Hub client key。"); return; } copyText(key(), event.currentTarget); });
+$("#copy-api-key").addEventListener("click", (event) => { if (connectionMode() !== "gateway") { alert("当前是直连客户端模式，没有 API Hub 网关密钥。"); return; } if (!key()) { alert("请先在连接设置中配置 API Hub client key。"); return; } copyText(key(), event.currentTarget); });
 
 async function testConnection() {
   if(!key()) throw new Error("请先输入模型 API 密钥");
