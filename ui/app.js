@@ -488,22 +488,22 @@ window.addEventListener("resize", positionQQConsole);
 window.addEventListener("scroll", positionQQConsole, true);
 $("#qq-open-console")?.addEventListener("click", async () => {
   const message = $("#qq-message");
-  message.textContent = "正在连接本机 QQ 控制台…";
+  message.textContent = "正在连接本机 AstrBot 控制台…";
   try {
     if (!isDesktopRuntime() || !window.apiHubDesktop?.openQQ) {
       throw new Error(isNative()
         ? "Android 版的内嵌 QQ WebView 尚未接入；当前版本不会伪装成已登录。"
-        : "请在 API Hub Windows 桌面版中使用内嵌 QQ 控制台。");
+        : "请在 API Hub Windows 桌面版中使用内嵌 AstrBot 控制台。");
     }
     const bounds = qqConsoleBounds();
     const result = await window.apiHubDesktop.openQQ(bounds);
-    if (!result?.opened) throw new Error(result?.error || "QQ 控制台尚未启动");
+    if (!result?.opened) throw new Error(result?.error || "AstrBot 控制台尚未启动");
     qqConsoleOpened = true;
     $("#qq-console-area").classList.add("active");
     $("#qq-status").textContent = "控制台已打开";
-    message.textContent = "控制台已嵌入当前页面。请在其中完成 QQ 接入端登录。";
+    message.textContent = "控制台已嵌入当前页面。请在其中完成 AstrBot 服务登录。";
   } catch (error) {
-    message.textContent = error.message || "无法打开 QQ 控制台";
+    message.textContent = error.message || "无法打开 AstrBot 控制台";
     $("#qq-status").textContent = "未连接";
   }
 });
@@ -512,7 +512,7 @@ $("#qq-check-status")?.addEventListener("click", async () => {
   try {
     const result = await window.apiHubDesktop?.qqStatus?.();
     if (!result) throw new Error("当前运行环境尚未提供 QQ 状态检测");
-    message.textContent = result.available ? "本机 QQ 控制台可访问，请确认账号登录状态。" : "未检测到本机 QQ 控制台。请先单独安装并启动接入端。";
+    message.textContent = result.available ? "本机 AstrBot 控制台可访问，请确认账号登录状态。" : "未检测到本机 AstrBot 控制台。请先部署并启动本机 AstrBot 服务。";
     $("#qq-status").textContent = result.available ? "服务可访问" : "未启动";
   } catch (error) {
     message.textContent = error.message || "检查 QQ 状态失败";
