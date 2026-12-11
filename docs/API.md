@@ -17,7 +17,7 @@ The Windows and Android installations are independent. They do not synchronize p
 | GET | `/v1/models` | List the currently selected provider model |
 | GET | `/v1/capabilities` | Report the selected provider's supported and experimental features |
 | POST | `/v1/chat/completions` | OpenAI-compatible text completion, JSON or SSE |
-| POST | `/v1/audio/transcriptions` | Experimental Gemini-only prompt-mediated transcription |
+| POST | `/v1/audio/transcriptions` | Experimental Gemini/Doubao prompt-mediated transcription |
 | POST | `/v1/audio/speech` | Explicitly unsupported; returns HTTP 501 |
 | POST | `/v1/audio/translations` | Explicitly unsupported; returns HTTP 501 |
 
@@ -67,7 +67,7 @@ Experimental paths are not considered stable until verified with live authorized
 
 ## Audio
 
-Windows and Android currently expose experimental Gemini-only `POST /v1/audio/transcriptions`. The client sends multipart form data with `model` and `file`; optional fields are `prompt`, `language` and `response_format=json|text`. The adapter uploads the file through Gemini's visible website UI and asks the model to transcribe it. This is prompt-mediated transcription, not a native audio API.
+Windows and Android expose experimental Gemini and Doubao `POST /v1/audio/transcriptions`. The client sends multipart form data with `model` and `file`; optional fields are `prompt`, `language` and `response_format=json|text`. The adapter uploads the file through the selected provider's visible website UI and asks the model to transcribe it. This is prompt-mediated transcription, not native ASR; Doubao's support for audio attachments is unverified against live accounts.
 
 Supported audio formats: WAV, MP3, OGG, FLAC, M4A/MP4, AAC and WEBM. Maximum file size is 20 MiB.
 
