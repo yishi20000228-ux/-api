@@ -35,6 +35,7 @@ public final class SnowLumaRuntimeService extends Service {
     private static final long NODE_SIZE = 31173808L;
     private static volatile boolean running;
     private static volatile boolean installing;
+    private volatile boolean cancelRequested;
     private Process process;
 
     public static boolean isRunning() { return running; }
