@@ -31,7 +31,7 @@ The API contract was checked against both the archived v2.2.1 and v2.4.2 source 
 ## Security and licensing gates
 
 - The local WebUI session token must remain in process memory; do not log it or expose it to JavaScript.
-- The generated WebUI password is encrypted with an Android Keystore AES-GCM key and stored under `getNoBackupFilesDir()`; it is not included in Android Auto Backup or API Hub JSON exports.
+- The generated WebUI password is encrypted with an Android Keystore AES-GCM key and stored under `getNoBackupFilesDir()`; it is not included in Android Auto Backup or API Hub JSON exports. SnowLuma bootstrap logs are also kept under `getNoBackupFilesDir()`, and the UI redacts the initial password when showing logs.
 - Session tokens are held in process memory only and are never exposed to JavaScript or logs.
 - A fresh bootstrap credential is detected only from log bytes appended since the previous credential rotation, so a stale initial password in an old log cannot overwrite the rotated password.
 - Do not disable SnowLuma login throttling, TOTP, password-strength checks, or agreement checks.
