@@ -641,6 +641,12 @@ $("#qq-astrbot-install")?.addEventListener("click", async () => {
   try {
     const result = await plugin.installAstrBotRuntime();
     $("#qq-message").textContent = result.message || "AstrBot 安装已启动。";
+    for (let attempt = 0; attempt < 1800; attempt++) {
+      const state = await plugin.astrBotRuntimeStatus();
+      if (!state.installing) break;
+      if (output && attempt % 5 === 0) output.textContent = "AstrBot 正在安装中…日志：" + (state.logPath || "本机日志");
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
   } catch (error) {
     $("#qq-message").textContent = error.message || "AstrBot 安装启动失败";
   } finally {
@@ -665,8 +671,15 @@ $("#qq-snowluma-install")?.addEventListener("click", async () => {
   button.textContent = "正在下载 SnowLuma…";
   $("#qq-message").textContent = "正在下载 52.5 MB ARM64 完整版并校验 SHA-256，然后在 Ubuntu 中解压。";
   try {
-    const result = await providerPlugin().installSnowLumaRuntime();
+    const plugin = providerPlugin();
+    const result = await plugin.installSnowLumaRuntime();
     $("#qq-message").textContent = result.message || "SnowLuma 安装已启动。";
+    for (let attempt = 0; attempt < 600; attempt++) {
+      const state = await plugin.snowLumaRuntimeStatus();
+      if (!state.installing) break;
+      if (attempt % 5 === 0) $("#qq-message").textContent = "SnowLuma 正在安装，已完成下载校验并解压…";
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
   } catch (error) { $("#qq-message").textContent = error.message || "SnowLuma 安装失败"; }
   finally { button.disabled = false; button.textContent = "安装个人 QQ 协议端"; await refreshAstrBotRuntimeStatus(); await refreshSnowLumaRuntimeStatus(); }
 });
