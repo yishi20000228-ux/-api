@@ -15,8 +15,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Validate Windows runtime JavaScript
+        run: node --check windows-runtime/server.mjs
       - name: Install runtime dependencies
         run: npm install --prefix windows-runtime --omit=dev
+      - name: Audit runtime dependencies
+        run: npm audit --prefix windows-runtime --omit=dev --audit-level=high
       - name: Assemble portable Windows package
         shell: pwsh
         run: |
