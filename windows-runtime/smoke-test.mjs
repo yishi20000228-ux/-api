@@ -1,0 +1,59 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const serverPath = path.join(root, "server.mjs");
+const tempLocalAppData = await fs.mkdtemp(path.join(os.tmpdir(), "api-hub-smoke-"));
+const origin = "http://127.0.0.1:3456";
+const child = spawn(process.execPath, [serverPath], {
+  cwd: root,
+  env: { ...process.env, LOCALAPPDATA: tempLocalAppData, API_HUB_SKIP_BROWSER: "1" },
+  stdio: "ignore",
+  windowsHide: true
+});
+
+async function waitForHealth() {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(origin + "/health");
+      if (response.ok) return await response.json();
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error("Windows local runtime did not start within 20 seconds");
+}
+
+try {
+  const health = await waitForHealth();
+  if (health.runtime !== "windows-local" || health.status !== "ok") throw new Error("Unexpected health response");
+
+  const configResponse = await fetch(origin + "/api/runtime/config");
+  if (!configResponse.ok) throw new Error("Runtime config endpoint failed");
+  const config = await configResponse.json();
+  if (typeof config.api_key !== "string" || !config.api_key.startsWith("sk-local-")) {
+    throw new Error("Local API key was not generated");
+  }
+
+  const unauthorized = await fetch(origin + "/v1/models");
+  if (unauthorized.status !== 401) throw new Error("Unauthenticated model request was not rejected");
+
+  const stopResponse = await fetch(origin + "/api/runtime/shutdown", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key }
+  });
+  if (!stopResponse.ok) throw new Error("Authenticated shutdown endpoint failed");
+
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Runtime process did not stop")), 10000);
+    child.once("exit", () => { clearTimeout(timer); resolve(); });
+    child.once("error", error => { clearTimeout(timer); reject(error); });
+  });
+  process.stdout.write("Windows runtime smoke test passed: health, local key, auth rejection and shutdown.\n");
+} finally {
+  if (child.exitCode === null) child.kill();
+  await fs.rm(tempLocalAppData, { recursive: true, force: true });
+}
