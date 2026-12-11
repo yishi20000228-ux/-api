@@ -194,7 +194,7 @@ if "ProviderSessionPlugin.class" not in activity:
     if "registerPlugin(ShareReceiverPlugin.class);" in activity:
         activity = activity.replace(
             "registerPlugin(ShareReceiverPlugin.class);",
-            "registerPlugin(ShareReceiverPlugin.class);\\n        registerPlugin(ProviderSessionPlugin.class);",
+            "registerPlugin(ShareReceiverPlugin.class);\n        registerPlugin(ProviderSessionPlugin.class);",
             1,
         )
     else:
