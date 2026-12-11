@@ -64,7 +64,9 @@ async function ensureBrowser(openLoginPage = false, provider = selectedProvider)
   if (context) {
     const pages = context.pages();
     if (!page || page.isClosed()) page = pages[0] || await context.newPage();
-    if (openLoginPage) await page.goto(providerUrl(provider), { waitUntil: "domcontentloaded" });
+    if (openLoginPage || !page.url().startsWith(providerUrl(provider))) {
+      await page.goto(providerUrl(provider), { waitUntil: "domcontentloaded" });
+    }
     return page;
   }
 
@@ -180,7 +182,7 @@ async function sendDeepSeekPrompt(prompt, onChunk, signal) {
   if (await fresh.count().catch(() => 0)) await fresh.click().catch(() => {});
   await current.waitForTimeout(600);
 
-  const messages = () => current.locator(".ds-markdown, [class*='markdown']");
+  const messages = () => current.locator(".ds-markdown");
   const before = await messages().count().catch(() => 0);
   const input = current.locator("#chat-input,textarea,[contenteditable=true]").first();
   await input.waitFor({ state: "visible", timeout: 30000 });
