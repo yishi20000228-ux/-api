@@ -98,7 +98,8 @@ public final class SnowLumaWebUiClient {
             return pending;
         }
 
-        boolean mustChange = login != null && login.optBoolean("mustChangePassword");
+        JSONObject authState = request(base, "/api/auth/state", "GET", token, null);
+        boolean mustChange = authState.optBoolean("mustChangePassword");
         if (mustChange) {
             String nextPassword = randomPassword();
             JSONObject changed = request(base, "/api/auth/change-password", "POST", token,
