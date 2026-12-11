@@ -308,9 +308,19 @@ $("#provider-login").addEventListener("click", async () => {
   $("#provider-status").textContent = "正在打开官方登录页面…";
   try {
     const result = await plugin.login({ provider });
-    $("#provider-status").textContent = result?.pageReady
-      ? "网页会话已保留在本机。是否登录成功将在首次模型请求时验证。"
-      : "登录窗口已关闭，网页仍在加载；稍后检查状态。";
+    if (result?.api_key) {
+      await saveKey(result.api_key);
+      localStorage.setItem(SERVER_NAME, "http://127.0.0.1:3456");
+      $("#server-url").value = "http://127.0.0.1:3456";
+      $("#api-key").value = result.api_key;
+      $("#provider-status").textContent = "网页登录完成，本机 API 正在启动。Base URL：http://127.0.0.1:3456/v1";
+      await refreshDashboard();
+      await runDiagnostics();
+    } else {
+      $("#provider-status").textContent = result?.pageReady
+        ? "网页会话已保留在本机；请启动本机 API。"
+        : "登录窗口已关闭，网页仍在加载；稍后检查状态。";
+    }
     $("#provider-status").className = "form-status";
   } catch (error) {
     $("#provider-status").textContent = "网页登录失败：" + (error.message || "未知错误");
