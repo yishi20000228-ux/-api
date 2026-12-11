@@ -487,12 +487,14 @@ $("#qq-open-console")?.addEventListener("click", async () => {
   }
 });
 $("#qq-check-status")?.addEventListener("click", async () => {
+  const message = $("#qq-message");
   try {
-    const response = await fetch("http://127.0.0.1:5099/", { method: "GET", cache: "no-store" });
-    $("#qq-message").textContent = response.ok ? "本机 QQ 控制台可访问，请确认账号登录状态。" : "QQ 控制台返回 HTTP " + response.status;
-    $("#qq-status").textContent = response.ok ? "服务可访问" : "连接异常";
-  } catch {
-    $("#qq-message").textContent = "未检测到本机 QQ 控制台。请先单独安装并启动接入端。";
-    $("#qq-status").textContent = "未启动";
+    const result = await window.apiHubDesktop?.qqStatus?.();
+    if (!result) throw new Error("当前运行环境尚未提供 QQ 状态检测");
+    message.textContent = result.available ? "本机 QQ 控制台可访问，请确认账号登录状态。" : "未检测到本机 QQ 控制台。请先单独安装并启动接入端。";
+    $("#qq-status").textContent = result.available ? "服务可访问" : "未启动";
+  } catch (error) {
+    message.textContent = error.message || "检查 QQ 状态失败";
+    $("#qq-status").textContent = "未检测";
   }
 });
