@@ -331,8 +331,8 @@ public final class ApiGatewayServer extends NanoHTTPD {
             if (images.length() > 0 && !("deepseek".equals(providerSession.getProviderId())
                     || "chatgpt".equals(providerSession.getProviderId()) || "gemini".equals(providerSession.getProviderId())
                     || "doubao".equals(providerSession.getProviderId()) || "kimi".equals(providerSession.getProviderId())
-                    || "claude".equals(providerSession.getProviderId())))
-                return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter", "Image input is currently implemented only for DeepSeek, ChatGPT, Gemini and Doubao web adapters");
+                    || "claude".equals(providerSession.getProviderId()) || "qwen".equals(providerSession.getProviderId())))
+                return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter", "Image input is currently implemented for DeepSeek and experimental ChatGPT, Claude, Gemini, Doubao, Kimi and Qwen web adapters");
         } catch (Exception imageError) {
             return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", imageError.getMessage());
         }
