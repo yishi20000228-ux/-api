@@ -138,7 +138,18 @@ public final class SnowLumaWebUiClient {
             try {
                 JSONObject currentPayload = request(base, "/api/config/" + uin, "GET", token, null);
                 JSONObject config = currentPayload.optJSONObject("config");
-                if (config == null) config = new JSONObject();
+                if (config == null) throw new IllegalStateException("SnowLuma 未返回该账号的规范化 OneBot 配置");
+                if (config.optJSONObject("statusCommand") == null) {
+                    config.put("statusCommand", new JSONObject()
+                        .put("enabled", true).put("swallow", false)
+                        .put("cooldownSeconds", 5).put("trigger", "#sl"));
+                }
+                if (config.optJSONObject("historySync") == null) {
+                    config.put("historySync", new JSONObject().put("enabled", false));
+                }
+                if (config.optJSONObject("notifications") == null) {
+                    config.put("notifications", new JSONObject().put("channelIds", new JSONArray()));
+                }
                 JSONObject networks = config.optJSONObject("networks");
                 if (networks == null) {
                     networks = new JSONObject();
