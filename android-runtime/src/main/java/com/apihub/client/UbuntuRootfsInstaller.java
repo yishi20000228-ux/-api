@@ -26,7 +26,7 @@ public final class UbuntuRootfsInstaller {
 
     private UbuntuRootfsInstaller() {}
 
-    public static File install(Context context) throws Exception {
+    public static synchronized File install(Context context) throws Exception {
         File base = new File(context.getFilesDir(), "usr/var/lib/proot-distro/installed-rootfs");
         File target = new File(base, "ubuntu");
         if (new File(target, "bin/bash").isFile() && new File(target, "usr/bin/env").isFile()) return target;
