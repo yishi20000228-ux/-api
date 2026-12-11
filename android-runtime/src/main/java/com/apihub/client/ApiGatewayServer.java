@@ -303,6 +303,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
         }
     }
 
+    // Vision payloads and tool results are routed through the device's pinned provider session.
     private JSONArray extractImages(JSONArray messages) throws Exception {
         JSONArray images = new JSONArray();
         int totalBytes = 0;
