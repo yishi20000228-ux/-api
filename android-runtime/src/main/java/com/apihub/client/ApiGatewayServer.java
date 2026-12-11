@@ -185,6 +185,14 @@ public final class ApiGatewayServer extends NanoHTTPD {
             Map<String, String> params = session.getParms();
             String model = params.get("model");
             if (!modelId().equals(model)) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Unsupported model. Available model: " + modelId());
+            String responseFormat = params.get("response_format");
+            if (responseFormat != null && !("json".equalsIgnoreCase(responseFormat) || "text".equalsIgnoreCase(responseFormat))) {
+                return jsonError(Response.Status.BAD_REQUEST, "unsupported_parameter", "Only response_format=json and response_format=text are supported");
+            }
+            String language = params.get("language");
+            String guidance = params.get("prompt");
+            if (language != null && language.length() > 64) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "language must be at most 64 characters");
+            if (guidance != null && guidance.length() > 2000) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "prompt must be at most 2000 characters");
             String filePath = uploaded.get("file");
             if (filePath == null || filePath.isEmpty()) return jsonError(Response.Status.BAD_REQUEST, "invalid_request_error", "Multipart field 'file' is required");
             java.io.File source = new java.io.File(filePath);
@@ -218,10 +226,9 @@ public final class ApiGatewayServer extends NanoHTTPD {
             attachment.put("name", filename.replaceAll("[^A-Za-z0-9._-]", "_"));
             attachment.put("data", android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP));
             attachments.put(attachment);
-            String language = params.get("language");
             String prompt = "Transcribe the attached audio accurately. Return only the spoken words as plain text. Preserve the original language and wording; do not summarize or add commentary."
                 + (language == null || language.trim().isEmpty() ? "" : " The expected language is " + language + ".");
-            String userPrompt = params.get("prompt");
+            String userPrompt = guidance;
             if (userPrompt != null && !userPrompt.trim().isEmpty()) prompt += " Additional transcription guidance: " + userPrompt;
             String requestId = "audio-" + UUID.randomUUID().toString().replace("-", "");
             if (!chatSemaphore.tryAcquire(190, TimeUnit.SECONDS)) return jsonError(Response.Status.REQUEST_TIMEOUT, "rate_limit_error", "Timed out waiting for the provider session queue");
@@ -241,7 +248,7 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 if (!error.get().isEmpty()) return jsonError(Response.Status.INTERNAL_ERROR, "server_error", error.get());
                 String transcript;
                 synchronized (text) { transcript = text.toString().trim(); }
-                if ("text".equalsIgnoreCase(params.get("response_format"))) {
+                if ("text".equalsIgnoreCase(responseFormat)) {
                     Response response = newFixedLengthResponse(Response.Status.OK, "text/plain; charset=utf-8", transcript);
                     addCors(response);
                     return response;
