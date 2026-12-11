@@ -120,7 +120,7 @@ public final class SnowLumaRuntimeService extends Service {
         if (exit != 0) throw new IOException("SnowLuma 解压失败，exit=" + exit + "，请查看本机日志");
         archive.delete();
         nodeArchive.delete();
-        ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID, notification("SnowLuma 已安装 · WebUI 5099"));
+        ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID, notification("SnowLuma 已安装 · WebUI 已配置"));
         stopForeground(true);
         stopSelf();
     }
@@ -135,7 +135,7 @@ public final class SnowLumaRuntimeService extends Service {
             "cd /root/SnowLuma && exec ./launcher.sh", log).start();
         process = child;
         running = true;
-        ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID, notification("个人 QQ 协议端运行中 · 127.0.0.1:5099"));
+        ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID, notification("个人 QQ 协议端运行中 · WebUI 已启动"));
         Thread watcher = new Thread(() -> {
             int exit = -1;
             try { exit = child.waitFor(); } catch (InterruptedException error) { Thread.currentThread().interrupt(); }
