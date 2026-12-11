@@ -24,7 +24,7 @@ This is not native provider-side tool calling, does not execute arbitrary client
 
 ## Image input
 
-The current verified upload implementation is DeepSeek-only, using base64 data URLs and the normal visible website upload control. Limits are four images, 10 MiB per image and 20 MiB combined. Other providers must return an explicit unsupported-capability error until their upload flow is implemented and tested. A provider supporting images in its consumer product is not sufficient evidence that this adapter works.
+Android currently implements DeepSeek image upload only, using base64 data URLs and the normal visible website upload control. Limits are four images, 10 MiB per image and 20 MiB combined. Other providers return an explicit unsupported-capability error. A provider supporting images in its consumer product is not sufficient evidence that this adapter works.
 
 ## Capability discovery
 
@@ -32,7 +32,7 @@ Both runtimes expose `GET /v1/capabilities` so clients can inspect the selected 
 
 ## Audio and voice
 
-Audio transcription, audio file upload, microphone capture, speech generation and generated-audio streaming are **not implemented** in the current web adapters. Do not treat browser text-to-speech as model-generated speech, or treat a microphone permission prompt as a completed audio API. The `/v1/audio/*` endpoints must remain unavailable until each provider has a tested, user-visible audio workflow and the gateway has correct binary/audio response handling.
+Audio transcription, audio file upload, microphone capture, speech generation and generated-audio streaming are **not implemented** in the Android web adapters. Do not treat browser text-to-speech as model-generated speech, or treat a microphone permission prompt as a completed audio API. The `/v1/audio/*` endpoints must remain unavailable until each provider has a tested, user-visible audio workflow and the gateway has correct binary/audio response handling.
 
 ## Validation status
 
