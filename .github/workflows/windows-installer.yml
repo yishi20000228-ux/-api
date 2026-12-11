@@ -2,6 +2,8 @@ name: Windows Setup Installer
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/windows-one-click-installer]
 
 permissions:
   contents: read
