@@ -131,7 +131,7 @@ public final class SnowLumaWebUiClient {
             JSONObject account = accounts.optJSONObject(i);
             if (account == null) continue;
             String uin = account.optString("uin", "");
-            if (!uin.matches("[0-9]{5,12}")) {
+            if (!uin.matches("[0-9]{5,10}")) {
                 failures.put(new JSONObject().put("uin", uin).put("message", "SnowLuma 返回了无效账号标识"));
                 continue;
             }
