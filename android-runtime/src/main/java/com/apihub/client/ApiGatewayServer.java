@@ -120,11 +120,13 @@ public final class ApiGatewayServer extends NanoHTTPD {
                     .put("status", experimentalImage ? "experimental" : image ? "implemented" : "unsupported")
                     .put("formats", image ? new JSONArray().put("png").put("jpeg").put("webp").put("gif") : new JSONArray())
                     .put("max_images", image ? 4 : 0).put("live_e2e_verified", false));
-                capabilities.put("audio_input", new JSONObject().put("supported", "gemini".equals(provider))
-                    .put("status", "gemini".equals(provider) ? "experimental" : "unsupported")
-                    .put("mode", "prompt_mediated_transcription").put("native", false)
-                    .put("formats", "gemini".equals(provider) ? new JSONArray().put("wav").put("mp3").put("ogg").put("flac").put("mp4").put("aac").put("webm") : new JSONArray())
-                    .put("live_e2e_verified", false));
+                boolean audio = "gemini".equals(provider);
+                capabilities.put("audio_input", new JSONObject().put("supported", audio)
+                    .put("status", audio ? "experimental" : "unsupported")
+                    .put("mode", audio ? "prompt_mediated_transcription" : "none").put("native", false)
+                    .put("operations", audio ? new JSONArray().put("transcriptions") : new JSONArray())
+                    .put("formats", audio ? new JSONArray().put("wav").put("mp3").put("ogg").put("flac").put("mp4").put("aac").put("webm") : new JSONArray())
+                    .put("max_bytes", audio ? 20 * 1024 * 1024 : 0).put("live_e2e_verified", false));
                 capabilities.put("audio_output", new JSONObject().put("supported", false));
                 capabilities.put("streaming", new JSONObject().put("supported", true).put("transport", "server_sent_events"));
             } catch (Exception ignored) {}
