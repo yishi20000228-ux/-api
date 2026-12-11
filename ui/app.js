@@ -623,3 +623,22 @@ $("#qq-ubuntu-install")?.addEventListener("click", async () => {
     button.textContent = "安装 Ubuntu 运行环境";
   }
 });
+
+$("#qq-astrbot-install")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  const button = $("#qq-astrbot-install");
+  const output = $("#qq-astrbot-runtime-status");
+  button.disabled = true;
+  button.textContent = "正在安装 AstrBot…";
+  if (output) output.textContent = "正在 Ubuntu 中安装 curl、证书、uv、Python 3.12 和 AstrBot。请保持 API Hub 在前台，过程可能需要较长时间。";
+  try {
+    const result = await plugin.installAstrBotRuntime();
+    $("#qq-message").textContent = result.message || "AstrBot 安装已启动。";
+  } catch (error) {
+    $("#qq-message").textContent = error.message || "AstrBot 安装启动失败";
+  } finally {
+    button.disabled = false;
+    button.textContent = "安装 AstrBot";
+    await refreshAstrBotRuntimeStatus();
+  }
+});
