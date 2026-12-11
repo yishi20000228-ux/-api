@@ -478,7 +478,7 @@ loadSecureKey().then(async () => {
 async function astrbotRequest(action, method = "GET", body) {
   const response = await fetch("/api/runtime/astrbot/" + action, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : {},
+    headers: authHeaders(),
     body: body ? JSON.stringify(body) : undefined
   });
   const result = await response.json().catch(() => ({}));
