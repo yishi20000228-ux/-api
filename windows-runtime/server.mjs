@@ -521,12 +521,13 @@ async function sendDeepSeekPrompt(prompt, onChunk, signal, images = []) {
   throw new Error("DeepSeek response timed out after 180 seconds");
 }
 
-async function sendClaudePrompt(prompt, onChunk, signal) {
+async function sendClaudePrompt(prompt, onChunk, signal, images = []) {
   const current = await ensureBrowser(false, "claude");
   if (signal?.aborted) throw new Error("Request cancelled");
 
   // Reuse the provider's pinned conversation; do not create a new chat per API request.
   await current.waitForTimeout(300);
+  if (images.length) await withTempImageFiles(images, files => attachClaudeImages(current, files, signal));
 
   const messages = () => current.locator("div.font-claude-response,[data-is-streaming]");
   const before = await messages().count().catch(() => 0);
@@ -691,6 +692,44 @@ async function attachGeminiFiles(current, files, signal) {
   }
 }
 
+async function attachClaudeImages(current, files, signal) {
+  const evidence = 'img[src^="blob:" i],[class*="file-preview" i],[class*="attachment" i],[data-testid*="attachment" i],[aria-label*="attachment" i]';
+  const baseline = await current.locator(evidence).count().catch(() => 0);
+  if (signal?.aborted) throw new Error("Request cancelled");
+  let input = current.locator('input[type="file"]').first();
+  if (await input.count().catch(() => 0)) {
+    await input.setInputFiles(files);
+  } else {
+    const trigger = current.locator('button[aria-label*="Attach" i],button[aria-label*="Add" i],button[title*="Attach" i],button[aria-label*="附件"],button[aria-label*="添加"],[data-testid*="attach" i]').first();
+    if (!await trigger.isVisible().catch(() => false)) throw new Error("Claude attachment menu button is unavailable");
+    await trigger.click({ force: true });
+    const candidates = current.locator('[role="menuitem"],button,[role="button"]');
+    let item = null;
+    for (let waited = 0; waited < 8000 && !item; waited += 250) {
+      if (signal?.aborted) throw new Error("Request cancelled");
+      for (const candidate of await candidates.all()) {
+        const label = await candidate.innerText().catch(() => "");
+        if (await candidate.isVisible().catch(() => false) && /upload or add files|upload files|上传文件|添加文件/i.test(label.trim())) {
+          item = candidate;
+          break;
+        }
+      }
+      if (!item) await waitWithCancellation(current, 250, signal);
+    }
+    if (!item) throw new Error("Claude attachment menu has no supported upload item");
+    if (signal?.aborted) throw new Error("Request cancelled");
+    const [chooser] = await Promise.all([
+      current.waitForEvent("filechooser", { timeout: 10000 }),
+      item.click({ force: true })
+    ]);
+    if (signal?.aborted) throw new Error("Request cancelled");
+    await chooser.setFiles(files);
+  }
+  if (!await waitForAttachmentGrowth(current, evidence, baseline, 15000, signal)) {
+    throw new Error("Claude accepted the file input but no new attachment preview appeared; refusing to send text-only");
+  }
+}
+
 async function attachKimiImages(current, files, signal) {
   const evidence = '.image-thumbnail.success';
   const baseline = await current.locator(evidence).count().catch(() => 0);
@@ -771,11 +810,11 @@ async function sendConfiguredWebPrompt(provider, prompt, onChunk, signal, attach
 }
 
 async function sendPrompt(prompt, onChunk, signal, images = []) {
-  if (images.length && !["deepseek", "chatgpt", "gemini", "doubao", "kimi"].includes(selectedProvider)) {
-    throw new Error("Image input is currently available only for DeepSeek, ChatGPT, Gemini, Doubao and experimental Kimi web adapters");
+  if (images.length && !["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi"].includes(selectedProvider)) {
+    throw new Error("Image input is currently available only for DeepSeek, ChatGPT, experimental Claude, Gemini, Doubao and experimental Kimi web adapters");
   }
   if (selectedProvider === "deepseek") return sendDeepSeekPrompt(prompt, onChunk, signal, images);
-  if (selectedProvider === "claude") return sendClaudePrompt(prompt, onChunk, signal);
+  if (selectedProvider === "claude") return sendClaudePrompt(prompt, onChunk, signal, images);
   if (selectedProvider === "chatgpt") return sendChatGPTPrompt(prompt, onChunk, signal, images);
   if (["gemini", "doubao", "kimi"].includes(selectedProvider) && images.length) {
     return withTempImageFiles(images, files => sendConfiguredWebPrompt(selectedProvider, prompt, onChunk, signal, files));
@@ -1149,7 +1188,7 @@ async function handle(req, res) {
       provider: selectedProvider,
       text: { supported: true, transport: "visible_web_ui" },
       tools: { supported: true, mode: "prompt_emulated", native: false, execution: "api_client" },
-      image_input: { supported: ["deepseek", "chatgpt", "gemini", "doubao", "kimi"].includes(selectedProvider), status: ["chatgpt", "gemini", "doubao", "kimi"].includes(selectedProvider) ? "experimental" : selectedProvider === "deepseek" ? "implemented" : "unsupported", formats: ["deepseek", "chatgpt", "gemini", "doubao", "kimi"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "gemini", "doubao", "kimi"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
+      image_input: { supported: ["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi"].includes(selectedProvider), status: ["chatgpt", "claude", "gemini", "doubao", "kimi"].includes(selectedProvider) ? "experimental" : selectedProvider === "deepseek" ? "implemented" : "unsupported", formats: ["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
       audio_input: { supported: selectedProvider === "gemini", status: selectedProvider === "gemini" ? "experimental" : "unsupported", mode: selectedProvider === "gemini" ? "prompt_mediated_transcription" : "none", native: false, operations: selectedProvider === "gemini" ? ["transcriptions"] : [], formats: selectedProvider === "gemini" ? ["wav", "mp3", "ogg", "flac", "m4a", "aac", "webm"] : [], max_bytes: selectedProvider === "gemini" ? 20971520 : 0, live_e2e_verified: false },
       audio_output: { supported: false },
       streaming: { supported: true, transport: "server_sent_events" }
