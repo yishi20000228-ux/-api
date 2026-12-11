@@ -182,16 +182,20 @@ public final class AstrBotRuntimeService extends Service {
     private File ensureProotRuntimeAssets() throws Exception {
         File root = new File(getFilesDir(), "proot-runtime");
         File manifestFile = new File(root, "manifest.json");
-        if (!manifestFile.isFile()) {
-            if (!root.exists() && !root.mkdirs()) throw new IOException("无法创建 PRoot 运行目录");
-            AssetManager assets = getAssets();
-            try (InputStream input = assets.open("proot-arm64/manifest.json");
-                 FileOutputStream output = new FileOutputStream(manifestFile)) {
-                byte[] buffer = new byte[32768];
-                int count;
-                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            }
+        if (!root.exists() && !root.mkdirs()) throw new IOException("无法创建 PRoot 运行目录");
+        File stagedManifest = new File(root, "manifest.json.part");
+        AssetManager assets = getAssets();
+        try (InputStream input = assets.open("proot-arm64/manifest.json");
+             FileOutputStream output = new FileOutputStream(stagedManifest)) {
+            byte[] buffer = new byte[32768];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            output.getFD().sync();
         }
+        if (!manifestFile.isFile() || !sha256(manifestFile).equals(sha256(stagedManifest))) {
+            if (manifestFile.exists() && !manifestFile.delete()) throw new IOException("无法更新 PRoot 运行包清单");
+            if (!stagedManifest.renameTo(manifestFile)) throw new IOException("无法提交 PRoot 运行包清单");
+        } else stagedManifest.delete();
         String manifestText;
         try (InputStream input = new java.io.FileInputStream(manifestFile)) {
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
