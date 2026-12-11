@@ -33,6 +33,7 @@ public final class ProviderSessionWebView extends WebView {
     }
 
     public interface StreamCallback {
+        void onResponse(int status);
         void onChunk(String chunk);
         void onComplete(String error);
     }
@@ -133,7 +134,7 @@ public final class ProviderSessionWebView extends WebView {
 
     public String getProviderId() { return providerId; }
     public String getPageOrigin() { return pageOrigin; }
-    public boolean isLoggedInPageReady() { return !pageOrigin.isEmpty(); }
+    public boolean isProviderPageReady() { return !pageOrigin.isEmpty(); }
 
     /**
      * Execute a same-origin request inside the provider WebView.
@@ -199,6 +200,7 @@ public final class ProviderSessionWebView extends WebView {
                 + "headers:" + headers.toString() + ",credentials:'include',"
                 + (body == null ? "" : "body:" + JSONObject.quote(body) + ",")
                 + "});"
+                + "ApiHubNative.onStreamResponse(id,r.status);"
                 + "if(!r.ok){delete window.__apiHubAborters[id];ApiHubNative.onStreamDone(id,'HTTP '+r.status+': '+(await r.text()));return;}"
                 + "if(!r.body){delete window.__apiHubAborters[id];ApiHubNative.onStreamDone(id,'Response has no stream body');return;}"
                 + "const reader=r.body.getReader();const decoder=new TextDecoder();"
@@ -225,9 +227,15 @@ public final class ProviderSessionWebView extends WebView {
     }
 
     private boolean isSafeRelativePath(String path) {
-        return path != null && path.startsWith("/") && !path.startsWith("//")
-            && !path.contains("\\") && !path.contains("://")
-            && !path.contains("/../") && !path.endsWith("/..");
+        if (path == null || !path.startsWith("/") || path.startsWith("//")
+                || path.contains("\\\\") || path.contains("://")) return false;
+        String decoded = android.net.Uri.decode(path);
+        if (decoded.startsWith("//") || decoded.contains("\\\\")) return false;
+        for (String segment : decoded.split("/")) {
+            if ("..".equals(segment)) return false;
+        }
+        android.net.Uri uri = android.net.Uri.parse(path);
+        return uri.getScheme() == null && uri.getAuthority() == null;
     }
 
     private final class NativeCallbacks {
@@ -235,6 +243,12 @@ public final class ProviderSessionWebView extends WebView {
         public void onResult(String id, int status, String body, String error) {
             ResultCallback callback = requests.remove(id);
             if (callback != null) main.post(() -> callback.onResult(status, body, error));
+        }
+
+        @JavascriptInterface
+        public void onStreamResponse(String id, int status) {
+            StreamCallback callback = streams.get(id);
+            if (callback != null) main.post(() -> callback.onResponse(status));
         }
 
         @JavascriptInterface
