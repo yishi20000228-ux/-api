@@ -24,8 +24,6 @@
 - Windows 用户数据与程序文件分离：provider `.env`、生成的 LiteLLM 配置、Kurolace 模型与缓存放在 `%APPDATA%\\APIHub`；SQLite 记忆库使用 Docker 持久卷。
 - 网页回答保护（桌面 Chromium 扩展）：本地 DOM 增量捕获和版本留存，支持 ChatGPT、Claude、Gemini、DeepSeek、Grok；无 Cookie/Token 读取、无网络上传。Android 提供用户主动的系统分享文本接收，不宣称后台自动抓取其他 App。
 
-- 官方免费对话平台候选目录：独立于付费/开发者 API 配置，首批登记 ChatGPT、Claude、Gemini、Grok、Perplexity、Copilot、Mistral Le Chat、Meta AI、DeepSeek、豆包、Kimi、通义千问、智谱清言、小米 MiMo、腾讯元宝、讯飞星火和文小言；目录状态为候选，不代表已完成连通或免费额度验证。
-
 ## 快速开始
 
 Windows 按 `docs/QUICKSTART-WINDOWS.md` 配置。首次运行 `scripts/start.ps1` 会自动生成 API Hub 客户端密钥、LiteLLM 管理密钥和记忆服务密钥；启动后打开 `http://127.0.0.1:8080` 使用图形界面。需要 Docker Desktop，以及至少一个兼容 API 的服务商密钥；也可以只启用本地 Ollama 模型（默认 qwen2.5:3b，需要下载模型权重）。
@@ -54,7 +52,7 @@ OpenAI 兼容只代表接口协议相近，不代表模型能力完全相同。�
 
 网页捕获扩展的安装和限制见 `browser-extension/README.md`；项目调研记录见 `docs/WEB-CAPTURE-AND-SAFETY-RESEARCH.md`。
 
-免费对话接入边界与候选平台清单见 `docs/FREE-CHAT-PROVIDERS.md`。
+官方免费对话候选目录目前仅用于研究，尚无可调用的网页免费聊天适配器；不替代现有开发者 API 配置。接入准入标准和 GitHub 参考见 [docs/FREE-CHAT-PROVIDERS.md](docs/FREE-CHAT-PROVIDERS.md)。
 
 本地低负载压测：`python scripts/benchmark_gateway.py --model <模型别名> --requests 10 --concurrency 2`，测 p50/p95/p99、流式 TTFT、吞吐和状态码；实际模型请求可能产生费用。要做开环到达率测试，可安装 k6 后运行 `k6 run loadtest/gateway-open-loop.js`，先从 1–2 req/s 开始。
 
