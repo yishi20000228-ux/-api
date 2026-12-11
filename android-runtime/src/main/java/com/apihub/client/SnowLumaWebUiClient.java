@@ -106,9 +106,16 @@ public final class SnowLumaWebUiClient {
             JSONObject relogin = request(base, "/api/login", "POST", null,
                 new JSONObject().put("password", password));
             if (!relogin.optBoolean("success")) {
-                throw new IllegalStateException("SnowLuma 密码已轮换，但重新登录失败；请重新启动后重试");
+                cachedSessionToken = "";
+                cachedSessionPort = -1;
+                throw new IllegalStateException("SnowLuma 密码已轮换，但重新登录失败；请重新检查本机 WebUI 登录状态");
             }
             token = relogin.optString("token", "");
+            if (token.isEmpty()) {
+                cachedSessionToken = "";
+                cachedSessionPort = -1;
+                throw new IllegalStateException("SnowLuma 密码已轮换，但重新登录响应缺少 session token");
+            }
             cachedSessionToken = token;
             cachedSessionPort = port;
         } else {
@@ -282,11 +289,25 @@ public final class SnowLumaWebUiClient {
     }
 
     private static String randomPassword() {
-        final String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%_-";
+        final String upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        final String lower = "abcdefghijkmnopqrstuvwxyz";
+        final String digits = "23456789";
+        final String symbols = "!@#$%_-";
+        final String alphabet = upper + lower + digits + symbols;
         SecureRandom random = new SecureRandom();
-        StringBuilder value = new StringBuilder();
-        for (int i = 0; i < 28; i++) value.append(alphabet.charAt(random.nextInt(alphabet.length())));
-        return value.toString();
+        char[] value = new char[28];
+        value[0] = upper.charAt(random.nextInt(upper.length()));
+        value[1] = lower.charAt(random.nextInt(lower.length()));
+        value[2] = digits.charAt(random.nextInt(digits.length()));
+        value[3] = symbols.charAt(random.nextInt(symbols.length()));
+        for (int i = 4; i < value.length; i++) {
+            value[i] = alphabet.charAt(random.nextInt(alphabet.length()));
+        }
+        for (int i = value.length - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1);
+            char swap = value[i]; value[i] = value[j]; value[j] = swap;
+        }
+        return new String(value);
     }
 
     private static File credentialFile(Context context) {
