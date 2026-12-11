@@ -238,7 +238,7 @@ async function resetProviderConversation() {
   return { reset: true, ok: true, provider, deleted: !!oldId, url: current.url() };
 }
 
-function buildPrompt(messages, tools = []) {
+function buildPrompt(messages, tools = [], toolChoice = "auto") {
   if (!Array.isArray(messages) || messages.length === 0) throw new Error("messages must be a non-empty array");
   const systems = [];
   let latestUser = "";
@@ -263,7 +263,8 @@ function buildPrompt(messages, tools = []) {
   if (tools.length) {
     const definitions = tools.filter(t => t && t.type === "function" && t.function && typeof t.function.name === "string");
     if (definitions.length !== tools.length) throw new Error("Only valid function tools are supported");
-    parts.push("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\"tool_calls\":[{\"id\":\"call_unique_id\",\"type\":\"function\",\"function\":{\"name\":\"tool_name\",\"arguments\":\"JSON string\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls. If no tool is needed, answer normally. Tool definitions: " + JSON.stringify(definitions));
+    const requirement = toolChoice === "required" ? " You MUST call at least one tool and must not answer with ordinary prose." : " If no tool is needed, answer normally.";
+    parts.push("The API client has these tools available. If a tool is needed, do NOT claim to execute it. Return ONLY one JSON object with this exact shape: {\"tool_calls\":[{\"id\":\"call_unique_id\",\"type\":\"function\",\"function\":{\"name\":\"tool_name\",\"arguments\":\"JSON string\"}}]}. Arguments must match the supplied JSON schema. You may return multiple calls." + requirement + " Tool definitions: " + JSON.stringify(definitions));
   }
   if (latestUser.trim() && toolResults.length === 0) parts.push("User: " + latestUser);
   // The provider page itself stores the pinned conversation history. Re-sending prior turns would duplicate it.
@@ -315,7 +316,50 @@ async function attachDeepSeekImages(current, images) {
   } finally { await fs.promises.rm(tempDir, { recursive: true, force: true }); }
 }
 
-function extractToolCalls(answer, tools) {
+function validateToolSchema(value, schema, path = "arguments") {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) throw new Error("Invalid JSON schema for " + path);
+  const type = schema.type;
+  const valid = type === "object" ? value !== null && typeof value === "object" && !Array.isArray(value)
+    : type === "array" ? Array.isArray(value)
+    : type === "string" ? typeof value === "string"
+    : type === "integer" ? Number.isInteger(value)
+    : type === "number" ? typeof value === "number" && Number.isFinite(value)
+    : type === "boolean" ? typeof value === "boolean"
+    : type === "null" ? value === null : true;
+  if (!valid) throw new Error("Tool argument " + path + " must be " + String(type || "valid"));
+  if (schema.enum && !schema.enum.some(item => JSON.stringify(item) === JSON.stringify(value))) throw new Error("Tool argument " + path + " is not an allowed enum value");
+  if (type === "object") {
+    const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
+    for (const key of schema.required || []) if (!Object.prototype.hasOwnProperty.call(value, key)) throw new Error("Missing required tool argument: " + path + "." + key);
+    for (const [key, item] of Object.entries(value)) {
+      if (properties[key]) validateToolSchema(item, properties[key], path + "." + key);
+      else if (schema.additionalProperties === false) throw new Error("Unknown tool argument: " + path + "." + key);
+      else if (schema.additionalProperties && typeof schema.additionalProperties === "object") validateToolSchema(item, schema.additionalProperties, path + "." + key);
+    }
+  }
+  if (type === "array") {
+    if (schema.minItems !== undefined && value.length < schema.minItems) throw new Error("Too few items in " + path);
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) throw new Error("Too many items in " + path);
+    if (schema.items) value.forEach((item, index) => validateToolSchema(item, schema.items, path + "[" + index + "]"));
+  }
+  if (type === "string") {
+    if (schema.minLength !== undefined && value.length < schema.minLength) throw new Error("Tool argument " + path + " is too short");
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) throw new Error("Tool argument " + path + " is too long");
+    if (schema.pattern && !new RegExp(schema.pattern).test(value)) throw new Error("Tool argument " + path + " has an invalid format");
+  }
+  if ((type === "number" || type === "integer") && schema.minimum !== undefined && value < schema.minimum) throw new Error("Tool argument " + path + " is below minimum");
+  if ((type === "number" || type === "integer") && schema.maximum !== undefined && value > schema.maximum) throw new Error("Tool argument " + path + " exceeds maximum");
+}
+
+function validateToolDefinitions(tools) {
+  for (const tool of tools) {
+    if (!tool || tool.type !== "function" || !tool.function || typeof tool.function.name !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(tool.function.name)) throw new Error("Only named function tools with valid names are supported");
+    if (!tool.function.parameters || tool.function.parameters.type !== "object") throw new Error("Each function tool must declare an object JSON schema in function.parameters");
+  }
+  if (new Set(tools.map(tool => tool.function.name)).size !== tools.length) throw new Error("Function tool names must be unique");
+}
+
+function extractToolCalls(answer, tools, toolChoice = "auto") {
   if (!tools?.length) return null;
   const allowed = new Set(tools.filter(t => t?.type === "function" && t.function?.name).map(t => t.function.name));
   const candidates = [answer, answer.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1]].filter(Boolean);
@@ -328,18 +372,22 @@ function extractToolCalls(answer, tools) {
       return parsed.tool_calls.map((call, index) => {
         const name = call?.function?.name || call?.name;
         if (!allowed.has(name)) throw new Error("Model returned an undeclared tool: " + String(name));
+        if (typeof toolChoice === "object" && toolChoice.type === "function" && name !== toolChoice.function.name) throw new Error("Model did not honor the required tool_choice function");
         const raw = call?.function?.arguments ?? call?.arguments ?? "{}";
         const args = typeof raw === "string" ? JSON.parse(raw) : raw;
         if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Tool arguments must be a JSON object");
+        const definition = tools.find(tool => tool.function.name === name);
+        validateToolSchema(args, definition.function.parameters);
         return { id: String(call.id || ("call_" + crypto.randomBytes(8).toString("hex") + "_" + index)), type: "function", function: { name, arguments: JSON.stringify(args) } };
       });
     } catch (error) { if (/undeclared tool|Tool arguments/.test(error.message)) throw error; }
   }
+  if (toolChoice === "required" || (typeof toolChoice === "object" && toolChoice.type === "function")) throw new Error("The model did not return the required tool call");
   return null;
 }
 
-function completionPayload(id, answer, tools) {
-  const calls = extractToolCalls(answer, tools);
+function completionPayload(id, answer, tools, toolChoice = "auto") {
+  const calls = extractToolCalls(answer, tools, toolChoice);
   return { id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: modelId(),
     choices: [{ index: 0, message: calls ? { role: "assistant", content: null, tool_calls: calls } : { role: "assistant", content: answer }, finish_reason: calls ? "tool_calls" : "stop" }] };
 }
@@ -626,9 +674,13 @@ async function handleChat(req, res) {
     return apiError(res, 400, "invalid_request_error", "Unsupported tool_choice format");
   }
   if (body.tool_choice === "none") tools.splice(0, tools.length);
+  const toolChoice = body.tool_choice ?? "auto";
+  if (typeof toolChoice === "object" && !tools.some(tool => tool?.function?.name === toolChoice.function.name)) return apiError(res, 400, "invalid_request_error", "tool_choice references an undeclared function");
+  try { validateToolDefinitions(tools); }
+  catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
   let prompt, images;
   try {
-    prompt = buildPrompt(body.messages, tools);
+    prompt = buildPrompt(body.messages, tools, toolChoice);
     images = collectImageInputs(body.messages);
     if (images.length && selectedProvider !== "deepseek") throw new Error("Image input is currently supported only by the DeepSeek web adapter");
   } catch (error) { return apiError(res, 400, "invalid_request_error", error.message); }
@@ -669,7 +721,7 @@ async function handleChat(req, res) {
   try {
     await sendPrompt(prompt, text => chunks.push(text), controller.signal, images);
     const answer = chunks.join("");
-    const payload = completionPayload(id, answer, tools);
+    const payload = completionPayload(id, answer, tools, toolChoice);
     if (body.stream === true) {
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
       const message = payload.choices[0].message;
