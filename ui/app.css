@@ -188,3 +188,39 @@ dialog::backdrop { background: #29251f66; backdrop-filter: blur(3px); }
 }
 .cancel-btn { padding: 0 12px; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--muted); font-size: 12px; cursor: pointer; }
 .cancel-btn[hidden] { display: none; }
+
+/* Wenku8-inspired refinement: calm hierarchy, tactile controls and responsive reading space. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.messages { overscroll-behavior: contain; scrollbar-gutter: stable; }
+.message-content > :first-child { margin-top: 0; }
+.message-content > :last-child { margin-bottom: 0; }
+.message-content p { margin: 0 0 .85em; }
+.message-content h1, .message-content h2, .message-content h3, .message-content h4 { margin: 1.15em 0 .5em; font-size: 1.08em; line-height: 1.4; }
+.message-content ul, .message-content ol { margin: .55em 0 .9em; padding-left: 1.5em; }
+.message-content li { padding-left: .18em; margin: .22em 0; }
+.message-content a { color: var(--accent-strong); text-underline-offset: 3px; }
+.message-content code { padding: .12em .38em; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-soft); font: .9em ui-monospace, SFMono-Regular, Consolas, monospace; }
+.message-content pre { max-width: 100%; margin: .8em 0; padding: 13px 15px; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
+.message-content pre code { padding: 0; border: 0; background: transparent; }
+.switch { gap: 8px; min-height: 28px; }
+.switch input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); clip-path: inset(50%); }
+.switch span { position: relative; flex: 0 0 34px; width: 34px; height: 20px; border-radius: 99px; background: #d8d4cd; transition: background .18s ease; }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0002; transition: transform .18s ease; }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(14px); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+.composer { transition: border-color .18s ease, box-shadow .18s ease; }
+.composer:focus-within { border-color: #c7bddf; box-shadow: 0 0 0 3px #7668a90d, var(--shadow); }
+@media (max-width: 760px) { .chat-toolbar { row-gap: 9px; } .chat-toolbar .switch { flex: 0 0 auto; } .messages { scroll-padding-bottom: 12px; } .section-actions { flex-wrap: wrap; } .section-actions button { min-height: 40px; } }
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --bg:#19191d; --surface:#222228; --surface-soft:#2b2a32; --line:#393741; --text:#eeedf2; --muted:#aaa7b3; --accent:#a99bd6; --accent-strong:#c2b5ed; --accent-soft:#332e43; --green:#78c5a1; --red:#e58b93; --shadow:0 8px 28px rgba(0,0,0,.18); }
+  .nav { color:#b7b3bf; } .nav.active { color:var(--accent-strong); }
+  .chat-toolbar > label:first-child, .switch { color:#c0bdc7; }
+  .mode-pill { border-color:#49415c; background:#302a40; color:var(--accent-strong); }
+  .bubble.user { border-color:#4a405d; background:#302a3d; }
+  .welcome-icon { color:var(--accent-strong); } .primary { color:#1d1928; } .quiet { color:#d0ccd7; }
+  .empty-state { border-color:#494550; } .edit-memory { color:var(--accent-strong); }
+  .health-row b { color:var(--text); } dialog { background:var(--surface); color:var(--text); }
+  .switch span { background:#57535f; } .switch input:checked + span { background:var(--accent); }
+}
