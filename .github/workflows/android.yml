@@ -58,6 +58,8 @@ jobs:
           grep -F 'validateToolSchema' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'tool_choice required needs at least one function tool' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
           grep -F 'The model did not return the required tool call' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F '"/v1/capabilities"' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
+          grep -F 'Audio input and speech generation are not implemented' android-runtime/src/main/java/com/apihub/client/ApiGatewayServer.java
       - name: Verify npm dependency advisories
         run: |
           npm ls tar --all
