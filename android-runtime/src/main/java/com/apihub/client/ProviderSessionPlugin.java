@@ -508,7 +508,7 @@ public class ProviderSessionPlugin extends Plugin {
         String wsUrl = call.getString("wsUrl", "ws://127.0.0.1:6199/ws");
         new Thread(() -> {
             try {
-                JSObject result = JSObject.fromJSONObject(
+                JSObject result = toJSObject(
                     SnowLumaWebUiClient.syncAccounts(getContext(), port, wsUrl)
                 );
                 call.resolve(result);
@@ -524,7 +524,7 @@ public class ProviderSessionPlugin extends Plugin {
         final int port = requestedPort == null ? 5099 : requestedPort;
         new Thread(() -> {
             try {
-                JSObject result = JSObject.fromJSONObject(
+                JSObject result = toJSObject(
                     SnowLumaWebUiClient.acceptAgreements(getContext(), port)
                 );
                 call.resolve(result);
@@ -532,6 +532,16 @@ public class ProviderSessionPlugin extends Plugin {
                 call.reject(error.getMessage() == null ? "SnowLuma 协议确认失败" : error.getMessage(), error);
             }
         }, "api-hub-snowluma-consent").start();
+    }
+
+    private JSObject toJSObject(org.json.JSONObject source) {
+        JSObject result = new JSObject();
+        java.util.Iterator<String> keys = source.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            result.put(key, source.opt(key));
+        }
+        return result;
     }
 
     @PluginMethod
