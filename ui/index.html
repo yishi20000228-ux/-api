@@ -29,6 +29,11 @@
         <p class="hint">API Hub client key 与上游模型密钥、TFG_API_KEY、LiteLLM master key 不同。不要公开网关端口或密钥。</p>
         <div class="quick-actions"><button class="button primary" id="copy-curl">复制 cURL 示例</button><button class="button secondary" id="reload-models">读取模型</button><button class="button secondary" id="open-settings">连接设置</button></div>
       </article>
+      <article class="card provider-login-card" id="provider-login-card">
+        <div class="card-head"><div><h2>网页登录服务商</h2><p>登录态保存在本机 WebView，不会上传到 API Hub 服务器。</p></div><span class="subtle" id="provider-status">未连接</span></div>
+        <div class="provider-row"><div><b>ChatGPT</b><small>网页会话 · 本机 Cookie</small></div><div class="provider-actions"><button class="button primary" id="connect-chatgpt">登录 / 连接</button><button class="button secondary" id="disconnect-chatgpt">断开</button></div></div>
+        <p class="hint" id="provider-hint">点“登录 / 连接”，在应用内完成网页登录，再点登录页右上角“完成登录”。</p>
+      </article>
       <article class="card">
         <div class="card-head"><div><h2>已发布模型</h2><p>模型 ID 由上游实际返回，不会猜测或伪造。</p></div><span class="subtle" id="models-updated">尚未读取</span></div>
         <div id="model-list" class="model-list"><div class="empty">先配置网关地址和 API Hub client key。</div></div>
