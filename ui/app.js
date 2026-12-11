@@ -548,6 +548,15 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
       if (!done) throw new Error("安装超过 12 分钟仍未完成。可查看本机安装日志后重试。");
     }
     let protocolState = await plugin.snowLumaRuntimeStatus();
+    if (protocolState.installing) {
+      message.textContent = "检测到 SnowLuma 正在安装，等待当前安装完成…";
+      for (let i = 0; i < 600; i++) {
+        await wait(1000);
+        protocolState = await plugin.snowLumaRuntimeStatus();
+        if (!protocolState.installing) break;
+      }
+      if (protocolState.installing || !protocolState.installed) throw new Error("SnowLuma 当前安装未能完成，请查看本机日志。");
+    }
     if (!protocolState.installed || !state.compatProfileAvailable) {
       if (protocolState.running) {
         await plugin.stopSnowLumaRuntime();
