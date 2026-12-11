@@ -70,6 +70,27 @@ try {
     throw new Error("Unsupported chat parameters were not rejected explicitly");
   }
 
+  const enableLan = await fetch(origin + "/api/runtime/network", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
+    body: JSON.stringify({ lan_access: true })
+  });
+  if (!enableLan.ok || !(await enableLan.json()).lan_access) throw new Error("LAN access could not be enabled");
+  await new Promise(resolve => setTimeout(resolve, 600));
+  const lanStateResponse = await fetch(origin + "/api/runtime/network");
+  const lanState = await lanStateResponse.json();
+  if (!lanStateResponse.ok || lanState.lan_access !== true) throw new Error("LAN access state was not persisted");
+
+  const disableLan = await fetch(origin + "/api/runtime/network", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.api_key, "Content-Type": "application/json" },
+    body: JSON.stringify({ lan_access: false })
+  });
+  if (!disableLan.ok || (await disableLan.json()).lan_access !== false) throw new Error("LAN access could not be disabled");
+  await new Promise(resolve => setTimeout(resolve, 600));
+  const localConfigResponse = await fetch(origin + "/api/runtime/config");
+  if (!localConfigResponse.ok) throw new Error("Loopback runtime configuration was unavailable after LAN disable");
+
   const exited = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Runtime process did not stop")), 10000);
     child.once("exit", () => { clearTimeout(timer); resolve(); });
