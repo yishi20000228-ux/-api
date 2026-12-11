@@ -117,6 +117,10 @@ public final class ApiGatewayServer extends NanoHTTPD {
                 capabilities.put("provider", provider);
                 capabilities.put("text", new JSONObject().put("supported", true).put("transport", "visible_web_ui"));
                 capabilities.put("tools", new JSONObject().put("supported", true).put("mode", "prompt_emulated").put("native", false).put("execution", "api_client"));
+                capabilities.put("conversation_context", new JSONObject().put("owner", "provider_website")
+                    .put("isolation", "one_active_conversation_per_runtime").put("reused_between_requests", true)
+                    .put("reset", new JSONObject().put("available", true).put("mode", "visible_ui_delete_and_verify")
+                        .put("control", "native_dashboard").put("fail_closed", true)));
                 capabilities.put("image_input", new JSONObject().put("supported", image)
                     .put("status", experimentalImage ? "experimental" : image ? "implemented" : "unsupported")
                     .put("formats", image ? new JSONArray().put("png").put("jpeg").put("webp").put("gif") : new JSONArray())
