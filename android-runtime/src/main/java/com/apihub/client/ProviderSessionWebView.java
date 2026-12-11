@@ -257,6 +257,10 @@ public final class ProviderSessionWebView extends WebView {
      * The provider's own UI remains responsible for login, challenges and limits.
      */
     public void sendChatGPTPrompt(String requestId, String prompt, StreamCallback callback) {
+        sendChatGPTPrompt(requestId, prompt, new org.json.JSONArray(), callback);
+    }
+
+    public void sendChatGPTPrompt(String requestId, String prompt, org.json.JSONArray images, StreamCallback callback) {
         if (!"chatgpt".equals(providerId) || !isProviderPageReady()) {
             callback.onComplete("ChatGPT provider page is not ready");
             return;
@@ -270,6 +274,15 @@ public final class ProviderSessionWebView extends WebView {
             + "await new Promise(resolve=>setTimeout(resolve,300));"
             + "const before=[...document.querySelectorAll('[data-message-author-role=assistant]')];"
             + "const previous=before.length?before[before.length-1]:null;"
+            + "const imageSpecs=" + images.toString() + ";"
+            + "if(imageSpecs.length){const evidence='button[aria-label*=\\\"uploaded image\\\" i],img[src^=\\\"blob:\\\" i],img[src*=\\\"backend-api/estuary\\\" i]';"
+            + "const baseline=document.querySelectorAll(evidence).length;const fileInput=document.querySelector('input[type=file]');"
+            + "if(!fileInput){ApiHubNative.onStreamDone(id,'ChatGPT image upload input is unavailable');return;}"
+            + "const transfer=new DataTransfer();for(let n=0;n<imageSpecs.length;n++){const spec=imageSpecs[n];const binary=atob(spec.data);const bytes=new Uint8Array(binary.length);for(let k=0;k<binary.length;k++)bytes[k]=binary.charCodeAt(k);"
+            + "const ext=spec.mime==='image/jpeg'?'jpg':spec.mime.split('/')[1];transfer.items.add(new File([bytes],'api-image-'+n+'.'+ext,{type:spec.mime}));}"
+            + "fileInput.files=transfer.files;fileInput.dispatchEvent(new Event('input',{bubbles:true}));fileInput.dispatchEvent(new Event('change',{bubbles:true}));"
+            + "let attached=false;for(let n=0;n<48;n++){if(document.querySelectorAll(evidence).length>baseline){attached=true;break;}await new Promise(r=>setTimeout(r,250));}"
+            + "if(!attached){ApiHubNative.onStreamDone(id,'ChatGPT accepted the file input but no new image preview appeared; refusing to send text-only');return;}}"
             + "const finish=(error)=>{if(finished)return;finished=true;if(error){const stop=stopButton();if(stop)stop.click();}"
             + "if(observer)observer.disconnect();clearTimeout(timer);clearTimeout(stableTimer);delete window.__apiHubDomAborters[id];"
             + "ApiHubNative.onStreamDone(id,error||'');};"
