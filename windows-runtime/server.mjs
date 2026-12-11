@@ -974,14 +974,14 @@ async function readMultipartForm(req) {
   return { fields, file };
 }
 
-async function generateDoubaoSpeech(input, signal) {
-  if (selectedProvider !== "doubao") throw new Error("Doubao speech output is available only when Doubao is selected");
+async function generateWebsiteSpeech(provider, input, signal) {
+  if (!["doubao", "gemini"].includes(provider) || selectedProvider !== provider) throw new Error("Speech output is available only for the selected Gemini or Doubao adapter");
   const prompt = "请将下面文本逐字原样复述，不要增删、解释、翻译、总结或添加引号。只输出原文：\n\n" + input;
   const chunks = [];
-  await sendConfiguredWebPrompt("doubao", prompt, chunk => chunks.push(chunk), signal);
+  await sendConfiguredWebPrompt(provider, prompt, chunk => chunks.push(chunk), signal);
   const answer = chunks.join("").trim();
-  if (answer !== input.trim()) throw new Error("Doubao did not reproduce the requested text exactly; refusing to synthesize altered content");
-  const current = await ensureBrowser(false, "doubao");
+  if (answer !== input.trim()) throw new Error("The selected provider did not reproduce the requested text exactly; refusing to synthesize altered content");
+  const current = await ensureBrowser(false, provider);
   const abortCapture = () => current.evaluate(() => window.__apiHubSpeechCancel && window.__apiHubSpeechCancel()).catch(() => {});
   signal?.addEventListener("abort", abortCapture, { once: true });
   try {
@@ -995,8 +995,8 @@ async function generateDoubaoSpeech(input, signal) {
       ].filter(Boolean).join(" ")));
       if (speak) break;
     }
-    if (!speak) throw new Error("Doubao visible read-aloud control was not found");
-    if (window.__apiHubSpeechCaptureActive) throw new Error("Doubao speech capture is already active");
+    if (!speak) throw new Error("Visible read-aloud control was not found for " + provider + "");
+    if (window.__apiHubSpeechCaptureActive) throw new Error("Speech capture is already active");
     window.__apiHubSpeechCaptureActive = true;
     return await new Promise((resolve, reject) => {
       const originalConnect = AudioNode.prototype.connect;
@@ -1044,12 +1044,12 @@ async function generateDoubaoSpeech(input, signal) {
             const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
             recorder = mime ? new MediaRecorder(tap.stream, { mimeType: mime }) : new MediaRecorder(tap.stream);
             recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
-            recorder.onerror = () => fail("Doubao browser audio recorder failed");
+            recorder.onerror = () => fail("Browser audio recorder failed");
             recorder.onstop = async () => {
               if (settled) return;
               try {
                 const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-                if (!blob.size || blob.size > 30 * 1024 * 1024) throw new Error("Captured Doubao audio is empty or exceeds 30 MiB");
+                if (!blob.size || blob.size > 30 * 1024 * 1024) throw new Error("Captured audio is empty or exceeds 30 MiB");
                 const encoded = await blob.arrayBuffer();
                 const decoder = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 44100);
                 const audio = await decoder.decodeAudioData(encoded);
@@ -1078,10 +1078,10 @@ async function generateDoubaoSpeech(input, signal) {
         return result;
       };
       timer = setTimeout(() => {
-        if (recorder && recorder.state !== "inactive") fail("Doubao read-aloud did not signal playback completion within 120 seconds");
-        else fail("Doubao read-aloud produced no capturable audio");
+        if (recorder && recorder.state !== "inactive") fail("Read-aloud did not signal playback completion within 120 seconds");
+        else fail("Read-aloud produced no capturable audio");
       }, 120000);
-      try { speak.click(); } catch (error) { fail(error.message || "Could not activate Doubao read-aloud"); }
+      try { speak.click(); } catch (error) { fail(error.message || "Could not activate provider read-aloud"); }
     });
   });
   return Buffer.from(base64, "base64");
@@ -1090,9 +1090,9 @@ async function generateDoubaoSpeech(input, signal) {
   }
 }
 
-async function handleDoubaoSpeech(req, res) {
+async function handleWebsiteSpeech(req, res) {
   if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
-  if (selectedProvider !== "doubao") return apiError(res, 501, "unsupported_parameter", "Speech generation is currently implemented only for the experimental Doubao website adapter");
+  if (!["doubao", "gemini"].includes(selectedProvider)) return apiError(res, 501, "unsupported_parameter", "Speech generation is currently implemented only for the experimental Gemini and Doubao website adapters");
   let body;
   try { body = await readJson(req); } catch (error) { return apiError(res, 400, "invalid_request_error", error.message || "Invalid JSON"); }
   if (body.model !== modelId()) return apiError(res, 400, "invalid_request_error", "Required model: " + modelId());
@@ -1107,11 +1107,11 @@ async function handleDoubaoSpeech(req, res) {
   activeAbort = controller;
   res.on("close", () => { if (!res.writableEnded) controller.abort(); });
   try {
-    const audio = await generateDoubaoSpeech(body.input, controller.signal);
+    const audio = await generateWebsiteSpeech(selectedProvider, body.input, controller.signal);
     res.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": audio.length, "Cache-Control": "no-store" });
     res.end(audio);
   } catch (error) {
-    if (!res.writableEnded) apiError(res, 500, "server_error", error.message || "Doubao speech generation failed");
+    if (!res.writableEnded) apiError(res, 500, "server_error", error.message || "Provider speech generation failed");
   } finally {
     busy = false; activeAbort = null; releaseSlot();
   }
@@ -1380,7 +1380,7 @@ async function handle(req, res) {
       conversation_context: { owner: "provider_website", isolation: "one_active_conversation_per_runtime", reused_between_requests: true, reset: { available: true, mode: "visible_ui_delete_and_verify", endpoint: "/api/session/reset", fail_closed: true } },
       image_input: { supported: ["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi", "qwen"].includes(selectedProvider), status: ["chatgpt", "claude", "gemini", "doubao", "kimi", "qwen"].includes(selectedProvider) ? "experimental" : selectedProvider === "deepseek" ? "implemented" : "unsupported", formats: ["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi", "qwen"].includes(selectedProvider) ? ["png", "jpeg", "webp", "gif"] : [], max_images: ["deepseek", "chatgpt", "claude", "gemini", "doubao", "kimi", "qwen"].includes(selectedProvider) ? 4 : 0, live_e2e_verified: false },
       audio_input: { supported: ["gemini", "doubao"].includes(selectedProvider), status: ["gemini", "doubao"].includes(selectedProvider) ? "experimental" : "unsupported", mode: ["gemini", "doubao"].includes(selectedProvider) ? "prompt_mediated_transcription" : "none", native: false, operations: ["gemini", "doubao"].includes(selectedProvider) ? ["transcriptions"] : [], formats: ["gemini", "doubao"].includes(selectedProvider) ? ["wav", "mp3", "ogg", "flac", "m4a", "aac", "webm"] : [], max_bytes: ["gemini", "doubao"].includes(selectedProvider) ? 20971520 : 0, live_e2e_verified: false },
-      audio_output: { supported: selectedProvider === "doubao", status: selectedProvider === "doubao" ? "experimental" : "unsupported", mode: selectedProvider === "doubao" ? "visible_ui_read_aloud_capture" : "none", formats: selectedProvider === "doubao" ? ["wav"] : [], live_e2e_verified: false },
+      audio_output: { supported: ["doubao", "gemini"].includes(selectedProvider), status: ["doubao", "gemini"].includes(selectedProvider) ? "experimental" : "unsupported", mode: ["doubao", "gemini"].includes(selectedProvider) ? "visible_ui_read_aloud_capture" : "none", formats: ["doubao", "gemini"].includes(selectedProvider) ? ["wav"] : [], live_e2e_verified: false },
       streaming: { supported: true, transport: "server_sent_events" }
     });
   }
@@ -1395,7 +1395,7 @@ async function handle(req, res) {
     return sendJson(res, 200, { object: "list", data: [{ id: modelId(), object: "model", created: Math.floor(Date.now() / 1000), owned_by: selectedProvider + "-web" }] });
   }
   if (req.method === "POST" && route === "/v1/audio/transcriptions") return handleAudioTranscription(req, res);
-  if (req.method === "POST" && route === "/v1/audio/speech") return handleDoubaoSpeech(req, res);
+  if (req.method === "POST" && route === "/v1/audio/speech") return handleWebsiteSpeech(req, res);
   if (req.method === "POST" && route.startsWith("/v1/audio/")) {
     if (!authorized(req)) return apiError(res, 401, "authentication_error", "Invalid API key");
     return apiError(res, 501, "unsupported_parameter", "This audio endpoint is not implemented for the selected website adapter");
