@@ -218,7 +218,14 @@ function renderMessageContent(value) {
       i += 2;
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) { rows.push(cells(lines[i])); i++; }
       i--;
-      blocks.push('<div class="table-wrap"><table><thead><tr>' + headers.map(cell => "<th>" + inline(cell) + "</th>").join("") + "</tr></thead><tbody>" + rows.map(row => "<tr>" + headers.map((_, index) => "<td>" + inline(row[index] || "") + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>');
+      let headerHtml = "", bodyHtml = "";
+      for (const header of headers) headerHtml += "<th>" + inline(header) + "</th>";
+      for (const row of rows) {
+        let rowHtml = "";
+        for (let index = 0; index < headers.length; index++) rowHtml += "<td>" + inline(row[index] || "") + "</td>";
+        bodyHtml += "<tr>" + rowHtml + "</tr>";
+      }
+      blocks.push('<div class="table-wrap"><table><thead><tr>' + headerHtml + "</tr></thead><tbody>" + bodyHtml + "</tbody></table></div>");
       continue;
     }
     if (!line.trim()) { flushP(); flushL(); continue; }
