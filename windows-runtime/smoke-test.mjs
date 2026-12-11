@@ -31,6 +31,11 @@ if (!serverSource.includes("handleAudioTranscription") || !serverSource.includes
 if (!serverSource.includes('selectedProvider === "deepseek" ? "implemented" : "unsupported"')) {
   throw new Error("Windows capability discovery must not label unsupported providers as implemented");
 }
+if (!serverSource.includes("async function attachClaudeImages") ||
+    !serverSource.includes("Claude accepted the file input but no new attachment preview appeared; refusing to send text-only") ||
+    !serverSource.includes("async function sendClaudePrompt(prompt, onChunk, signal, images = [])")) {
+  throw new Error("Windows Claude image adapter must be experimental and evidence-checked");
+}
 if (!serverSource.includes("async function attachKimiImages") ||
     !serverSource.includes("Kimi accepted the file chooser but no new successful image thumbnail appeared") ||
     !serverSource.includes('else if (provider === "kimi") await attachKimiImages(current, attachments, signal)') ||
