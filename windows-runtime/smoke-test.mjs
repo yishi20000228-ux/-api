@@ -28,6 +28,11 @@ if (!serverSource.includes("collectImageInputs") || !serverSource.includes("atta
 if (!serverSource.includes("handleAudioTranscription") || !serverSource.includes("readMultipartForm")) {
   throw new Error("Windows adapter must expose Gemini multipart audio transcription");
 }
+if (!serverSource.includes("async function waitWithCancellation") ||
+    !serverSource.includes("await waitWithCancellation(current, settle, signal)") ||
+    !serverSource.includes("await waitWithCancellation(current, 500, signal)")) {
+  throw new Error("Windows attachment wait loops must stop promptly when a request is cancelled");
+}
 if (!serverSource.includes("attachChatGPTImages(current, images, signal)") ||
     !serverSource.includes("attachGeminiFiles(current, attachments, signal)") ||
     !serverSource.includes("attachDoubaoImages(current, attachments, signal)") ||
