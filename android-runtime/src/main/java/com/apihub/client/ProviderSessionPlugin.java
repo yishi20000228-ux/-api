@@ -698,15 +698,19 @@ public class ProviderSessionPlugin extends Plugin {
     public void astrBotRuntimeStatus(PluginCall call) {
         JSObject result = new JSObject();
         java.io.File rootfs = new java.io.File(getContext().getFilesDir(), "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
-        java.io.File runtime = new java.io.File(getContext().getFilesDir(), "proot-runtime");
-        java.io.File proot = new java.io.File(runtime, "proot");
-        java.io.File loader = new java.io.File(runtime, "loader");
-        boolean packaged = false;
-        try (java.io.InputStream ignored = getContext().getAssets().open("proot-arm64/manifest.json")) { packaged = true; }
-        catch (Exception ignored) {}
+        // PRoot/loader are extracted by PackageManager into nativeLibraryDir.
+        // Merely finding the source manifest in APK assets is not proof that
+        // the executable payload is present or executable on this device.
+        java.io.File nativeDir = new java.io.File(getContext().getApplicationInfo().nativeLibraryDir);
+        java.io.File proot = new java.io.File(nativeDir, "libapi_hub_proot.so");
+        java.io.File loader = new java.io.File(nativeDir, "libapi_hub_proot_loader.so");
+        boolean prootReady = proot.isFile() && proot.canExecute()
+            && loader.isFile() && loader.canExecute();
         result.put("running", AstrBotRuntimeService.isRunning());
         result.put("installing", AstrBotRuntimeService.isInstalling());
-        result.put("prootAvailable", packaged || (proot.isFile() && proot.canExecute() && loader.isFile()));
+        result.put("prootAvailable", prootReady);
+        result.put("prootPath", proot.getAbsolutePath());
+        result.put("loaderPath", loader.getAbsolutePath());
         result.put("ubuntuAvailable", new java.io.File(rootfs, "bin/bash").isFile());
         result.put("astrbotAvailable", new java.io.File(rootfs, "root/.local/bin/astrbot").isFile() && new java.io.File(rootfs, "root/AstrBot/.astrbot").isFile());
         result.put("dashboardUrl", "http://127.0.0.1:6185");
