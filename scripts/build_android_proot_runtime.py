@@ -134,6 +134,13 @@ def main() -> None:
             verify_aarch64_elf(target)
 
         for binary in (OUT / "proot", OUT / "loader"):
+            dynamic = subprocess.run(["readelf", "-d", str(binary)], text=True, capture_output=True)
+            if dynamic.returncode != 0:
+                raise SystemExit(f"Could not inspect {binary.name} dynamic section: {dynamic.stderr}")
+            if "There is no dynamic section" in dynamic.stdout:
+                # Termux ships the PRoot loader as a static ELF; it has no DT_NEEDED entries.
+                print(f"{binary.name} is statically linked; no shared dependencies to rewrite")
+                continue
             needed = subprocess.check_output([patchelf, "--print-needed", str(binary)], text=True).splitlines()
             for old_name, (_, packaged_name) in dependency_map.items():
                 if old_name in needed:
