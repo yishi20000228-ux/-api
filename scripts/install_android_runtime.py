@@ -57,6 +57,22 @@ gradle = Path("android/app/build.gradle")
 if not gradle.is_file():
     raise SystemExit("Generated Android app/build.gradle was not found.")
 gradle_text = gradle.read_text(encoding="utf-8")
+
+# Extract packaged JNI payloads to nativeLibraryDir, the Android-approved
+# executable location. AGP requires this Gradle DSL instead of the manifest
+# android:extractNativeLibs attribute.
+if "useLegacyPackaging" not in gradle_text:
+    android_match = re.search(r"android\\s*\\{", gradle_text)
+    if not android_match:
+        raise SystemExit("Could not locate android block in generated Android build.gradle.")
+    packaging = """
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+"""
+    gradle_text = gradle_text[:android_match.end()] + chr(10) + packaging + gradle_text[android_match.end():]
 dependencies = [
     "implementation 'org.nanohttpd:nanohttpd:2.3.1'",
     "implementation 'org.apache.commons:commons-compress:1.27.1'",
@@ -74,10 +90,6 @@ if missing:
 manifest = Path("android/app/src/main/AndroidManifest.xml")
 manifest_text = manifest.read_text(encoding="utf-8")
 
-# Keep APK native payloads extracted under nativeLibraryDir; never exec PRoot
-# from filesDir, which Android 15+ may deny with EACCES despite chmod(0755).
-if 'android:extractNativeLibs="true"' not in manifest_text:
-    manifest_text = manifest_text.replace("<application", '<application android:extractNativeLibs="true"', 1)
 permissions = [
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
