@@ -32,7 +32,7 @@ $("#login-button").addEventListener("click", async () => {
   try {
     const r = await adminFetch("/admin/auth/login", { method: "POST", body: JSON.stringify({ password: $("#login-password").value }) });
     const data = await r.json();
-    if (!r.ok) throw new Error(data.detail || "登录失败");
+    if (!r.ok) throw new Error(data.error?.message || data.detail || "登录失败");
     csrfToken = data.csrf_token || decodeURIComponent(cookie("api_hub_csrf"));
     if (data.password_rotated && data.new_password) {
       alert("管理密码已按 90 天策略自动轮换。新密码仅显示这一次，请立即保存：\n\n" + data.new_password);
@@ -92,7 +92,7 @@ $("#rotate-password").addEventListener("click", async () => {
   const message = $("#security-message");
   try {
     const r = await adminFetch("/admin/auth/rotate", { method: "POST", headers: { "X-CSRF-Token": csrfToken }, body: JSON.stringify({ current_password: $("#current-password").value, new_password: $("#new-password").value }) });
-    const d = await r.json(); if (!r.ok) throw new Error(d.detail || "轮换失败");
+    const d = await r.json(); if (!r.ok) throw new Error(d.error?.message || d.detail || "轮换失败");
     csrfToken = d.csrf_token || decodeURIComponent(cookie("api_hub_csrf"));
     $("#current-password").value = ""; $("#new-password").value = "";
     message.textContent = "管理密码已轮换，其他管理会话已注销。";
