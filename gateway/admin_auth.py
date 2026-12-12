@@ -154,6 +154,10 @@ def login(body: LoginBody, request: Request, response: Response) -> dict[str, An
     account = _account()
     if not _verify_password(body.password, account["password_salt"], account["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid admin password.")
+    try:
+        BOOTSTRAP_FILE.unlink(missing_ok=True)
+    except OSError:
+        pass
     now = int(time.time())
     rotated_password = None
     if now - account["changed_at"] >= ROTATE_AFTER_SECONDS:
