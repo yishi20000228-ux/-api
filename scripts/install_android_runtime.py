@@ -62,7 +62,7 @@ gradle_text = gradle.read_text(encoding="utf-8")
 # executable location. AGP requires this Gradle DSL instead of the manifest
 # android:extractNativeLibs attribute.
 if "useLegacyPackaging" not in gradle_text:
-    android_match = re.search(r"android\\s*\\{", gradle_text)
+    android_match = re.search(r"android\s*\{", gradle_text)
     if not android_match:
         raise SystemExit("Could not locate android block in generated Android build.gradle.")
     packaging = """
