@@ -49,8 +49,11 @@ public final class SnowLumaWebUiClient {
             throw new IllegalArgumentException("OneBot 地址必须是 API Hub 管理的本机端点 ws://127.0.0.1:6199/ws");
         }
 
-        String password = findFreshBootstrapPassword(context);
-        if (password.isEmpty()) password = loadPassword(context);
+        String freshPassword = findFreshBootstrapPassword(context);
+        String storedPassword = loadPassword(context);
+        String pendingPassword = loadPendingPassword(context);
+        String password = !pendingPassword.isEmpty() ? pendingPassword
+            : (!freshPassword.isEmpty() ? freshPassword : storedPassword);
         if (password.isEmpty()) {
             throw new IllegalStateException("尚未从 SnowLuma 本次启动日志发现初始 WebUI 密码。请确认 SnowLuma 已启动并查看本机日志。");
         }
@@ -68,13 +71,28 @@ public final class SnowLumaWebUiClient {
         }
         JSONObject login = null;
         if (token.isEmpty()) {
-            login = request(base, "/api/login", "POST", null,
-                new JSONObject().put("password", password));
+            try {
+                login = login(base, password);
+            } catch (Exception pendingFailure) {
+                // A staged password is written before the server-side rotation.
+                // If the server rejected the change, discard only that candidate
+                // and retry the last committed credential. Never guess or bypass
+                // SnowLuma's authentication/TOTP/rate-limit checks.
+                if (pendingPassword.isEmpty() || !isUnauthorized(pendingFailure) || storedPassword.isEmpty()) {
+                    throw pendingFailure;
+                }
+                clearPendingPassword(context);
+                password = storedPassword;
+                login = login(base, password);
+            }
             if (!login.optBoolean("success")) {
                 if (login.optBoolean("needsTotp")) {
                     throw new IllegalStateException("SnowLuma 已启用二次验证，请先在 WebUI 中完成验证。");
                 }
                 throw new IllegalStateException(login.optString("message", "SnowLuma WebUI 登录失败"));
+            }
+            if (!pendingPassword.isEmpty() && password.equals(pendingPassword)) {
+                promotePendingPassword(context);
             }
             token = login.optString("token", "");
             if (token.isEmpty()) throw new IllegalStateException("SnowLuma 登录响应缺少 session token");
@@ -96,17 +114,18 @@ public final class SnowLumaWebUiClient {
         boolean mustChange = authState.optBoolean("mustChangePassword");
         if (mustChange) {
             String nextPassword = randomPassword();
-            // Persist the bootstrap credential before rotating it. If Android
-            // kills this process between the server-side password change and
-            // the next local write, the app still has the last known credential
-            // and can report/recover the state instead of losing it silently.
-            savePassword(context, password);
+            // Stage the next credential encrypted before changing SnowLuma.
+            // If Android kills the process after the server commits the change,
+            // the next launch can authenticate with this staged value and promote
+            // it. If the server rejects the change, the old committed value stays.
+            savePendingPassword(context, nextPassword);
             JSONObject changed = request(base, "/api/auth/change-password", "POST", token,
                 new JSONObject().put("oldPassword", password).put("newPassword", nextPassword));
             if (!changed.optBoolean("success")) {
+                clearPendingPassword(context);
                 throw new IllegalStateException(changed.optString("message", "SnowLuma 初始密码轮换失败"));
             }
-            savePassword(context, nextPassword);
+            promotePendingPassword(context);
             password = nextPassword;
             JSONObject relogin = request(base, "/api/login", "POST", null,
                 new JSONObject().put("password", password));
@@ -233,6 +252,15 @@ public final class SnowLumaWebUiClient {
         return new JSONObject().put("ok", true).put("message", "已按你的明确操作记录当前协议版本。再次检查连接即可继续自动配置。");
     }
 
+    private static JSONObject login(String base, String password) throws Exception {
+        return request(base, "/api/login", "POST", null, new JSONObject().put("password", password));
+    }
+
+    private static boolean isUnauthorized(Exception error) {
+        String message = error.getMessage();
+        return message != null && message.contains("SnowLuma API HTTP 401");
+    }
+
     private static JSONObject request(String base, String path, String method, String token, JSONObject body) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
         connection.setRequestMethod(method);
@@ -327,6 +355,10 @@ public final class SnowLumaWebUiClient {
         return new File(context.getNoBackupFilesDir(), "snowluma-webui-password.enc");
     }
 
+    private static File pendingCredentialFile(Context context) {
+        return new File(context.getNoBackupFilesDir(), "snowluma-webui-password.pending");
+    }
+
     private static File offsetFile(Context context) {
         return new File(context.getNoBackupFilesDir(), "snowluma-webui-password.offset");
     }
@@ -357,24 +389,56 @@ public final class SnowLumaWebUiClient {
     }
 
     private static void savePassword(Context context, String password) throws Exception {
+        writeEncryptedCredential(credentialFile(context), password);
+        File log = new File(context.getNoBackupFilesDir(), "snowluma-runtime.log");
+        writeOffset(context, log.isFile() ? log.length() : 0L);
+    }
+
+    private static void savePendingPassword(Context context, String password) throws Exception {
+        writeEncryptedCredential(pendingCredentialFile(context), password);
+    }
+
+    private static void writeEncryptedCredential(File target, String password) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, secretKey());
         byte[] iv = cipher.getIV();
         byte[] encrypted = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
         String value = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP);
-        File credentials = credentialFile(context);
-        File parent = credentials.getParentFile();
+        File parent = target.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IllegalStateException("无法创建本机凭据目录");
-        try (FileOutputStream output = new FileOutputStream(credentials, false)) {
+        File staged = new File(target.getAbsolutePath() + ".part");
+        try (FileOutputStream output = new FileOutputStream(staged, false)) {
             output.write(value.getBytes(StandardCharsets.UTF_8));
             output.getFD().sync();
         }
+        if (target.exists() && !target.delete()) throw new IllegalStateException("无法替换本机凭据文件");
+        if (!staged.renameTo(target)) throw new IllegalStateException("无法提交本机凭据文件");
+    }
+
+    private static void promotePendingPassword(Context context) throws Exception {
+        File pending = pendingCredentialFile(context);
+        if (!pending.isFile()) throw new IllegalStateException("缺少待提交的 SnowLuma 新密码");
+        String candidate = readEncryptedCredential(pending);
+        writeEncryptedCredential(credentialFile(context), candidate);
+        if (!pending.delete()) throw new IllegalStateException("新密码已保存，但无法清理待提交凭据");
         File log = new File(context.getNoBackupFilesDir(), "snowluma-runtime.log");
         writeOffset(context, log.isFile() ? log.length() : 0L);
     }
 
+    private static void clearPendingPassword(Context context) {
+        File pending = pendingCredentialFile(context);
+        if (pending.exists()) pending.delete();
+    }
+
     private static String loadPassword(Context context) throws Exception {
-        File file = credentialFile(context);
+        return readEncryptedCredential(credentialFile(context));
+    }
+
+    private static String loadPendingPassword(Context context) throws Exception {
+        return readEncryptedCredential(pendingCredentialFile(context));
+    }
+
+    private static String readEncryptedCredential(File file) throws Exception {
         if (!file.isFile()) return "";
         String value;
         try (FileInputStream input = new FileInputStream(file)) {
