@@ -17,7 +17,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
-from admin_auth import initialize_auth_store, router as admin_auth_router
+try:
+    from .admin_auth import initialize_auth_store, router as admin_auth_router
+except ImportError:  # Running app.py as the top-level Uvicorn module inside the container.
+    from admin_auth import initialize_auth_store, router as admin_auth_router
 
 LITELLM_BASE_URL = os.getenv("LITELLM_BASE_URL", "http://litellm:4000/v1").rstrip("/")
 API_HUB_KEY = os.getenv("API_HUB_KEY", "")
