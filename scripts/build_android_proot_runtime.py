@@ -109,7 +109,7 @@ def main() -> None:
         libs_out.mkdir(exist_ok=True)
         for pattern in ("libtalloc.so*", "libandroid-shmem.so*"):
             for source in lib_dir.glob(pattern):
-                if source.is_file():
+                if source.is_file() and source.name.endswith(".so"):
                     target = libs_out / source.name
                     shutil.copy2(source.resolve(), target)
         for prefix in ("libtalloc.so", "libandroid-shmem.so"):
