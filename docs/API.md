@@ -1,100 +1,82 @@
-# API surface
+# REST API
 
-The standalone stack exposes three public application ports by default on loopback. The UI reverse-proxies the model and memory-aware endpoints so the browser only needs one API Hub key.
+## Base URL 与认证
 
-| Service | Default URL | Purpose |
+默认地址：`http://127.0.0.1:4010`
+
+模型 API 使用 API Client Key：
+
+```http
+Authorization: Bearer <API_HUB_KEY>
+```
+
+WebUI 管理 API 使用独立的管理员会话 Cookie。管理密码不等于 API Client Key。
+
+## 模型接口
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/health` | 无 | Gateway、LiteLLM、Memory 健康状态 |
+| GET | `/v1/models` | Bearer API Key | 获取实际模型列表 |
+| POST | `/v1/chat/completions` | Bearer API Key | OpenAI 兼容聊天补全 |
+| GET/POST/PUT/PATCH/DELETE | `/v1/{path}` | Bearer API Key | 代理 LiteLLM API |
+| GET/POST/PUT/PATCH/DELETE | `/memory/{path}` | Bearer API Key | 代理可选 Memory API |
+| GET | `/metrics` | Bearer API Key | Prometheus 指标 |
+
+### Chat Completions
+
+```http
+POST /v1/chat/completions
+Authorization: Bearer <API_HUB_KEY>
+Content-Type: application/json
+```
+
+```json
+{
+  "model": "实际模型 ID",
+  "messages": [
+    { "role": "user", "content": "Hello" }
+  ],
+  "stream": true
+}
+```
+
+上游响应由 LiteLLM 实际生成。上游没有配置对应模型或不可用时，网关返回明确错误，不返回模拟结果。
+
+## WebUI 管理认证
+
+管理接口前缀：`/admin/auth`。浏览器使用同源 Cookie 会话；管理会话与模型 API Key 完全分离。
+
+| Method | Path | Purpose |
 |---|---|---|
-| Web UI / PWA | http://127.0.0.1:8080 | Chinese chat UI, memory controls and settings |
-| Direct model API | http://127.0.0.1:4000/v1 | Localhost-only LiteLLM endpoint for administration/debugging |
-| Memory-aware API | http://127.0.0.1:4010/v1 | Authenticated gateway with optional recall and opt-in capture |
-| Raw memory API | http://127.0.0.1:8010 | Internal memory service; UI should use the gateway proxy |
+| GET | `/admin/auth/status` | 检查是否已登录及密码是否到期 |
+| POST | `/admin/auth/login` | 密码登录，成功后建立 HttpOnly 会话 |
+| GET | `/admin/auth/me` | 查询当前管理员与密码年龄 |
+| POST | `/admin/auth/rotate` | 主动轮换密码 |
+| POST | `/admin/auth/logout` | 注销当前会话 |
 
-The startup script generates three separate keys when placeholders remain: `API_HUB_KEY` for browser/mobile/client access to the gateway, `LITELLM_MASTER_KEY` for LiteLLM administration and internal upstream calls, and `MEMORY_API_KEY` for the private memory service. Keep the latter two inside Docker. The memory-service key is never exposed to the browser.
+写操作必须同时携带 `api_hub_admin` 会话 Cookie、`api_hub_csrf` Cookie 和匹配的 `X-CSRF-Token` 请求头。Cookie 使用 HttpOnly（会话 Cookie）、SameSite=Strict；HTTPS 请求启用 Secure。
 
-## Direct model API
+### 首次启动
 
-LiteLLM exposes the provider routes generated from `PROVIDER_1_*` through `PROVIDER_8_*` in `.env`. An optional local Ollama route is added when `ENABLE_LOCAL_MODEL=true`. Port 4000 is intentionally bound to localhost; use the API Hub gateway on port 4010 for browser, mobile, LAN and third-party clients.
+网关第一次启动时生成随机管理员密码，scrypt 哈希写入 SQLite，明文只保存到数据卷中的 `/data/admin-bootstrap.txt`，文件权限为 `0600`。通过以下命令读取：
 
-- `GET /v1/models`: list configured model aliases.
-- `POST /v1/chat/completions`: OpenAI-compatible chat completion, including SSE when `stream: true`.
-- Other LiteLLM-supported `/v1/*` endpoints are served directly by LiteLLM.
+```bash
+docker compose exec chat-gateway cat /data/admin-bootstrap.txt
+```
 
-Example:
+首次成功登录后，服务会自动删除该明文文件。
 
-    POST /v1/chat/completions
-    Content-Type: application/json
-    Authorization: Bearer <LITELLM_MASTER_KEY>
+### 自动密码轮换
 
-    {
-      "model": "deepseek-chat",
-      "messages": [{"role": "user", "content": "Hello"}],
-      "stream": true
-    }
+密码有效期为 90 天。到期后，管理员下一次成功登录时服务自动生成高熵新密码，清除旧管理会话，并在该次登录响应中返回一次明文新密码。控制台会立即显示该密码，必须先妥善保存。也可以在控制台主动设置至少 14 位的新密码。
 
-Protocol compatibility does not guarantee every provider supports tools, vision, audio, JSON schema, or identical context limits.
+轮换的是 WebUI 管理密码，不是 API Client Key。API Client Key 继续由服务端配置管理。
 
-## Memory-aware gateway
+## 其他约定
 
-Base URL: `http://localhost:4010/v1`
-
-The gateway requires:
-
-    Authorization: Bearer <API_HUB_KEY>
-
-The gateway accepts the client bearer key and forwards supported OpenAI-compatible paths to LiteLLM. It also:
-
-- Adds a request ID when the client does not supply a valid `X-Request-ID`, forwards it upstream, and returns it in the response.
-- Limits request bodies to 10 MiB by default (`MAX_REQUEST_BYTES`).
-- Passes SSE through without buffering, closes upstream resources on disconnect, and emits an in-band SSE error if no chunk arrives within `STREAM_IDLE_TIMEOUT_SECONDS`.
-- Retrieves relevant memories and injects them as explicitly untrusted context by default.
-- Can disable recall for one request with `X-Memory-Recall: false`.
-- Saves only the latest user text when `X-Memory-Capture: true` is set and the request succeeds with a non-streaming response. The memory write runs after the model response is sent, so optional capture latency is not added to the response path. Capture is opt-in in the UI and filters common secret-like patterns; this is a safety filter, not a complete DLP system.
-- Uses separate model and memory HTTP connection pools. Model calls are limited to `UPSTREAM_MAX_CONCURRENCY` in-flight requests per gateway worker (default 48); if the slot is not available within `UPSTREAM_QUEUE_TIMEOUT_SECONDS` (default 0.25s), the gateway returns an OpenAI-style `429` with `Retry-After: 1`. A streaming request holds its slot until the stream ends, times out, or is closed.
-
-The UI's **记忆召回** switch controls recall independently from **保存我的发言**. If capture is enabled while stream mode is selected, the UI switches that request to non-streaming so it can confirm success before saving the user turn.
-
-## Memory proxy endpoints
-
-The browser should call these same-origin paths through the gateway; it must not receive `MEMORY_API_KEY`:
-
-- `GET /memory/v1/memories?query=...&limit=20`
-- `POST /memory/v1/memories`
-- `GET /memory/v1/memories/{id}`
-- `PUT /memory/v1/memories/{id}`
-- `GET /memory/v1/memories/export`
-- `DELETE /memory/v1/memories/{id}`
-- `DELETE /memory/v1/memories?confirm=true`
-
-The raw memory service at port 8010 uses `Authorization: Bearer <MEMORY_API_KEY>` and is bound to localhost by default. It supports authenticated CRUD, export, FTS5/CJK fallback, and optional Kurolace semantic recall/reranking. Semantic recall scans vector rows in bounded batches, computes each batch with NumPy, and fetches full memory records only for the final top results.
-
-## Health and metrics
-
-- `GET /health` on port 8080: gateway/UI-facing dependency health summary (LiteLLM, memory, and semantic-memory status).
-- `GET /health` on port 8010: memory database and semantic engine status.
-- The memory-aware gateway also exposes `GET /health` on port 4010.
-- Authenticated `GET /metrics` on port 4010 exports Prometheus counters and histograms for HTTP response-start latency, upstream response-start latency, stream duration, in-flight requests, admission rejections, memory recall latency, and background capture outcomes.
-- Metrics require `Authorization: Bearer <API_HUB_KEY>`. Labels are bounded route names and status/method values; prompts, keys, IDs, and raw URLs are never labels.
-- Responses from the memory-aware gateway include `X-Request-ID`.
-
-Local closed-loop benchmark (actual model requests may incur provider charges):
-
-    $env:API_HUB_KEY = "your-api-hub-key"
-    python .\\scripts\\benchmark_gateway.py --model deepseek-chat --requests 10 --concurrency 2 --max-tokens 32 --output .\\benchmark-result.json
-
-The script reports request latency percentiles, streaming TTFT, throughput and status counts. It deliberately uses a small default workload. It is a fixed-concurrency smoke/benchmark tool.
-
-For open-loop arrival-rate testing (standard k6, no extension required):
-
-    $env:API_KEY = "your-api-hub-key"
-    $env:MODEL = "deepseek-chat"
-    $env:RATE = "2"
-    $env:DURATION = "30s"
-    k6 run .\\loadtest\\gateway-open-loop.js
-
-The k6 profile sends a fixed arrival rate instead of waiting for previous requests to finish. It counts 429 as an expected admission-control result, and reports dropped iterations and HTTP latency. Start at 1–2 requests/second and low `MAX_TOKENS`; real model calls may be billable. Set `MEMORY_RECALL=true` to include memory lookup. The standard k6 profile uses non-streaming responses; use the Python probe for streaming TTFT or xk6-llm for detailed ITL/token-throughput analysis.
-
-## Browser origins and LAN use
-
-The gateway CORS allowlist is configured by `CORS_ORIGINS`. Add exact origins only when browser clients call port 4010 directly. Nginx serves the PWA same-origin and allows only `http://localhost` for the Capacitor Android WebView; it does not reflect arbitrary Origin headers.
-
-Ports bind to 127.0.0.1 by default. For Android or other clients on a trusted private Wi-Fi, set `UI_BIND_ADDRESS=0.0.0.0` for the UI and/or `API_BIND_ADDRESS=0.0.0.0` for the gateway on port 4010. Port 4000 remains localhost-only. Restrict access with the Windows private-network firewall and use only a trusted LAN. HTTP sends the key unencrypted; never expose these ports to the public internet.
+- 未知路由返回 OpenAI 风格 JSON 错误。
+- 请求体大小、上游并发、队列等待、连接/读取超时均由环境变量控制。
+- SSE 由网关透传，并添加 `X-Request-ID`。
+- 记忆检索默认关闭；调用方显式设置 `X-Memory-Recall: true` 才会注入相关记忆。
+- 记忆写入默认关闭；调用方显式设置 `X-Memory-Capture: true` 才会尝试保存用户轮次。
