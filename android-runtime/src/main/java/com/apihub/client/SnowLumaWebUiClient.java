@@ -96,6 +96,11 @@ public final class SnowLumaWebUiClient {
         boolean mustChange = authState.optBoolean("mustChangePassword");
         if (mustChange) {
             String nextPassword = randomPassword();
+            // Persist the bootstrap credential before rotating it. If Android
+            // kills this process between the server-side password change and
+            // the next local write, the app still has the last known credential
+            // and can report/recover the state instead of losing it silently.
+            savePassword(context, password);
             JSONObject changed = request(base, "/api/auth/change-password", "POST", token,
                 new JSONObject().put("oldPassword", password).put("newPassword", nextPassword));
             if (!changed.optBoolean("success")) {
@@ -281,10 +286,18 @@ public final class SnowLumaWebUiClient {
             Matcher matcher = INITIAL_PASSWORD.matcher(tail);
             String password = "";
             while (matcher.find()) password = matcher.group(1);
-            // Advance only to the length observed before reading. If SnowLuma
-            // appends concurrently, the new bytes are safely scanned next time.
-            writeOffset(context, length);
-            return password;
+            if (!password.isEmpty()) {
+                // A complete credential line was found; consume the observed
+                // log range. Bytes appended concurrently remain beyond length.
+                writeOffset(context, length);
+                return password;
+            }
+            // Do not consume a trailing partial line. The logger may have
+            // written "initial credentials" in multiple writes; retaining
+            // that fragment lets the next poll match the completed line.
+            int completeLength = tail.lastIndexOf('\\n') + 1;
+            if (completeLength > 0) writeOffset(context, offset + completeLength);
+            return "";
         }
     }
 
