@@ -281,21 +281,54 @@ public final class AstrBotRuntimeService extends Service {
         } catch (IOException ignored) {}
     }
 
+    private Integer processId(Process child) {
+        try {
+            Object value = Process.class.getMethod("pid").invoke(child);
+            return value instanceof Long ? ((Long)value).intValue()
+                : value instanceof Integer ? (Integer)value : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void stopOwnedProcess(Process child) {
+        if (child == null) return;
+        try {
+            Integer pid = processId(child);
+            if (pid != null && pid > 0 && child.isAlive()) {
+                // PRoot may ignore TERM; SIGQUIT asks its event loop to kill
+                // traced guest processes before the supervisor exits.
+                try {
+                    android.os.Process.sendSignal(pid, 3); // SIGQUIT
+                    if (child.waitFor(3, TimeUnit.SECONDS)) return;
+                    appendLog("PRoot 未在 SIGQUIT 后退出，继续执行兜底停止");
+                } catch (Exception signalError) {
+                    appendLog("PRoot SIGQUIT 失败，使用兜底停止：" + signalError.getMessage());
+                }
+            }
+            child.destroy();
+            if (!child.waitFor(3, TimeUnit.SECONDS)) {
+                child.destroyForcibly();
+                if (!child.waitFor(2, TimeUnit.SECONDS)) {
+                    appendLog("PRoot 主进程仍未退出；系统回收将继续处理");
+                }
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            child.destroyForcibly();
+        } catch (Exception error) {
+            appendLog("停止 PRoot 异常：" + error.getMessage());
+            try { child.destroyForcibly(); } catch (Exception ignored) {}
+        }
+    }
+
     private void stopProcess() {
         cancelRequested = true;
         Process old = process;
         process = null;
         running = false;
         boolean wasInstalling = installing;
-        if (old != null) {
-            old.destroy();
-            try {
-                if (!old.waitFor(3, TimeUnit.SECONDS)) {
-                    old.destroyForcibly();
-                    old.waitFor(1, TimeUnit.SECONDS);
-                }
-            } catch (InterruptedException error) { Thread.currentThread().interrupt(); old.destroyForcibly(); }
-        }
+        stopOwnedProcess(old);
         if (!wasInstalling) installing = false;
     }
 
