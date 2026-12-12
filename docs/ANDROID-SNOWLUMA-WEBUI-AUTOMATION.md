@@ -25,13 +25,13 @@ The API contract was checked against both the archived v2.2.1 and v2.4.2 source 
 4. API Hub starts the SnowLuma WebUI backend first with native hook autoload disabled, then starts Linux QQ through the prepared compatibility profile. The user scans the QQ QR code in the embedded Linux desktop; API Hub reads the bootstrap password from the current SnowLuma launch log.
 5. API Hub logs into the loopback WebUI REST API, presents the current EULA and privacy documents in the app, and waits for the user to explicitly press **我已阅读并同意**. It never silently records consent.
 6. After consent, API Hub checks `/api/auth/state`, rotates the initial password to a random value, encrypts it with an Android Keystore AES-GCM key, and stores the ciphertext under `getNoBackupFilesDir()`.
-7. API Hub polls `/api/qq-list`, discovers every online UIN, reads each per-account OneBot config, upserts only the API Hub reverse-WS client, and POSTs it to `/api/config/{uin}` for validation, persistence and hot reload.
-8. API Hub polls `/api/connections` and AstrBot's adapter status. It reports adapter connection separately from config save; a real private-message round trip remains the final device acceptance check.
+7. API Hub polls `/api/qq-list`, discovers every online UIN, reads each per-account OneBot config, upserts only the explicitly enabled API Hub reverse-WS client, and POSTs it to `/api/config/{uin}` for validation, persistence and hot reload.
+8. API Hub polls `/api/connections` and AstrBot's adapter status. AstrBot connection markers are scoped to the current process start, so an old log line cannot make a new disconnected run appear connected. A real private-message round trip remains the final device acceptance check.
 
 ## Security and licensing gates
 
 - The local WebUI session token must remain in process memory; do not log it or expose it to JavaScript.
-- The generated WebUI password is encrypted with an Android Keystore AES-GCM key and stored under `getNoBackupFilesDir()`; it is not included in Android Auto Backup or API Hub JSON exports. SnowLuma bootstrap logs are also kept under `getNoBackupFilesDir()`, and the UI redacts the initial password when showing logs.
+- The generated WebUI password is encrypted with an Android Keystore AES-GCM key and stored under `getNoBackupFilesDir()`; it is not included in Android Auto Backup or API Hub JSON exports. During rotation, the last known-good password is retained and the next password is staged as a separately encrypted pending credential before the server-side change. On restart, the client can authenticate with the staged value if the server committed before Android killed the process, or fall back to the last known-good value if the change never committed. SnowLuma bootstrap logs are also kept under `getNoBackupFilesDir()`, and the UI redacts the initial password when showing logs.
 - Session tokens are held in process memory only and are never exposed to JavaScript or logs.
 - A fresh bootstrap credential is detected only from log bytes appended since the previous credential rotation, so a stale initial password in an old log cannot overwrite the rotated password.
 - Do not disable SnowLuma login throttling, TOTP, password-strength checks, or agreement checks.
