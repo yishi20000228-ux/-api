@@ -115,10 +115,11 @@ public final class SnowLumaWebUiClient {
         boolean mustChange = authState.optBoolean("mustChangePassword");
         if (mustChange) {
             String nextPassword = randomPassword();
-            // Stage the next credential encrypted before changing SnowLuma.
-            // If Android kills the process after the server commits the change,
-            // the next launch can authenticate with this staged value and promote
-            // it. If the server rejects the change, the old committed value stays.
+            // Keep the last known-good credential, then stage the next one
+            // before changing SnowLuma. A restart before the server commit can
+            // fall back to the old password; a restart after commit can log in
+            // with the staged password and promote it.
+            savePassword(context, password);
             savePendingPassword(context, nextPassword);
             JSONObject changed = request(base, "/api/auth/change-password", "POST", token,
                 new JSONObject().put("oldPassword", password).put("newPassword", nextPassword));
