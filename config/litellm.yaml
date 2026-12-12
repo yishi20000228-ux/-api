@@ -1,17 +1,8 @@
-# LiteLLM is the actual OpenAI-compatible API gateway.
-# This starter config routes browser-session requests through Token-Free Gateway
-# and optionally routes local inference through Ollama.
+# Starter template. scripts/generate_config.py writes the active model routes.
 model_list:
-  - model_name: web-claude
-    litellm_params:
-      model: openai/claude-sonnet-4-20250514
-      api_base: os.environ/TFG_BASE_URL
-      api_key: os.environ/TFG_API_KEY
-      timeout: 300
-
   - model_name: local-qwen
     litellm_params:
-      model: ollama_chat/qwen2.5:7b
+      model: ollama_chat/qwen2.5:3b
       api_base: http://ollama:11434
       timeout: 300
 
@@ -21,7 +12,7 @@ litellm_settings:
 
 router_settings:
   num_retries: 1
-  timeout: 300
+  timeout: 180
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
