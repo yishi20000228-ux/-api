@@ -63,7 +63,13 @@ def sha256(path: Path) -> str:
 def main() -> None:
     patchelf = shutil.which("patchelf")
     if not patchelf:
-        raise SystemExit("patchelf is required to normalize Android-bundled PRoot library names")
+        # GitHub's ubuntu-latest runner is disposable; install the small ELF
+        # editor needed to rewrite DT_NEEDED before JNI packaging.
+        subprocess.run(["sudo", "apt-get", "update", "-qq"], check=True)
+        subprocess.run(["sudo", "apt-get", "install", "-y", "-qq", "patchelf"], check=True)
+        patchelf = shutil.which("patchelf")
+    if not patchelf:
+        raise SystemExit("patchelf installation failed; refusing to package unresolved PRoot dependencies")
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True, exist_ok=True)
