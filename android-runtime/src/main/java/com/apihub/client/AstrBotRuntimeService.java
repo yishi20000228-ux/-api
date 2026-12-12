@@ -213,7 +213,7 @@ public final class AstrBotRuntimeService extends Service {
             manifestText = bytes.toString("UTF-8");
         }
         JSONObject manifest = new JSONObject(manifestText);
-        if (!"api-hub-proot-runtime-v1".equals(manifest.optString("format"))
+        if (!"api-hub-proot-runtime-v2".equals(manifest.optString("format"))
                 || !"aarch64".equals(manifest.optString("architecture"))) {
             throw new IOException("PRoot 运行包清单格式或架构不匹配");
         }
