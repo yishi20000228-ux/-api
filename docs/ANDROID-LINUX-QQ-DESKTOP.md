@@ -1,5 +1,11 @@
 # Android Linux QQ desktop and in-app QR login
 
+
+
+### Android 15+ PRoot 执行位置
+
+PRoot 与 loader 不再从 `filesDir/proot-runtime` 执行。Android 15+ 可能对应用可写数据目录中的普通文件实施执行限制，即使文件具有 `0755` 权限也会返回 `EACCES`。构建时将二者以 `libapi_hub_proot.so` / `libapi_hub_proot_loader.so` 名称打包到 `jniLibs/arm64-v8a`，由 Android 安装到 `ApplicationInfo.nativeLibraryDir`；运行前按 APK 内清单校验 SHA-256，并从该原生库目录执行，动态依赖也从同一目录加载。`extractNativeLibs` 显式启用，避免设备差异导致原生文件未提取。
+
 ## What the Android button does
 
 On an ARM64 Android device with the API Hub Ubuntu/PRoot environment initialized, **一键准备 QQ 扫码登录**:
