@@ -224,11 +224,36 @@ public final class LinuxDesktopRuntimeService extends Service {
         t.setDaemon(true); t.start();
     }
 
+    private Integer processId(Process child) {
+        // Process.pid() is not available on every Android API level supported by
+        // this runtime. Resolve it reflectively and fall back safely when absent.
+        try {
+            Object value = Process.class.getMethod("pid").invoke(child);
+            return value instanceof Long ? ((Long)value).intValue()
+                : value instanceof Integer ? (Integer)value : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private void stopOwnedProcess(Process child, String label) {
         if (child == null) return;
         try {
+            Integer pid = processId(child);
+            if (pid != null && pid > 0 && child.isAlive()) {
+                // PRoot's event loop may ignore SIGTERM. SIGQUIT is its
+                // documented teardown signal: it kills traced guest processes
+                // before PRoot exits, avoiding orphaned QQ/X11 descendants.
+                try {
+                    android.os.Process.sendSignal(pid, 3); // SIGQUIT
+                    if (child.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) return;
+                    append(label + "收到 SIGQUIT 后仍未退出，继续执行兜底停止");
+                } catch (Exception signalError) {
+                    append(label + "发送 PRoot SIGQUIT 失败，使用普通停止流程：" + signalError.getMessage());
+                }
+            }
             child.destroy();
-            if (!child.waitFor(4, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!child.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
                 append(label + "主进程未响应 TERM，升级为强制终止");
                 child.destroyForcibly();
                 if (!child.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
