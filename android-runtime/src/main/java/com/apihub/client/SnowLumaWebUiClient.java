@@ -195,6 +195,7 @@ public final class SnowLumaWebUiClient {
                 JSONObject entry = new JSONObject();
                 entry.put("name", "api-hub-astrbot");
                 entry.put("url", wsUrl);
+                entry.put("enabled", true);
                 entry.put("messageFormat", "array");
                 entry.put("reportSelfMessage", false);
                 entry.put("role", "Universal");
