@@ -59,6 +59,10 @@ services:
       UPSTREAM_MAX_CONCURRENCY: ${UPSTREAM_MAX_CONCURRENCY:-48}
       UPSTREAM_QUEUE_TIMEOUT_SECONDS: ${UPSTREAM_QUEUE_TIMEOUT_SECONDS:-0.25}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+      ADMIN_AUTH_DB: /data/admin-auth.sqlite3
+      ADMIN_BOOTSTRAP_FILE: /data/admin-bootstrap.txt
+    volumes:
+      - api_gateway_data:/data
     ports:
       - "${API_BIND_ADDRESS:-127.0.0.1}:4010:4010"
     depends_on:
@@ -87,5 +91,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  api_gateway_data:
   memory_data:
   ollama_data:
