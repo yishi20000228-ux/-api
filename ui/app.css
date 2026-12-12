@@ -76,3 +76,29 @@ body{background:radial-gradient(ellipse at 92% 0%,rgba(191,169,211,.13),transpar
 #page-qq #qq-message{padding:10px 12px;border-radius:10px;background:#faf7fb;color:#74677c;line-height:1.7}
 #page-qq #qq-snowluma-consent:not([hidden]){display:inline-flex!important;background:#8066a8;color:white;border-color:#8066a8}
 #page-qq #qq-linux-desktop-log,#page-qq #qq-read-astrbot-log,#page-qq #qq-read-snowluma-log{font-size:12px}
+
+/* QQ Tavern: progressive disclosure and thumb-friendly mobile actions */
+#page-qq .qq-primary-actions{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(112px,.65fr);gap:10px;margin:17px 0 12px}
+#page-qq .qq-primary-actions .button{min-height:48px;border-radius:13px;font-size:13px}
+#page-qq #qq-one-click-start{font-size:14px;letter-spacing:.02em}
+#page-qq .qq-advanced{margin:10px 0 15px}
+#page-qq .qq-advanced>summary{list-style:none;cursor:pointer;padding:11px 13px;border:1px solid #ece4ef;border-radius:11px;background:#fcf9fd;color:#81758a;font-size:11px;text-align:center}
+#page-qq .qq-advanced>summary::-webkit-details-marker{display:none}
+#page-qq .qq-advanced[open]>summary{border-radius:11px 11px 0 0;background:#f3edf7;color:#70558b}
+#page-qq .qq-advanced>.quick-actions{padding:12px;border:1px solid #ece4ef;border-top:0;border-radius:0 0 11px 11px;background:#fffdfb;margin:0}
+#page-qq .qq-advanced #qq-linux-desktop-install,
+#page-qq .qq-advanced #qq-linux-desktop-stop,
+#page-qq .qq-advanced #qq-linux-desktop-log,
+#page-qq .qq-advanced #qq-snowluma-install,
+#page-qq .qq-advanced #qq-snowluma-start,
+#page-qq .qq-advanced #qq-snowluma-stop,
+#page-qq .qq-advanced #qq-open-personal{display:inline-flex!important}
+#page-qq .qq-advanced label:has(#qq-protocol-port){display:block!important;flex-basis:100%}
+#page-qq #qq-open-console{display:inline-flex!important}
+#page-qq .onebot-setup{margin-top:12px}
+#page-qq #qq-message{margin-top:13px;min-height:42px}
+@media(max-width:800px){
+ #page-qq .qq-primary-actions{grid-template-columns:1fr 1fr;gap:8px}
+ #page-qq .qq-primary-actions .button{white-space:normal;padding:10px 8px;line-height:1.35}
+ #page-qq .qq-advanced .quick-actions .button{flex:1 1 calc(50% - 8px);white-space:normal}
+}
