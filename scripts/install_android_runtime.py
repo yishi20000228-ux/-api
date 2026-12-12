@@ -29,6 +29,19 @@ if target_assets.exists():
     shutil.rmtree(target_assets)
 shutil.copytree(runtime_assets, target_assets)
 
+# Android 15+ restricts execute permission on ordinary writable app-data files.
+# Package PRoot and its loader as native libraries so PackageManager extracts
+# them into nativeLibraryDir (apk_data_file), the supported executable location.
+jni_root = Path("android/app/src/main/jniLibs/arm64-v8a")
+if jni_root.parent.exists():
+    shutil.rmtree(jni_root.parent)
+jni_root.mkdir(parents=True, exist_ok=True)
+shutil.copy2(runtime_assets / "proot", jni_root / "libapi_hub_proot.so")
+shutil.copy2(runtime_assets / "loader", jni_root / "libapi_hub_proot_loader.so")
+for library in (runtime_assets / "lib").glob("*.so*"):
+    if library.is_file():
+        shutil.copy2(library, jni_root / library.name)
+
 sources = sorted(source_root.glob("*.java"))
 if not sources:
     raise SystemExit("No Android runtime Java sources were found.")
@@ -60,6 +73,11 @@ if missing:
 # A user-enabled local HTTP gateway is a foreground service on modern Android.
 manifest = Path("android/app/src/main/AndroidManifest.xml")
 manifest_text = manifest.read_text(encoding="utf-8")
+
+# Keep APK native payloads extracted under nativeLibraryDir; never exec PRoot
+# from filesDir, which Android 15+ may deny with EACCES despite chmod(0755).
+if 'android:extractNativeLibs="true"' not in manifest_text:
+    manifest_text = manifest_text.replace("<application", '<application android:extractNativeLibs="true"', 1)
 permissions = [
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
