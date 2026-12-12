@@ -224,12 +224,34 @@ public final class LinuxDesktopRuntimeService extends Service {
         t.setDaemon(true); t.start();
     }
 
-    private void stopChildren() {
+    private void stopOwnedProcess(Process child, String label) {
+        if (child == null) return;
+        try {
+            child.destroy();
+            if (!child.waitFor(4, java.util.concurrent.TimeUnit.SECONDS)) {
+                append(label + "主进程未响应 TERM，升级为强制终止");
+                child.destroyForcibly();
+                if (!child.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                    append(label + "主进程仍未退出；系统回收将继续处理");
+                }
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            child.destroyForcibly();
+        } catch (Exception error) {
+            append(label + "停止异常：" + error.getMessage());
+            try { child.destroyForcibly(); } catch (Exception ignored) {}
+        }
+    }
+
+    private synchronized void stopChildren() {
         Process q = qqProcess, d = desktopProcess;
         qqProcess = null; desktopProcess = null; qqRunning = false; desktopRunning = false;
-        if (q != null) q.destroy();
-        if (d != null) d.destroy();
-        append("已请求停止 Linux QQ 与桌面");
+        // Stop the QQ client first so it can release its X11/DBus resources
+        // before the desktop server is torn down.
+        stopOwnedProcess(q, "Linux QQ");
+        stopOwnedProcess(d, "Linux 桌面");
+        append("Linux QQ 与桌面停止流程已执行");
     }
 
     private String sha256(File file) throws Exception {
