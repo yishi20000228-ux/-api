@@ -65,8 +65,8 @@ public final class AstrBotRuntimeService extends Service {
             File files = getFilesDir();
             File rootfs = new File(files, "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
             File nativeDir = ensureProotRuntimeAssets();
-            File proot = new File(nativeDir, "proot");
-            File loader = new File(nativeDir, "loader");
+            File proot = new File(nativeDir, "libapi_hub_proot.so");
+            File loader = new File(nativeDir, "libapi_hub_proot_loader.so");
             File bash = new File(rootfs, "bin/bash");
             File astrbot = new File(rootfs, "root/.local/bin/astrbot");
             File project = new File(rootfs, "root/AstrBot/.astrbot");
@@ -85,7 +85,7 @@ public final class AstrBotRuntimeService extends Service {
                 "PROOT_NO_SECCOMP=1", "PROOT_TMP_DIR=/tmp",
                 "/bin/bash", "-lc", "set -e; cd /root/AstrBot; test -f data/cmd_config.json || { echo \"AstrBot config missing; initialize AstrBot first\"; exit 21; }; python3 -c 'import json,os; p=\"data/cmd_config.json\"; c=json.load(open(p,encoding=\"utf-8\")); c.setdefault(\"dashboard\",{})[\"host\"]=\"127.0.0.1\"; c[\"dashboard\"][\"port\"]=6185; a=c.setdefault(\"platform\",[]); a[:]=[x for x in a if not (isinstance(x,dict) and x.get(\"id\")==\"api-hub-personal-qq\")]; a.append({\"id\":\"api-hub-personal-qq\",\"type\":\"aiocqhttp\",\"enable\":True,\"ws_reverse_host\":\"127.0.0.1\",\"ws_reverse_port\":6199,\"ws_reverse_token\":\"\"}); tmp=p+\".api-hub.tmp\"; f=open(tmp,\"w\",encoding=\"utf-8\"); json.dump(c,f,ensure_ascii=False,indent=2); f.flush(); os.fsync(f.fileno()); f.close(); os.replace(tmp,p); print(\"API Hub OneBot v11 config: 127.0.0.1:6199\")'; exec /root/.local/bin/astrbot run --port 6185"
             );
-            builder.environment().put("LD_LIBRARY_PATH", new File(nativeDir, "lib").getAbsolutePath());
+            builder.environment().put("LD_LIBRARY_PATH", nativeDir.getAbsolutePath());
             builder.environment().put("PROOT_LOADER", loader.getAbsolutePath());
             builder.environment().put("PROOT_NO_SECCOMP", "1");
             builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
@@ -217,39 +217,30 @@ public final class AstrBotRuntimeService extends Service {
             throw new IOException("PRoot 运行包清单格式或架构不匹配");
         }
         JSONObject files = manifest.getJSONObject("files");
+        File nativeRoot = new File(getApplicationInfo().nativeLibraryDir);
+        if (!nativeRoot.isDirectory()) throw new IOException("Android 原生库目录不可用");
         java.util.Iterator<String> names = files.keys();
         while (names.hasNext()) {
             String relative = names.next();
             if (relative.startsWith("/") || relative.contains("..") || relative.contains("\\")) {
                 throw new IOException("PRoot 运行包包含非法路径");
             }
-            File target = new File(root, relative);
-            File parent = target.getParentFile();
-            if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IOException("无法创建 PRoot 依赖目录");
+            String nativeName;
+            if ("proot".equals(relative)) nativeName = "libapi_hub_proot.so";
+            else if ("loader".equals(relative)) nativeName = "libapi_hub_proot_loader.so";
+            else if (relative.startsWith("lib/")) nativeName = relative.substring(4);
+            else throw new IOException("PRoot 运行包包含未知文件：" + relative);
+            File installed = new File(nativeRoot, nativeName);
             String expected = files.getString(relative);
-            if (!target.isFile() || !expected.equals(sha256(target))) {
-                File staged = new File(target.getAbsolutePath() + ".part");
-                try (InputStream input = getAssets().open("proot-arm64/" + relative);
-                     FileOutputStream output = new FileOutputStream(staged)) {
-                    byte[] buffer = new byte[32768];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                    output.getFD().sync();
-                }
-                if (!expected.equals(sha256(staged))) {
-                    staged.delete();
-                    throw new IOException("PRoot 运行文件 SHA-256 校验失败：" + relative);
-                }
-                if (target.exists() && !target.delete()) throw new IOException("无法替换损坏的 PRoot 运行文件");
-                if (!staged.renameTo(target)) throw new IOException("无法安装 PRoot 运行文件");
+            if (!installed.isFile() || !expected.equals(sha256(installed))) {
+                throw new IOException("APK 原生 PRoot 文件缺失或校验失败：" + nativeName);
             }
+            if (!installed.canExecute()) throw new IOException("Android 原生 PRoot 文件不可执行：" + nativeName);
         }
-        File proot = new File(root, "proot");
-        File loader = new File(root, "loader");
-        if (!proot.setExecutable(true, true) || !loader.setExecutable(true, true)) {
-            throw new IOException("无法设置 PRoot 运行文件权限");
-        }
-        return root;
+        File proot = new File(nativeRoot, "libapi_hub_proot.so");
+        File loader = new File(nativeRoot, "libapi_hub_proot_loader.so");
+        if (!proot.isFile() || !loader.isFile()) throw new IOException("APK 未打包 PRoot 原生执行文件");
+        return nativeRoot;
     }
 
     private String sha256(File file) throws Exception {
