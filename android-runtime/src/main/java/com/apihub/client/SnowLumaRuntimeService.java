@@ -264,8 +264,12 @@ public final class SnowLumaRuntimeService extends Service {
     }
 
     private void appendLog(String line) {
-        try (FileOutputStream output = new FileOutputStream(new File(getFilesDir(), "snowluma-runtime.log"), true)) {
+        // Keep service diagnostics beside the captured bootstrap stdout. The
+        // WebUI client reads only this no-backup log, so failures must not be
+        // written to the legacy filesDir path where the UI cannot see them.
+        try (FileOutputStream output = new FileOutputStream(new File(getNoBackupFilesDir(), "snowluma-runtime.log"), true)) {
             output.write((System.currentTimeMillis() + " " + line + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.getFD().sync();
         } catch (IOException ignored) {}
     }
 
