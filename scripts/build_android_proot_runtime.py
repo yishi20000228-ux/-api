@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
-import lzma
 import os
 from pathlib import Path
 import shutil
@@ -13,7 +13,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "android-runtime" / "src" / "main" / "assets" / "proot-arm64"
 REPO = "https://packages.termux.dev/apt/termux-main"
-INDEX = REPO + "/dists/stable/main/binary-aarch64/Packages.xz"
+INDEX = REPO + "/dists/stable/main/binary-aarch64/Packages.gz"
 PINNED = {
     "proot": "5.1.107.105",
     "libtalloc": "2.5.0",
@@ -28,7 +28,7 @@ def fetch(url: str, target: Path) -> None:
 
 
 def parse_index(raw: bytes) -> dict[str, dict[str, str]]:
-    text = lzma.decompress(raw).decode("utf-8")
+    text = gzip.decompress(raw).decode("utf-8")
     result: dict[str, dict[str, str]] = {}
     for stanza in text.split("\n\n"):
         fields: dict[str, str] = {}
