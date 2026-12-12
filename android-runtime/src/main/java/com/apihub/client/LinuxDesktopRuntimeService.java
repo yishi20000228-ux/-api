@@ -77,7 +77,7 @@ public final class LinuxDesktopRuntimeService extends Service {
     }
 
     private File rootfs() { return new File(getFilesDir(), "usr/var/lib/proot-distro/installed-rootfs/ubuntu"); }
-    private File nativeDir() { return new File(getFilesDir(), "proot-runtime"); }
+    private File nativeDir() { return new File(getApplicationInfo().nativeLibraryDir); }
     private File tempDir() throws IOException {
         File f = new File(getFilesDir(), "usr/tmp");
         if (!f.exists() && !f.mkdirs()) throw new IOException("无法创建 PRoot 临时目录");
@@ -85,7 +85,7 @@ public final class LinuxDesktopRuntimeService extends Service {
     }
     private ProcessBuilder guest(String command) throws Exception {
         File root = rootfs(), nativeRoot = nativeDir();
-        File proot = new File(nativeRoot, "proot"), loader = new File(nativeRoot, "loader");
+        File proot = new File(nativeRoot, "libapi_hub_proot.so"), loader = new File(nativeRoot, "libapi_hub_proot_loader.so");
         if (!new File(root, "bin/bash").isFile() || !proot.canExecute() || !loader.canExecute())
             throw new IOException("请先完成 Ubuntu 与 PRoot 初始化");
         File downloads = new File(getFilesDir(), "downloads");
@@ -96,7 +96,7 @@ public final class LinuxDesktopRuntimeService extends Service {
             "/usr/bin/env", "-i", "HOME=/root", "TERM=xterm-256color",
             "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "PROOT_NO_SECCOMP=1", "PROOT_TMP_DIR=/tmp", "/bin/bash", "-lc", command);
-        b.environment().put("LD_LIBRARY_PATH", new File(nativeRoot, "lib").getAbsolutePath());
+        b.environment().put("LD_LIBRARY_PATH", nativeRoot.getAbsolutePath());
         b.environment().put("PROOT_LOADER", loader.getAbsolutePath());
         b.environment().put("PROOT_NO_SECCOMP", "1");
         b.environment().put("PROOT_TMP_DIR", tempDir().getAbsolutePath());
