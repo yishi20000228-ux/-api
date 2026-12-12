@@ -5,6 +5,7 @@ import hmac
 import os
 import secrets
 import sqlite3
+from contextlib import contextmanager
 import time
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,19 @@ def _connect() -> sqlite3.Connection:
     return db
 
 
+@contextmanager
+def _database():
+    db = _connect()
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
 def _hash_password(password: str, salt: bytes | None = None) -> tuple[str, str]:
     salt = salt or secrets.token_bytes(16)
     derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**15, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=64)
@@ -58,7 +72,7 @@ def _password() -> str:
 
 
 def initialize_auth_store() -> None:
-    with _connect() as db:
+    with _database() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS admin_account (
             id INTEGER PRIMARY KEY CHECK(id=1),
             password_salt TEXT NOT NULL,
