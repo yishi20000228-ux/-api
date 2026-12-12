@@ -65,7 +65,7 @@ Content-Type: application/json
 docker compose exec chat-gateway cat /data/admin-bootstrap.txt
 ```
 
-成功登录后可删除该文件。
+首次成功登录后，服务会自动删除该明文文件。
 
 ### 自动密码轮换
 
