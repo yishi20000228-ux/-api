@@ -1,14 +1,17 @@
-// CI only: prefer Google's public mirror for Maven Central artifacts.
-// Shared GitHub-hosted runner IPs can be rate-limited by repo.maven.apache.org
-// (HTTP 429). Keep the standard repositories as fallback in settings.gradle.
-def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
-def addMirror = { handler ->
+// CI only: try independent public Maven Central mirrors before the canonical host.
+// Shared GitHub-hosted runner IPs can be rate-limited by repo.maven.apache.org (HTTP 429).
+// Keep standard repositories as fallback in settings.gradle.
+def addMirrors = { handler ->
     handler.maven {
-        name = "MavenCentralMirror"
-        url = mirrorUrl
+        name = "AliyunMavenCentralMirror"
+        url = "https://maven.aliyun.com/repository/central"
+    }
+    handler.maven {
+        name = "GoogleMavenCentralMirror"
+        url = "https://maven-central.storage-download.googleapis.com/maven2/"
     }
 }
 beforeSettings { settings ->
-    addMirror(settings.pluginManagement.repositories)
-    addMirror(settings.dependencyResolutionManagement.repositories)
+    addMirrors(settings.pluginManagement.repositories)
+    addMirrors(settings.dependencyResolutionManagement.repositories)
 }
