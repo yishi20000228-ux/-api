@@ -93,6 +93,7 @@ public final class AstrBotRuntimeService extends Service {
             rotateLog(log);
             builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log));
             if (cancelRequested) throw new IOException("AstrBot 安装已取消");
+            appendLog("API_HUB_ASTRBOT_STARTING");
             Process child = builder.start();
             process = child;
             running = true;
@@ -104,7 +105,7 @@ public final class AstrBotRuntimeService extends Service {
                 if (wasCurrentProcess) {
                     process = null;
                     running = false;
-                    appendLog("AstrBot 进程退出，exit=" + exit);
+                    appendLog("API_HUB_ASTRBOT_EXIT exit=" + exit);
                     stopForeground(true);
                     stopSelf();
                 } else {
