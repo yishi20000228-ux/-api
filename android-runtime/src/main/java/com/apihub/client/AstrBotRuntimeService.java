@@ -139,8 +139,8 @@ public final class AstrBotRuntimeService extends Service {
             if (storage.getAvailableBytes() < 1536L * 1024L * 1024L) throw new IOException("可用空间不足，安装 AstrBot 建议至少预留 1.5 GB");
             File rootfs = new File(files, "usr/var/lib/proot-distro/installed-rootfs/ubuntu");
             File nativeDir = ensureProotRuntimeAssets();
-            File proot = new File(nativeDir, "proot");
-            File loader = new File(nativeDir, "loader");
+            File proot = new File(nativeDir, "libapi_hub_proot.so");
+            File loader = new File(nativeDir, "libapi_hub_proot_loader.so");
             if (!new File(rootfs, "bin/bash").isFile()) throw new IOException("请先安装 Ubuntu 运行环境");
             File temp = new File(files, "usr/tmp");
             if (!temp.exists() && !temp.mkdirs()) throw new IOException("无法创建 PRoot 临时目录");
@@ -159,7 +159,7 @@ public final class AstrBotRuntimeService extends Service {
                 "PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 "PROOT_NO_SECCOMP=1", "PROOT_TMP_DIR=/tmp", "/bin/bash", "-lc", command
             );
-            builder.environment().put("LD_LIBRARY_PATH", new File(nativeDir, "lib").getAbsolutePath());
+            builder.environment().put("LD_LIBRARY_PATH", nativeDir.getAbsolutePath());
             builder.environment().put("PROOT_LOADER", loader.getAbsolutePath());
             builder.environment().put("PROOT_NO_SECCOMP", "1");
             builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
