@@ -190,7 +190,7 @@ public final class SnowLumaRuntimeService extends Service {
             "PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "PROOT_NO_SECCOMP=1", "PROOT_TMP_DIR=/tmp", "/bin/bash", "-lc", command
         );
-        builder.environment().put("LD_LIBRARY_PATH", new File(getFilesDir(), "proot-runtime/lib").getAbsolutePath());
+        builder.environment().put("LD_LIBRARY_PATH", getApplicationInfo().nativeLibraryDir);
         builder.environment().put("PROOT_LOADER", loader.getAbsolutePath());
         builder.environment().put("PROOT_NO_SECCOMP", "1");
         builder.environment().put("PROOT_TMP_DIR", temp.getAbsolutePath());
@@ -244,8 +244,8 @@ public final class SnowLumaRuntimeService extends Service {
     }
 
     private File rootfs() { return new File(getFilesDir(), "usr/var/lib/proot-distro/installed-rootfs/ubuntu"); }
-    private File proot() { return new File(getFilesDir(), "proot-runtime/proot"); }
-    private File loader() { return new File(getFilesDir(), "proot-runtime/loader"); }
+    private File proot() { return new File(getApplicationInfo().nativeLibraryDir, "libapi_hub_proot.so"); }
+    private File loader() { return new File(getApplicationInfo().nativeLibraryDir, "libapi_hub_proot_loader.so"); }
 
     private Notification notification(String message) {
         Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
