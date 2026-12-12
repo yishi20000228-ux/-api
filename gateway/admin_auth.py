@@ -183,7 +183,7 @@ def me(request: Request) -> dict[str, Any]:
 
 @router.post("/rotate")
 def rotate_password(body: RotateBody, request: Request, response: Response) -> dict[str, Any]:
-    current = _session(request, write=True)
+    _session(request, write=True)
     account = _account()
     if not _verify_password(body.current_password, account["password_salt"], account["password_hash"]):
         raise HTTPException(status_code=401, detail="Current password is incorrect.")
