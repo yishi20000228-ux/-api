@@ -61,12 +61,15 @@ def sha256(path: Path) -> str:
 
 
 def main() -> None:
+    patchelf = shutil.which("patchelf")
+    if not patchelf:
+        raise SystemExit("patchelf is required to normalize Android-bundled PRoot library names")
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="api-hub-termux-") as temp_name:
         temp = Path(temp_name)
-        index_file = temp / "Packages.xz"
+        index_file = temp / "Packages.gz"
         fetch(INDEX, index_file)
         packages = parse_index(index_file.read_bytes())
         records: dict[str, dict[str, str]] = {}
@@ -105,29 +108,52 @@ def main() -> None:
         verify_aarch64_elf(OUT / "proot")
         verify_aarch64_elf(OUT / "loader")
 
+        # Android's JNI packaging accepts .so payloads, not Termux's versioned
+        # symlink names such as libtalloc.so.2. Copy the real ELF under a stable
+        # .so filename and rewrite DT_NEEDED to that exact packaged filename.
         libs_out = OUT / "lib"
         libs_out.mkdir(exist_ok=True)
-        for pattern in ("libtalloc.so*", "libandroid-shmem.so*"):
-            for source in lib_dir.glob(pattern):
-                if source.is_file() and source.name.endswith(".so"):
-                    target = libs_out / source.name
-                    shutil.copy2(source.resolve(), target)
-        for prefix in ("libtalloc.so", "libandroid-shmem.so"):
-            if not any(p.name.startswith(prefix) for p in libs_out.iterdir()):
-                raise SystemExit(f"Required Android PRoot dependency missing: {prefix}*")
+        dependency_map = {
+            "libtalloc.so.2": ("libtalloc.so*", "libtalloc.so"),
+            "libandroid-shmem.so": ("libandroid-shmem.so*", "libandroid-shmem.so"),
+        }
+        for needed, (pattern, packaged_name) in dependency_map.items():
+            candidates = [p for p in lib_dir.glob(pattern) if p.is_file()]
+            if not candidates:
+                raise SystemExit(f"Required Termux dependency missing: {pattern}")
+            # Resolve the versioned symlink to its real ELF payload.
+            source = max(candidates, key=lambda p: len(p.name))
+            target = libs_out / packaged_name
+            shutil.copy2(source.resolve(), target)
+            verify_aarch64_elf(target)
+
+        for binary in (OUT / "proot", OUT / "loader"):
+            needed = subprocess.check_output([patchelf, "--print-needed", str(binary)], text=True).splitlines()
+            for old_name, (_, packaged_name) in dependency_map.items():
+                if old_name in needed:
+                    subprocess.run(
+                        [patchelf, "--replace-needed", old_name, packaged_name, str(binary)],
+                        check=True,
+                    )
+            remaining = subprocess.check_output([patchelf, "--print-needed", str(binary)], text=True).splitlines()
+            unresolved = [name for name in remaining if name.startswith(("libtalloc.so.", "libandroid-shmem.so."))]
+            if unresolved:
+                raise SystemExit(f"{binary.name} retains unpackageable versioned dependencies: {unresolved}")
+            print(f"{binary.name} DT_NEEDED: {', '.join(remaining)}")
 
         files = {}
         for path in [OUT / "proot", OUT / "loader", *sorted(libs_out.iterdir())]:
             files[str(path.relative_to(OUT))] = sha256(path)
         manifest = {
-            "format": "api-hub-proot-runtime-v1",
+            "format": "api-hub-proot-runtime-v2",
             "architecture": "aarch64",
             "source": REPO,
             "packages": records,
             "files": files,
+            "dependency_normalization": dependency_map,
         }
         (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        print("Prepared hash-pinned Termux ARM64 PRoot runtime assets:")
+        print("Prepared hash-pinned Termux ARM64 PRoot runtime assets with Android-compatible dependency names:")
         for name, record in records.items():
             print(f"  {name} {record['version']} {record['sha256']}")
         print(f"Output: {OUT}")
