@@ -20,7 +20,7 @@ for permission in (
     if permission not in content:
         content = content.replace(
             "<application",
-            f'<uses-permission android:name="{permission}" />\\n    <application',
+            f'<uses-permission android:name="{permission}" />\n    <application',
             1,
         )
 service_decl = (
@@ -28,10 +28,10 @@ service_decl = (
     'android:foregroundServiceType="dataSync" />'
 )
 if "android:name=\".ApiGatewayService\"" not in content:
-    app_open = re.search(r"<application\\b[^>]*>", content)
+    app_open = re.search(r"<application\b[^>]*>", content)
     if not app_open:
         raise SystemExit("Could not locate application element for ApiGatewayService.")
-    content = content[:app_open.end()] + "\\n        " + service_decl + content[app_open.end():]
+    content = content[:app_open.end()] + "\n        " + service_decl + content[app_open.end():]
 if "android:usesCleartextTraffic" not in content:
     content = content.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
 if "android.intent.action.SEND" not in content:
@@ -276,12 +276,12 @@ if not app_gradle.is_file():
 gradle_content = app_gradle.read_text(encoding="utf-8")
 nanohttpd_dependency = "implementation 'org.nanohttpd:nanohttpd:2.3.1'"
 if "org.nanohttpd:nanohttpd" not in gradle_content:
-    dependency_block = re.search(r"dependencies\\s*\\{", gradle_content)
+    dependency_block = re.search(r"dependencies\s*\{", gradle_content)
     if not dependency_block:
         raise SystemExit("Could not locate dependencies block in app/build.gradle.")
     gradle_content = (
         gradle_content[:dependency_block.end()]
-        + "\\n    " + nanohttpd_dependency
+        + "\n    " + nanohttpd_dependency
         + gradle_content[dependency_block.end():]
     )
     app_gradle.write_text(gradle_content, encoding="utf-8")
