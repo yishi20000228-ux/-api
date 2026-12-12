@@ -1,31 +1,29 @@
-# API surface
+# REST API
 
-API Hub's standalone Windows and Android runtimes expose the same local OpenAI-compatible base URL:
+## Base URL 与认证
 
-`http://127.0.0.1:3456/v1`
+默认地址：`http://127.0.0.1:4010`
 
-Each device generates and stores its own API key. Authenticate with:
+模型 API 使用 API Client Key：
 
-`Authorization: Bearer <API_HUB_KEY>`
+```http
+Authorization: Bearer <API_HUB_KEY>
+```
 
-The Windows and Android installations are independent. They do not synchronize provider cookies, conversations, API keys or settings.
+WebUI 管理 API 使用独立的管理员会话 Cookie。管理密码不等于 API Client Key。
 
-## Endpoints
+## 模型接口
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/v1/models` | List the currently selected provider model |
-| GET | `/v1/capabilities` | Report the selected provider's supported and experimental features |
-| POST | `/v1/chat/completions` | OpenAI-compatible text completion, JSON or SSE |
-| POST | `/v1/audio/transcriptions` | Experimental Gemini/Doubao prompt-mediated transcription |
-| POST | `/v1/audio/speech` | Experimental Gemini/Doubao visible-UI read-aloud capture; WAV only |
-| POST | `/v1/audio/translations` | Explicitly unsupported; returns HTTP 501 |
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/health` | 无 | Gateway、LiteLLM、Memory 健康状态 |
+| GET | `/v1/models` | Bearer API Key | 获取实际模型列表 |
+| POST | `/v1/chat/completions` | Bearer API Key | OpenAI 兼容聊天补全 |
+| GET/POST/PUT/PATCH/DELETE | `/v1/{path}` | Bearer API Key | 代理 LiteLLM API |
+| GET/POST/PUT/PATCH/DELETE | `/memory/{path}` | Bearer API Key | 代理可选 Memory API |
+| GET | `/metrics` | Bearer API Key | Prometheus 指标 |
 
-Unknown routes return an OpenAI-style JSON error. Unsupported parameters are rejected instead of silently ignored.
-
-## Chat Completions
-
-Example:
+### Chat Completions
 
 ```http
 POST /v1/chat/completions
@@ -35,7 +33,7 @@ Content-Type: application/json
 
 ```json
 {
-  "model": "deepseek-web",
+  "model": "实际模型 ID",
   "messages": [
     { "role": "user", "content": "Hello" }
   ],
@@ -43,53 +41,42 @@ Content-Type: application/json
 }
 ```
 
-`GET /v1/capabilities` also reports `conversation_context`: the provider website owns the active conversation, and each runtime reuses one active website conversation between requests. The dashboard exposes a fail-closed delete-and-verify reset. Windows reports the local `/api/session/reset` endpoint; Android reports its native dashboard control. These are local administration controls, not OpenAI-standard endpoints.
+上游响应由 LiteLLM 实际生成。上游没有配置对应模型或不可用时，网关返回明确错误，不返回模拟结果。
 
-The model ID is the selected provider name plus `-web`, for example `chatgpt-web`, `claude-web`, `deepseek-web`, `doubao-web`, `gemini-web`, `kimi-web` or `qwen-web`. Only the currently selected provider is exposed by a runtime instance.
+## WebUI 管理认证
 
-Text responses support JSON and Server-Sent Events. Browser adapters observe the provider page and reconstruct response chunks; chunk timing and boundaries are not equivalent to official token streaming. Image and tool-call paths may be buffered until the provider finishes.
+管理接口前缀：`/admin/auth`。浏览器使用同源 Cookie 会话；管理会话与模型 API Key 完全分离。
 
-## Tool calling
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/admin/auth/status` | 检查是否已登录及密码是否到期 |
+| POST | `/admin/auth/login` | 密码登录，成功后建立 HttpOnly 会话 |
+| GET | `/admin/auth/me` | 查询当前管理员与密码年龄 |
+| POST | `/admin/auth/rotate` | 主动轮换密码 |
+| POST | `/admin/auth/logout` | 注销当前会话 |
 
-The gateway supports OpenAI `tools`, `tool_choice` and `tool_calls` shapes with validation of a supported JSON Schema subset. This is prompt-mediated emulation, not native provider-side function calling.
+写操作必须同时携带 `api_hub_admin` 会话 Cookie、`api_hub_csrf` Cookie 和匹配的 `X-CSRF-Token` 请求头。Cookie 使用 HttpOnly（会话 Cookie）、SameSite=Strict；HTTPS 请求启用 Secure。
 
-The API client must execute the returned function and send the result back in a subsequent message with `role: "tool"`. API Hub does not execute arbitrary client code. Models may fail to follow the requested JSON format, so clients must handle malformed or missing tool calls.
+### 首次启动
 
-## Images
+网关第一次启动时生成随机管理员密码，scrypt 哈希写入 SQLite，明文只保存到数据卷中的 `/data/admin-bootstrap.txt`，文件权限为 `0600`。通过以下命令读取：
 
-Image inputs are OpenAI-style `image_url` content parts containing base64 data URLs. Remote image URLs are not downloaded. Limits: four images per request, 10 MiB per image and 20 MiB combined.
+```bash
+docker compose exec chat-gateway cat /data/admin-bootstrap.txt
+```
 
-- DeepSeek: implemented upload path.
-- ChatGPT, Claude, Gemini, Doubao and Kimi: experimental visible-UI upload paths. The adapter requires evidence of a newly attached preview before sending.
-- Qwen: experimental visible-UI upload with attachment-preview evidence; not live-account verified.
+成功登录后可删除该文件。
 
-Experimental paths are not considered stable until verified with live authorized accounts on the target platform.
+### 自动密码轮换
 
-## Audio
+密码有效期为 90 天。到期后，管理员下一次成功登录时服务自动生成高熵新密码，清除旧管理会话，并在该次登录响应中返回一次明文新密码。控制台会立即显示该密码，必须先妥善保存。也可以在控制台主动设置至少 14 位的新密码。
 
-Windows and Android expose experimental Gemini and Doubao `POST /v1/audio/transcriptions`. The client sends multipart form data with `model` and `file`; optional fields are `prompt`, `language` and `response_format=json|text`. The adapter uploads the file through the selected provider's visible website UI and asks the model to transcribe it. This is prompt-mediated transcription, not native ASR; Doubao's support for audio attachments is unverified against live accounts.
+轮换的是 WebUI 管理密码，不是 API Client Key。API Client Key 继续由服务端配置管理。
 
-Supported audio formats: WAV, MP3, OGG, FLAC, M4A/MP4, AAC and WEBM. Maximum file size is 20 MiB.
+## 其他约定
 
-Gemini and Doubao additionally expose experimental `POST /v1/audio/speech` with JSON `model`, `input`, optional `voice=default` and `response_format=wav`. The adapter asks Doubao to reproduce the input exactly, clicks its visible read-aloud control, captures the rendered Web Audio output and converts it to WAV. It refuses to synthesize if Doubao changes the text. These paths are not live-account verified. Other providers, microphone capture, audio translation and generated-audio streaming remain unsupported and return HTTP 501. Browser/OS TTS is not presented as provider-generated audio.
-
-## Conversation context and reset
-
-The provider website owns the active conversation context. The runtime reuses the selected website conversation between API requests; it does not create a new provider conversation for every API call. Separate API clients using the same provider instance therefore share that active conversation.
-
-The dashboard's **清理上下文并删除旧会话** action attempts to delete the active website conversation and create a verified blank one. The operation is irreversible. It only reports success after deletion and blank-state verification. If the page cannot uniquely identify or verify the conversation, the reset fails closed and blocks subsequent requests rather than reusing uncertain context.
-
-Windows attempts reset for ChatGPT, DeepSeek, Claude, Doubao, Gemini, Kimi and Qwen. Android uses its visible WebView reset flow. Both fail closed if the provider UI cannot uniquely identify the conversation or verify deletion and a blank new conversation.
-
-## Local access and security
-
-- Both runtimes bind to `127.0.0.1:3456` by default.
-- LAN access is an explicit opt-in. LAN mode uses HTTP without TLS and is intended only for a trusted private network.
-- Do not expose port 3456 through public port forwarding.
-- Windows protects its API key with DPAPI; Android protects its key with Android Keystore.
-- Provider cookies remain in the local browser profile or app-owned WebView cookie store.
-- The runtime does not bypass login, MFA, CAPTCHA, usage limits or provider access controls.
-
-## Compatibility boundary
-
-OpenAI compatibility describes the request/response envelope, not feature parity with official provider APIs. Model capabilities, account entitlements, website DOM, regional availability and service limits remain controlled by each provider. Query `GET /v1/capabilities` before using optional features.
+- 未知路由返回 OpenAI 风格 JSON 错误。
+- 请求体大小、上游并发、队列等待、连接/读取超时均由环境变量控制。
+- SSE 由网关透传，并添加 `X-Request-ID`。
+- 记忆检索默认关闭；调用方显式设置 `X-Memory-Recall: true` 才会注入相关记忆。
+- 记忆写入默认关闭；调用方显式设置 `X-Memory-Capture: true` 才会尝试保存用户轮次。
