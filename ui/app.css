@@ -114,3 +114,26 @@ body{background:radial-gradient(ellipse at 92% 0%,rgba(191,169,211,.13),transpar
  .sidebar nav{justify-content:center;align-items:stretch;gap:6px;width:100%;min-width:0}
  .sidebar nav .nav{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;white-space:nowrap}
 }
+
+
+/* Pure REST API console */
+.rest-shell{width:min(980px,calc(100% - 32px));margin:0 auto;padding:24px 0 64px}
+.rest-header,.rest-title{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+.rest-title{align-items:flex-start}
+.rest-title h1,.rest-panel h1{margin:0 0 8px}
+.rest-title p{margin:0;color:var(--muted,#777)}
+.rest-panel{margin:18px 0;padding:24px}
+.rest-panel>label{display:block;margin:14px 0 7px;font-weight:600}
+.rest-panel input,.rest-panel textarea{width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border:1px solid var(--border,#ddd);border-radius:12px;background:var(--surface,#fff);color:inherit;font:inherit}
+.rest-panel .button{margin-top:12px}
+.rest-panel .copy-line{display:flex;align-items:center;gap:10px}
+.rest-panel .copy-line code{flex:1;overflow-wrap:anywhere;padding:12px;border-radius:10px;background:var(--surface-muted,#f4f2f5)}
+.rest-title .button{flex-shrink:0}
+#login-panel{max-width:480px;margin:12vh auto 0}
+#login-panel .button{width:100%}
+#model-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#model-list .model-item{border:1px solid var(--border,#ddd);background:var(--surface,#fff);border-radius:10px;padding:9px 12px;color:inherit}
+#response-output{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
+.inline-check{display:flex!important;align-items:center;gap:8px;font-weight:400!important}
+.inline-check input{width:auto;margin:0}
+@media(max-width:600px){.rest-shell{width:min(100% - 20px,980px);padding-top:12px}.rest-panel{padding:18px}.rest-title{flex-wrap:wrap}.rest-title .button{width:100%}.rest-panel .copy-line{align-items:stretch;flex-direction:column}.rest-panel .copy-line .button{width:100%}}
