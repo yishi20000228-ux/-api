@@ -17,6 +17,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
+try:
+    from .admin_auth import initialize_auth_store, router as admin_auth_router
+except ImportError:  # Running app.py as the top-level Uvicorn module inside the container.
+    from admin_auth import initialize_auth_store, router as admin_auth_router
+
 LITELLM_BASE_URL = os.getenv("LITELLM_BASE_URL", "http://litellm:4000/v1").rstrip("/")
 API_HUB_KEY = os.getenv("API_HUB_KEY", "")
 LITELLM_MASTER_KEY = os.getenv("LITELLM_MASTER_KEY", "")
@@ -110,6 +115,7 @@ def metric_route(path: str) -> str:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    initialize_auth_store()
     # Keep slow model streams from consuming the connections reserved for memory and health traffic.
     timeout = httpx.Timeout(
         connect=15.0,
@@ -139,6 +145,9 @@ app = FastAPI(
     description="OpenAI-compatible proxy with optional, local memory retrieval.",
     lifespan=lifespan,
 )
+app.include_router(admin_auth_router)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
