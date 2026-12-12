@@ -103,7 +103,7 @@ def _issue_session(response: Response, request: Request) -> dict[str, str]:
     token = secrets.token_urlsafe(48)
     csrf = secrets.token_urlsafe(32)
     expires = int(time.time()) + SESSION_SECONDS
-    with _connect() as db:
+    with _database() as db:
         db.execute("DELETE FROM admin_sessions WHERE expires_at<=?", (int(time.time()),))
         db.execute(
             "INSERT INTO admin_sessions(token_hash,csrf_hash,expires_at) VALUES(?,?,?)",
@@ -121,7 +121,7 @@ def _session(request: Request, *, write: bool = False) -> sqlite3.Row:
         raise HTTPException(status_code=401, detail="Admin login required.")
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     now = int(time.time())
-    with _connect() as db:
+    with _database() as db:
         row = db.execute(
             "SELECT token_hash,csrf_hash,expires_at FROM admin_sessions WHERE token_hash=? AND expires_at>?",
             (token_hash, now),
@@ -139,7 +139,7 @@ def _session(request: Request, *, write: bool = False) -> sqlite3.Row:
 
 
 def _account() -> sqlite3.Row:
-    with _connect() as db:
+    with _database() as db:
         row = db.execute("SELECT password_salt,password_hash,changed_at FROM admin_account WHERE id=1").fetchone()
     if not row:
         raise HTTPException(status_code=503, detail="Admin auth store is not initialized.")
@@ -177,7 +177,7 @@ def login(body: LoginBody, request: Request, response: Response) -> dict[str, An
     if now - account["changed_at"] >= ROTATE_AFTER_SECONDS:
         rotated_password = _password()
         salt, digest = _hash_password(rotated_password)
-        with _connect() as db:
+        with _database() as db:
             db.execute(
                 "UPDATE admin_account SET password_salt=?,password_hash=?,changed_at=? WHERE id=1",
                 (salt, digest, now),
@@ -210,7 +210,7 @@ def rotate_password(body: RotateBody, request: Request, response: Response) -> d
     if hmac.compare_digest(body.current_password, body.new_password):
         raise HTTPException(status_code=400, detail="New password must differ from current password.")
     salt, digest = _hash_password(body.new_password)
-    with _connect() as db:
+    with _database() as db:
         db.execute(
             "UPDATE admin_account SET password_salt=?,password_hash=?,changed_at=? WHERE id=1",
             (salt, digest, int(time.time())),
@@ -223,7 +223,7 @@ def rotate_password(body: RotateBody, request: Request, response: Response) -> d
 @router.post("/logout")
 def logout(request: Request, response: Response) -> dict[str, bool]:
     row = _session(request, write=True)
-    with _connect() as db:
+    with _database() as db:
         db.execute("DELETE FROM admin_sessions WHERE token_hash=?", (row["token_hash"],))
     response.delete_cookie(SESSION_COOKIE, path="/")
     response.delete_cookie(CSRF_COOKIE, path="/")
