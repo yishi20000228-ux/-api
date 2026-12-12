@@ -772,7 +772,7 @@ public class ProviderSessionPlugin extends Plugin {
             final int status;
             try { status = probeLocalEndpoint("http://127.0.0.1:6081/vnc.html"); }
             catch (Exception error) { call.reject("Linux QQ 桌面尚未启动，请先启动桌面服务。", error); return; }
-            if (status < 200 || status >= 400) { call.reject("noVNC 桌面返回 HTTP " + status, null); return; }
+            if (status < 200 || status >= 400) { call.reject("noVNC 桌面返回 HTTP " + status); return; }
             getActivity().runOnUiThread(() -> {
                 try {
                     if (linuxDesktopDialog != null && linuxDesktopDialog.isShowing()) {
