@@ -1,43 +1,74 @@
-# AI API Hub
+# AI API Hub · REST API Service
 
-一个独立运行的 OpenAI 兼容 API 网关，分别提供 Windows 便携版和 Android 本机 APK。两端独立运行、独立保存网页登录态和 API Key，不需要另一台设备在线，也不依赖云中继。
+API Hub 是一个独立的 REST API 服务。它通过 LiteLLM 连接实际配置的模型上游，并提供 OpenAI 兼容接口；管理控制台只负责服务状态、模型列表和 API 调试。
 
-## 当前功能
+## 服务组成
 
-- **七家网页服务商文字适配：** ChatGPT、Claude、DeepSeek、豆包、Gemini、Kimi、Qwen。通过用户可见的官方网页和本机浏览器/WebView 会话工作。
-- **OpenAI 兼容接口：** `GET /v1/models`、`POST /v1/chat/completions`，支持 JSON 与 SSE；提供 `GET /v1/capabilities` 查询当前服务商能力。
-- **工具调用：** 支持 OpenAI `tools` / `tool_calls` 格式、常用 JSON Schema 校验和 `tool_choice`。这是 prompt-mediated emulation，不是服务商原生工具调用；由 API 客户端执行工具，再把结果回传。
-- **图片输入：** DeepSeek 为已实现路径；ChatGPT、Claude、Gemini、豆包、Kimi、Qwen 为实验性网页上传路径，必须观察到新附件预览才会发送。只接受 base64 data URL，不会下载远程图片。
-- **语音输入：** Gemini 提供实验性的 `POST /v1/audio/transcriptions`，通过网页文件上传并提示模型转写；不是原生音频 API。其他服务商明确返回 501。
-- **语音输出：** 模型语音生成、音频翻译和生成音频流尚未实现；相关接口明确返回 501，不使用浏览器 TTS 冒充模型语音。
-- **会话清理：** 控制台提供“清理上下文并删除旧会话”。只有能确认旧会话删除且新会话为空才报告成功；失败时阻止继续请求，避免旧上下文污染后续对话。
-- **本机安全：** Windows API Key 使用 DPAPI 保护；Android 使用 Android Keystore。网页登录 Cookie 保留在各自独立的浏览器配置文件/WebView 中，不上传到 API Hub 云端。
-- **局域网调用：** 默认仅监听本机回环地址。用户可显式开启可信局域网访问；不支持公网暴露，LAN 模式不提供 TLS。
+- **FastAPI Gateway**：统一认证、请求限制、并发控制、超时、SSE 转发、请求 ID 与 Prometheus 指标。
+- **LiteLLM**：管理真实模型供应商与模型路由。上游 API Key 只保存在服务端环境变量或受保护配置文件中。
+- **Memory Service（可选）**：独立的本地记忆检索服务；只有请求显式启用时才参与对话。
+- **WebUI**：管理员密码登录、会话鉴权、密码轮换、模型检查和真实 API 请求调试。
 
-## 快速开始
+本分支不包含 QQ、OneBot、AstrBot、SnowLuma、Linux QQ、Ubuntu/PRoot 桌面运行时或 Android 客户端代码。
 
-- Windows：下载 `api-hub-windows-standalone` ZIP，解压后运行 `install.cmd` 或 `start.cmd`。详见 [Windows 快速开始](docs/QUICKSTART-WINDOWS.md)。
-- Android：安装 APK，进入“网关连接”，选择服务商并完成官方网页登录，再启动本机 API。详见 [Android 快速开始](docs/QUICKSTART-ANDROID.md)。
+## 快速部署
 
-默认 Base URL：`http://127.0.0.1:3456/v1`。API Hub 自动生成本机 API Key；不需要填写上游 API Key。客户端使用标准 Bearer 鉴权。
+1. 安装 Docker Engine 与 Docker Compose。
+2. 复制 `.env.example` 为 `.env`，设置 `API_HUB_KEY`、`LITELLM_MASTER_KEY`、`MEMORY_API_KEY`，三个密钥必须互不相同且使用高熵随机值。
+3. 配置 `API_HUB_DATA_DIR`，并在该目录生成 `litellm.generated.yaml` 与 `models/`。
+4. 执行 `docker compose up -d --build`。
+5. 首次启动后，从网关数据卷读取一次性管理员初始密码：
 
-## 能力边界
+```bash
+docker compose exec chat-gateway cat /data/admin-bootstrap.txt
+```
 
-网页适配器依赖服务商当前网页结构、账号权限、地区可用性和服务商自身限额。页面更新或账号验证可能导致适配失败。实验性图片和 Gemini 转写尚未完成真实账号端到端验证，不能视为稳定能力。
+登录 WebUI 后可删除该文件。管理控制台默认位于 `http://127.0.0.1:8080`。
 
-工具调用是提示词模拟，不保证模型每次都返回可解析的函数调用。网页适配器不执行任意客户端工具代码。API Hub 不绕过登录、MFA、CAPTCHA、访问控制或服务商限额，也不承诺无限免费。
+## 管理认证与密码轮换
 
-完整能力矩阵见 [网页服务商能力说明](docs/WEB-PROVIDER-CAPABILITIES.md)，API 规范见 [API 文档](docs/API.md)。
+- WebUI 使用独立管理员密码，不使用 API Client Key 登录。
+- 首次启动自动生成高熵管理员密码，使用 scrypt 哈希保存；明文只写入权限为 `0600` 的一次性文件。
+- WebUI 登录后使用 HttpOnly、SameSite=Strict 会话 Cookie，并对写操作校验 CSRF Token。
+- 管理密码每 90 天自动轮换：到期后首次成功登录会生成新密码，只在该次登录响应中显示一次；其他会话全部失效。
+- 管理员也可以在控制台主动轮换密码。密码轮换不会改变 API Client Key。
+- 管理认证数据库保存在持久化数据卷中；不要删除数据卷，否则会重新初始化管理员账户。
 
-## 参考项目
+## REST API
 
-- LiteLLM：https://github.com/BerriAI/litellm
-- Ollama：https://github.com/ollama/ollama
-- Bifrost：https://github.com/maximhq/bifrost
-- PDiTO LLM Gateway：https://github.com/PDiTO/llm-gateway
-- tanxena llmgw：https://github.com/tanxena/llmgw
+默认网关地址：`http://127.0.0.1:4010`。
 
-本项目代码采用 MIT License；第三方组件保留各自许可证。
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | 服务与上游健康状态 |
+| GET | `/v1/models` | 获取实际可用模型 |
+| POST | `/v1/chat/completions` | OpenAI 兼容对话，支持 JSON / SSE |
+| GET/POST/PUT/PATCH/DELETE | `/v1/{path}` | 受认证保护的 LiteLLM API 代理 |
+| GET/POST/PUT/PATCH/DELETE | `/memory/{path}` | 可选记忆服务代理 |
+| GET | `/metrics` | Prometheus 指标（需 API Key） |
+| GET | `/admin/auth/status` | WebUI 登录状态 |
+| POST | `/admin/auth/login` | 管理员登录 |
+| GET | `/admin/auth/me` | 当前管理会话 |
+| POST | `/admin/auth/rotate` | 主动轮换管理密码 |
+| POST | `/admin/auth/logout` | 退出管理会话 |
 
+标准 API 使用：
 
-- [Android PRoot research](docs/ANDROID-PROOT-QQ-RESEARCH.md): verified upstream PRoot, Ubuntu bootstrap and SnowLuma ARM64 integration findings.
+```http
+Authorization: Bearer <API_HUB_KEY>
+```
+
+API Client Key、WebUI 管理密码、LiteLLM master key 和 Memory service key 相互独立。不要将管理密码或内部 master key 放入第三方客户端。
+
+## 网络安全
+
+- 默认只绑定 `127.0.0.1`。如需局域网访问，应使用可信网络、HTTPS 反向代理和防火墙白名单。
+- 不要将 API、WebUI、数据库或 Docker 管理端口直接暴露到公网。
+- 不提供 CAPTCHA、MFA、限流或第三方访问控制绕过。
+- 真实上游未配置或不可用时返回明确错误，不使用 mock 响应伪装成功。
+
+## 文档
+
+- [REST API 规范](docs/API.md)
+- [架构说明](docs/ARCHITECTURE.md)
+- [Windows 部署说明](docs/QUICKSTART-WINDOWS.md)
