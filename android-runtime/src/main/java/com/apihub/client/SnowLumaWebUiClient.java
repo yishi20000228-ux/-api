@@ -295,7 +295,7 @@ public final class SnowLumaWebUiClient {
             // Do not consume a trailing partial line. The logger may have
             // written "initial credentials" in multiple writes; retaining
             // that fragment lets the next poll match the completed line.
-            int completeLength = tail.lastIndexOf('\\n') + 1;
+            int completeLength = tail.lastIndexOf('\n') + 1;
             if (completeLength > 0) writeOffset(context, offset + completeLength);
             return "";
         }
