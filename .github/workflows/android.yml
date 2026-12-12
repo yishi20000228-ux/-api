@@ -121,6 +121,16 @@ jobs:
         run: python scripts/build_android_proot_runtime.py
       - name: Install Android provider session transport
         run: python scripts/install_android_runtime.py
+      - name: Verify packaged PRoot ELF dependencies
+        run: |
+          test -s android/app/src/main/jniLibs/arm64-v8a/libapi_hub_proot.so
+          test -s android/app/src/main/jniLibs/arm64-v8a/libtalloc.so
+          test -s android/app/src/main/jniLibs/arm64-v8a/libandroid-shmem.so
+          ! find android/app/src/main/jniLibs/arm64-v8a -maxdepth 1 -name 'libtalloc.so.*' | grep .
+          readelf -d android/app/src/main/jniLibs/arm64-v8a/libapi_hub_proot.so | tee /tmp/proot-dynamic.txt
+          grep -F 'Shared library: [libtalloc.so]' /tmp/proot-dynamic.txt
+          ! grep -F 'libtalloc.so.2' /tmp/proot-dynamic.txt
+          grep -F 'api-hub-proot-runtime-v2' android-runtime/src/main/java/com/apihub/client/AstrBotRuntimeService.java
       - name: Sync web assets
         run: npx cap sync android
       - uses: gradle/actions/setup-gradle@v6.4.1
