@@ -666,7 +666,8 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
           if (sync.consentRequired) {
             consentPending = true;
             $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
-            $("#qq-snowluma-consent").textContent = "查看并确认 SnowLuma 协议";\n            $("#qq-snowluma-consent").hidden = false;
+            $("#qq-snowluma-consent").textContent = "查看并确认 SnowLuma 协议";
+            $("#qq-snowluma-consent").hidden = false;
             message.textContent = sync.message + " 请阅读协议后在下方确认；未确认前不会启用协议端。";
             break;
           }
