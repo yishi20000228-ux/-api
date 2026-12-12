@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-DATA_DIR = Path(os.getenv("API_HUB_DATA_DIR", "/tmp/api-hub-data"))
+DATA_DIR = Path(os.getenv("API_HUB_DATA_DIR", str(Path.home() / ".local" / "share" / "api-hub")))
 DB_PATH = Path(os.getenv("ADMIN_AUTH_DB", str(DATA_DIR / "admin-auth.sqlite3")))
 BOOTSTRAP_FILE = Path(os.getenv("ADMIN_BOOTSTRAP_FILE", str(DATA_DIR / "admin-bootstrap.txt")))
 SESSION_COOKIE = "api_hub_admin"
