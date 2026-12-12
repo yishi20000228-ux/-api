@@ -33,8 +33,8 @@ shutil.copytree(runtime_assets, target_assets)
 # Package PRoot and its loader as native libraries so PackageManager extracts
 # them into nativeLibraryDir (apk_data_file), the supported executable location.
 jni_root = Path("android/app/src/main/jniLibs/arm64-v8a")
-if jni_root.parent.exists():
-    shutil.rmtree(jni_root.parent)
+if jni_root.exists():
+    shutil.rmtree(jni_root)
 jni_root.mkdir(parents=True, exist_ok=True)
 shutil.copy2(runtime_assets / "proot", jni_root / "libapi_hub_proot.so")
 shutil.copy2(runtime_assets / "loader", jni_root / "libapi_hub_proot_loader.so")
