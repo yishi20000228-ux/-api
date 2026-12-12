@@ -78,11 +78,12 @@ public final class SnowLumaWebUiClient {
                 // If the server rejected the change, discard only that candidate
                 // and retry the last committed credential. Never guess or bypass
                 // SnowLuma's authentication/TOTP/rate-limit checks.
-                if (pendingPassword.isEmpty() || !isUnauthorized(pendingFailure) || storedPassword.isEmpty()) {
+                String fallbackPassword = !storedPassword.isEmpty() ? storedPassword : freshPassword;
+                if (pendingPassword.isEmpty() || !isUnauthorized(pendingFailure) || fallbackPassword.isEmpty()) {
                     throw pendingFailure;
                 }
                 clearPendingPassword(context);
-                password = storedPassword;
+                password = fallbackPassword;
                 login = login(base, password);
             }
             if (!login.optBoolean("success")) {
