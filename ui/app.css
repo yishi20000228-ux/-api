@@ -68,7 +68,8 @@ body{background:radial-gradient(ellipse at 92% 0%,rgba(191,169,211,.13),transpar
 #page-qq #qq-snowluma-start,
 #page-qq #qq-snowluma-stop,
 #page-qq #qq-open-personal,
-#page-qq #qq-protocol-port{display:none!important}\n#page-qq label:has(#qq-protocol-port){display:none!important}
+#page-qq #qq-protocol-port{display:none!important}
+#page-qq label:has(#qq-protocol-port){display:none!important}
 #page-qq #qq-one-click-start{min-width:150px;min-height:44px;font-weight:700;letter-spacing:.04em}
 #page-qq .card-head{align-items:center}
 #page-qq .qq-account-copy b{font-size:15px;color:#4d4057}
