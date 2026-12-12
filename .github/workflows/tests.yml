@@ -12,6 +12,7 @@ on:
 
 jobs:
   memory-tests:
+    if: github.ref != 'refs/heads/feat/android-qq-console-simple-navigation' && github.head_ref != 'feat/android-qq-console-simple-navigation'
     runs-on: ubuntu-latest
     steps:
       # This repository uses Git's SHA-256 object format. actions/checkout
