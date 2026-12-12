@@ -107,3 +107,10 @@ body{background:radial-gradient(ellipse at 92% 0%,rgba(191,169,211,.13),transpar
 #page-qq .qq-advanced #qq-protocol-port{display:block!important;width:100%;max-width:180px;margin-top:6px}
 #page-qq .qq-advanced>.onebot-setup{padding:12px;border:1px solid #ece4ef;border-top:0;border-radius:0 0 11px 11px;background:#fffdfb;margin:0}
 #page-qq .qq-advanced>.onebot-setup .onebot-endpoint{align-items:center}
+
+
+/* Center the mobile bottom navigation items evenly, including the active QQ Tavern tab. */
+@media(max-width:800px){
+ .sidebar nav{justify-content:center;align-items:stretch;gap:6px;width:100%;min-width:0}
+ .sidebar nav .nav{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;white-space:nowrap}
+}
