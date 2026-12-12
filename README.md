@@ -23,7 +23,7 @@ API Hub 是一个独立的 REST API 服务。它通过 LiteLLM 连接实际配�
 docker compose exec chat-gateway cat /data/admin-bootstrap.txt
 ```
 
-登录 WebUI 后可删除该文件。管理控制台默认位于 `http://127.0.0.1:8080`。
+首次成功登录后该文件会自动删除。管理控制台默认位于 `http://127.0.0.1:8080`。
 
 ## 管理认证与密码轮换
 
