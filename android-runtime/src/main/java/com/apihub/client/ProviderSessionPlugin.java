@@ -269,8 +269,14 @@ public class ProviderSessionPlugin extends Plugin {
                     String marker = "aiocqhttp(OneBot v11) 适配器已连接";
                     int markerIndex = tail.lastIndexOf(marker);
                     int closedIndex = tail.lastIndexOf("aiocqhttp 适配器已被关闭");
-                    onebotConnected = markerIndex >= 0 && markerIndex > closedIndex;
-                    int relevantIndex = onebotConnected ? markerIndex : closedIndex;
+                    int currentRunIndex = tail.lastIndexOf("API_HUB_ASTRBOT_STARTING");
+                    // Ignore a connection marker left by a previous process run.
+                    // A live TCP listener alone is not proof of an active OneBot client.
+                    onebotConnected = AstrBotRuntimeService.isRunning()
+                        && currentRunIndex >= 0
+                        && markerIndex > currentRunIndex
+                        && markerIndex > closedIndex;
+                    int relevantIndex = onebotConnected ? markerIndex : Math.max(currentRunIndex, closedIndex);
                     if (relevantIndex >= 0) {
                         int lineStart = tail.lastIndexOf('\n', relevantIndex);
                         int lineEnd = tail.indexOf('\n', relevantIndex);
