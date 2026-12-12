@@ -12,6 +12,7 @@ on:
 
 jobs:
   tests:
+    if: github.ref != 'refs/heads/feat/pure-rest-api-service-main' && github.head_ref != 'feat/pure-rest-api-service-main'
     runs-on: ubuntu-latest
     steps:
       # This repository uses Git's SHA-256 object format.

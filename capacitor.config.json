@@ -1,8 +1,0 @@
-{
-  "appId": "com.apihub.client",
-  "appName": "API Hub",
-  "webDir": "ui",
-  "server": {
-    "androidScheme": "http"
-  }
-}

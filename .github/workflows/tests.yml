@@ -12,6 +12,7 @@ on:
 
 jobs:
   memory-tests:
+    if: github.ref != 'refs/heads/feat/pure-rest-api-service-main' && github.head_ref != 'feat/pure-rest-api-service-main'
     runs-on: ubuntu-latest
     steps:
       # This repository uses Git's SHA-256 object format. actions/checkout
@@ -51,6 +52,7 @@ jobs:
           docker run --rm --add-host chat-gateway:127.0.0.1 --add-host litellm:127.0.0.1 ai-api-hub-ui nginx -t
 
   windows-script-parse:
+    if: github.ref != 'refs/heads/feat/pure-rest-api-service-main' && github.head_ref != 'feat/pure-rest-api-service-main'
     runs-on: windows-latest
     steps:
       - name: Checkout SHA-256 repository

@@ -4,10 +4,12 @@ import json
 import os
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
-ENV_FILE = ROOT / ".env"
-OUTPUT = ROOT / "config" / "litellm.generated.yaml"
+ENV_FILE = Path(os.getenv("API_HUB_ENV_FILE", ROOT / ".env"))
+DATA_DIR = Path(os.getenv("API_HUB_DATA_DIR", ROOT))
+OUTPUT = DATA_DIR / "litellm.generated.yaml" if os.getenv("API_HUB_DATA_DIR") else ROOT / "config" / "litellm.generated.yaml"
 
 
 def load_env_file() -> None:
@@ -36,10 +38,11 @@ def main() -> int:
         return 2
 
     lines = [
-        "# Generated from standalone provider settings in .env.",
+        "# Generated from official OpenAI-compatible provider settings in .env.",
         "# Do not edit by hand; run scripts/start.ps1 to refresh.",
         "model_list:",
     ]
+    aliases: set[str] = set()
     count = 0
     for index in range(1, 9):
         prefix = f"PROVIDER_{index}_"
@@ -52,6 +55,14 @@ def main() -> int:
         if not (base_url and api_key and model):
             print(f"{prefix}BASE_URL, {prefix}API_KEY and {prefix}MODEL must all be set together.", file=sys.stderr)
             return 3
+        parsed = urlparse(base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
+            print(f"{prefix}BASE_URL must be an absolute HTTP(S) URL without embedded credentials.", file=sys.stderr)
+            return 3
+        if alias in aliases:
+            print(f"Duplicate model alias: {alias}", file=sys.stderr)
+            return 3
+        aliases.add(alias)
         lines.extend([
             f"  - model_name: {yaml_string(alias)}",
             "    litellm_params:",
@@ -65,6 +76,9 @@ def main() -> int:
     local_enabled = os.getenv("ENABLE_LOCAL_MODEL", "false").strip().lower() in {"1", "true", "yes"}
     if local_enabled:
         local_model = os.getenv("LOCAL_MODEL_NAME", "qwen2.5:3b").strip() or "qwen2.5:3b"
+        if "local-qwen" in aliases:
+            print("Model alias 'local-qwen' is reserved for the optional local model.", file=sys.stderr)
+            return 3
         lines.extend([
             "  - model_name: local-qwen",
             "    litellm_params:",
@@ -75,7 +89,7 @@ def main() -> int:
         count += 1
 
     if count == 0:
-        print("No provider configured. Add PROVIDER_n_BASE_URL, PROVIDER_n_API_KEY and PROVIDER_n_MODEL, or enable ENABLE_LOCAL_MODEL.", file=sys.stderr)
+        print("No model configured. Set at least one complete PROVIDER_n_* group or enable ENABLE_LOCAL_MODEL.", file=sys.stderr)
         return 4
 
     lines.extend([
@@ -94,7 +108,7 @@ def main() -> int:
     ])
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Generated {count} independent model route(s) in {OUTPUT.relative_to(ROOT)}.")
+    print(f"Generated {count} model route(s) in {OUTPUT}.")
     return 0
 
 
