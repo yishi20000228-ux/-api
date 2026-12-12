@@ -123,7 +123,7 @@ async function copyText(value, button) {
 function setPage(name) {
   document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === "page-" + name));
   document.querySelectorAll(".nav").forEach((button) => button.classList.toggle("active", button.dataset.page === name));
-  $("#page-title").textContent = name === "settings" ? "网关连接" : name === "qq" ? "QQ" : "概览与接口";
+  $("#page-title").textContent = name === "settings" ? "网关连接" : name === "qq" ? "QQ 酒馆" : "概览与接口";
   if (name === "console") refreshDashboard();
 }
 document.querySelectorAll(".nav").forEach((button) => button.addEventListener("click", () => setPage(button.dataset.page)));
@@ -515,7 +515,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
     return;
   }
   button.disabled = true;
-  button.textContent = "正在准备…";
+  button.textContent = "正在启动…";
   const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
   try {
     if (plugin.astrBotRuntimeStatus && plugin.startAstrBotRuntime && plugin.qqConsoleStatus) {
@@ -524,8 +524,17 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
         if (!plugin.installUbuntuRuntime) throw new Error("当前版本缺少 Ubuntu 自动安装能力，请更新 API Hub。");
         message.textContent = "首次使用：正在安装 Ubuntu ARM64 运行环境…";
         await plugin.installUbuntuRuntime();
-        runtime = await plugin.astrBotRuntimeStatus();
-        if (!runtime.ubuntuAvailable) throw new Error("Ubuntu 安装后未检测到 rootfs，请查看运行日志。");
+        let ubuntuReady = false;
+        for (let n = 0; n < 900; n++) {
+          await wait(1000);
+          runtime = await plugin.astrBotRuntimeStatus();
+          if (runtime.ubuntuAvailable) { ubuntuReady = true; break; }
+          if (n % 8 === 0) message.textContent = "Ubuntu ARM64 正在下载、校验并解压…";
+        }
+        if (!ubuntuReady) {
+          const log = await plugin.readAstrBotRuntimeLog?.().catch(() => null);
+          throw new Error(log?.text?.split("\n").slice(-12).join("\n") || "Ubuntu 安装超时或 rootfs 未就绪。");
+        }
       }
       if (!runtime.astrbotAvailable) {
         if (!plugin.installAstrBotRuntime) throw new Error("当前版本缺少 AstrBot 自动安装能力，请更新 API Hub。");
@@ -694,7 +703,7 @@ $("#qq-one-click-start")?.addEventListener("click", async () => {
     await refreshSnowLumaRuntimeStatus();
   } catch (error) {
     message.textContent = error.message || "启动 QQ 扫码桌面失败";
-  } finally { button.disabled = false; button.textContent = "QQ 酒馆"; }
+  } finally { button.disabled = false; button.textContent = "启动 QQ 酒馆 · 扫码登录"; }
 });
 $("#qq-linux-desktop-install")?.addEventListener("click", async () => {
   const plugin = providerPlugin();
