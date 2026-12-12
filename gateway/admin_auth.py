@@ -19,6 +19,7 @@ SESSION_COOKIE = "api_hub_admin"
 CSRF_COOKIE = "api_hub_csrf"
 SESSION_SECONDS = 12 * 60 * 60
 ROTATE_AFTER_SECONDS = 90 * 24 * 60 * 60
+COOKIE_SECURE = os.getenv("ADMIN_COOKIE_SECURE", "false").strip().lower() in {"1", "true", "yes"}
 PASSWORD_MIN_LENGTH = 14
 router = APIRouter(prefix="/admin/auth", tags=["admin-auth"])
 
@@ -43,7 +44,7 @@ def _connect() -> sqlite3.Connection:
 
 def _hash_password(password: str, salt: bytes | None = None) -> tuple[str, str]:
     salt = salt or secrets.token_bytes(16)
-    derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**15, r=8, p=1, dklen=64)
+    derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**15, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=64)
     return salt.hex(), derived.hex()
 
 
@@ -89,11 +90,12 @@ def _issue_session(response: Response, request: Request) -> dict[str, str]:
     csrf = secrets.token_urlsafe(32)
     expires = int(time.time()) + SESSION_SECONDS
     with _connect() as db:
+        db.execute("DELETE FROM admin_sessions WHERE expires_at<=?", (int(time.time()),))
         db.execute(
             "INSERT INTO admin_sessions(token_hash,csrf_hash,expires_at) VALUES(?,?,?)",
             (hashlib.sha256(token.encode()).hexdigest(), hashlib.sha256(csrf.encode()).hexdigest(), expires),
         )
-    secure = request.url.scheme == "https"
+    secure = COOKIE_SECURE or request.url.scheme == "https"
     response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_SECONDS, httponly=True, secure=secure, samesite="strict", path="/")
     response.set_cookie(CSRF_COOKIE, csrf, max_age=SESSION_SECONDS, httponly=False, secure=secure, samesite="strict", path="/")
     return {"csrf_token": csrf, "expires_at": str(expires)}
