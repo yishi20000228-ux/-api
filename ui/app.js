@@ -123,7 +123,7 @@ async function copyText(value, button) {
 function setPage(name) {
   document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === "page-" + name));
   document.querySelectorAll(".nav").forEach((button) => button.classList.toggle("active", button.dataset.page === name));
-  $("#page-title").textContent = name === "settings" ? "网关连接" : "API 控制台";
+  $("#page-title").textContent = name === "settings" ? "网关连接" : name === "qq" ? "QQ 酒馆" : "概览与接口";
   if (name === "console") refreshDashboard();
 }
 document.querySelectorAll(".nav").forEach((button) => button.addEventListener("click", () => setPage(button.dataset.page)));
@@ -488,3 +488,542 @@ loadSecureKey().then(async () => {
   await refreshLanAccess();
   await runDiagnostics();
 }).catch((error) => { status(error.message || "初始化失败"); });
+
+const androidAstrBotNote = $("#astrbot-android-runtime-note");
+if (isNative() && androidAstrBotNote) androidAstrBotNote.hidden = false;
+if (!isNative()) {
+  ["#qq-snowluma-install", "#qq-snowluma-start", "#qq-snowluma-stop"].forEach((selector) => {
+    const control = $(selector);
+    if (control) control.hidden = true;
+  });
+}
+$("#onebot-copy-url")?.addEventListener("click", async () => {
+  const value = $("#onebot-ws-url")?.textContent?.trim() || "ws://127.0.0.1:6199/ws";
+  try {
+    await navigator.clipboard.writeText(value);
+    $("#qq-message").textContent = "OneBot 反向 WebSocket 地址已复制。";
+  } catch {
+    $("#qq-message").textContent = "请手动复制地址：" + value;
+  }
+});
+$("#qq-one-click-start")?.addEventListener("click", async () => {
+  const button = $("#qq-one-click-start");
+  const plugin = providerPlugin();
+  const message = $("#qq-message");
+  if (!isNative() || !plugin?.linuxQQDesktopStatus || !plugin?.openLinuxQQDesktop) {
+    message.textContent = "Linux QQ 桌面需要在 API Hub Android App 中运行。";
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "正在启动…";
+  const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  try {
+    if (plugin.astrBotRuntimeStatus && plugin.startAstrBotRuntime && plugin.qqConsoleStatus) {
+      let runtime = await plugin.astrBotRuntimeStatus();
+      if (!runtime.ubuntuAvailable) {
+        if (!plugin.installUbuntuRuntime) throw new Error("当前版本缺少 Ubuntu 自动安装能力，请更新 API Hub。");
+        message.textContent = "首次使用：正在安装 Ubuntu ARM64 运行环境…";
+        await plugin.installUbuntuRuntime();
+        let ubuntuReady = false;
+        for (let n = 0; n < 900; n++) {
+          await wait(1000);
+          runtime = await plugin.astrBotRuntimeStatus();
+          if (runtime.ubuntuAvailable) { ubuntuReady = true; break; }
+          if (n % 8 === 0) message.textContent = "Ubuntu ARM64 正在下载、校验并解压…";
+        }
+        if (!ubuntuReady) {
+          const log = await plugin.readAstrBotRuntimeLog?.().catch(() => null);
+          throw new Error(log?.text?.split("\n").slice(-12).join("\n") || "Ubuntu 安装超时或 rootfs 未就绪。");
+        }
+      }
+      if (!runtime.astrbotAvailable) {
+        if (!plugin.installAstrBotRuntime) throw new Error("当前版本缺少 AstrBot 自动安装能力，请更新 API Hub。");
+        message.textContent = "正在自动安装 AstrBot 及其运行依赖…";
+        await plugin.installAstrBotRuntime();
+        let installed = false;
+        for (let n = 0; n < 1800; n++) {
+          await wait(1000);
+          runtime = await plugin.astrBotRuntimeStatus();
+          if (!runtime.installing && runtime.astrbotAvailable) { installed = true; break; }
+          if (!runtime.installing && !runtime.astrbotAvailable) {
+            const log = await plugin.readAstrBotRuntimeLog?.().catch(() => null);
+            throw new Error(log?.text?.split("\n").slice(-12).join("\n") || "AstrBot 自动安装失败。");
+          }
+        }
+        if (!installed) throw new Error("AstrBot 安装超时，请查看本机日志。");
+      }
+      message.textContent = "正在启动 QQ 酒馆服务并准备扫码窗口…";
+      await plugin.startAstrBotRuntime();
+      let ready = false;
+      for (let i = 0; i < 90; i++) {
+        await wait(1000);
+        const status = await plugin.qqConsoleStatus();
+        if (status.available && status.onebotListener) { ready = true; break; }
+      }
+      if (!ready) throw new Error("AstrBot 未能在 90 秒内启动 OneBot 6199 服务。请查看 AstrBot 日志。");
+    }
+    let state = await plugin.linuxQQDesktopStatus();
+    if (!state.ubuntuAvailable) throw new Error("请先完成 Ubuntu 与 PRoot 初始化。");
+    if (!state.qqInstalled || !state.desktopReady) {
+      message.textContent = "首次准备：正在从腾讯官方源下载 Linux QQ，并安装桌面依赖。安装包约 208 MB，请保持网络连接。";
+      await plugin.installLinuxQQDesktop();
+      let done = false;
+      for (let i = 0; i < 360; i++) {
+        await wait(2000);
+        state = await plugin.linuxQQDesktopStatus();
+        if (!state.installing && state.qqInstalled && state.desktopReady) { done = true; break; }
+        if (!state.installing && (!state.qqInstalled || !state.desktopReady)) {
+          const log = await plugin.readLinuxQQDesktopLog().catch(() => null);
+          throw new Error(log?.log?.split("\n").slice(-8).join("\n") || "桌面与 QQ 安装失败。");
+        }
+      }
+      if (!done) throw new Error("安装超过 12 分钟仍未完成。可查看本机安装日志后重试。");
+    }
+    let protocolState = await plugin.snowLumaRuntimeStatus();
+    if (protocolState.installing) {
+      message.textContent = "检测到 SnowLuma 正在安装，等待当前安装完成…";
+      for (let i = 0; i < 600; i++) {
+        await wait(1000);
+        protocolState = await plugin.snowLumaRuntimeStatus();
+        if (!protocolState.installing) break;
+      }
+      if (protocolState.installing || !protocolState.installed) throw new Error("SnowLuma 当前安装未能完成，请查看本机日志。");
+    }
+    if (!protocolState.installed || !state.compatProfileAvailable) {
+      if (protocolState.running) {
+        await plugin.stopSnowLumaRuntime();
+        for (let i = 0; i < 10; i++) {
+          await wait(500);
+          protocolState = await plugin.snowLumaRuntimeStatus();
+          if (!protocolState.running) break;
+        }
+      }
+      message.textContent = "正在准备 SnowLuma ARM64 协议端、Node.js，并配置 QQ 原生兼容启动文件…";
+      await plugin.installSnowLumaRuntime();
+      let installed = false;
+      for (let i = 0; i < 600; i++) {
+        await wait(1000);
+        protocolState = await plugin.snowLumaRuntimeStatus();
+        if (!protocolState.installing && protocolState.installed) { installed = true; break; }
+        if (!protocolState.installing && !protocolState.installed) {
+          const log = await plugin.readSnowLumaRuntimeLog().catch(() => null);
+          throw new Error(log?.text?.split("\n").slice(-10).join("\n") || "SnowLuma 安装或原生兼容配置失败。");
+        }
+      }
+      if (!installed) throw new Error("SnowLuma 安装超过 10 分钟仍未完成。");
+    }
+    state = await plugin.linuxQQDesktopStatus();
+    if (!state.compatProfileAvailable) throw new Error("SnowLuma 已安装，但未生成 QQ 兼容启动配置。请查看 SnowLuma 日志。");
+    if (!state.desktopRunning) await plugin.startLinuxDesktop();
+    let desktopReady = false;
+    for (let i = 0; i < 30; i++) {
+      await wait(700);
+      try { await plugin.openLinuxQQDesktop(); desktopReady = true; break; }
+      catch (_) {}
+    }
+    if (!desktopReady) throw new Error("noVNC 桌面未能在 21 秒内就绪。");
+    if (state.compatProfileAvailable && plugin.snowLumaRuntimeStatus && plugin.startSnowLumaRuntime) {
+      let protocol = await plugin.snowLumaRuntimeStatus();
+      if (!protocol.installed) throw new Error("SnowLuma 尚未安装，无法启动个人 QQ 协议桥。");
+      if (!protocol.running) {
+        message.textContent = "正在启动 SnowLuma 个人 QQ 协议端…";
+        await plugin.startSnowLumaRuntime();
+      }
+      let protocolReady = false;
+      for (let i = 0; i < 45; i++) {
+        await wait(1000);
+        protocol = await plugin.snowLumaRuntimeStatus();
+        if (protocol.running) {
+          try {
+            const webui = await plugin.personalQQStatus({ port: protocol.webUiPort || 5099 });
+            if (webui.available) { protocolReady = true; break; }
+          } catch {}
+        }
+      }
+      if (!protocolReady) throw new Error("SnowLuma 未能在 45 秒内启动。请查看协议端日志。");
+      await plugin.startLinuxQQ();
+      $("#qq-status").textContent = "等待 QQ 扫码";
+      message.textContent = "QQ 酒馆扫码窗口已打开。请用手机 QQ 扫码；账号发现与 OneBot 配置会在登录后自动进行。";
+      if (plugin.syncSnowLumaOneBot) {
+        let linked = false;
+        let consentPending = false;
+        for (let attempt = 0; attempt < 180; attempt++) {
+          await wait(2000);
+          let sync;
+          try {
+            sync = await plugin.syncSnowLumaOneBot({
+              port: protocol.webUiPort || 5099,
+              wsUrl: "ws://127.0.0.1:6199/ws"
+            });
+          } catch (error) {
+            const detail = error?.message || "";
+            if (detail.includes("初始 WebUI 密码") || detail.includes("启动日志发现")) {
+              if (attempt % 5 === 0) message.textContent = "SnowLuma WebUI 已启动，正在等待初始凭据写入本机日志…";
+              continue;
+            }
+            throw error;
+          }
+          if (sync.consentRequired) {
+            consentPending = true;
+            $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
+            $("#qq-snowluma-consent").textContent = "查看并确认 SnowLuma 协议";
+            $("#qq-snowluma-consent").hidden = false;
+            message.textContent = sync.message + " 请阅读协议后在下方确认；未确认前不会启用协议端。";
+            break;
+          }
+          if (sync.waitingForQrLogin) {
+            if (attempt % 5 === 0) message.textContent = "正在等待 QQ 扫码登录…检测到登录后会自动配置 OneBot。";
+            continue;
+          }
+          if (sync.ok) {
+            message.textContent = sync.message + " 正在等待 AstrBot 确认真实适配器连接…";
+            let connected = false;
+            for (let check = 0; check < 30; check++) {
+              await wait(2000);
+              const live = await plugin.qqConsoleStatus();
+              if (live.onebotConnected) { connected = true; break; }
+            }
+            linked = connected;
+            message.textContent = connected
+              ? "QQ 账号已发现，OneBot 配置已热重载，AstrBot 已确认适配器连接。最后请实际发送一条私聊，确认消息往返。"
+              : "QQ 账号已发现，OneBot 配置已保存，但 AstrBot 尚未确认适配器连接。请查看 AstrBot 与 SnowLuma 日志。";
+            break;
+          }
+          if (sync.message) message.textContent = sync.message;
+          break;
+        }
+        if (!linked && !consentPending) {
+          message.textContent += " 若扫码已完成但尚未自动接入，请点击“检查连接”。";
+        }
+      }
+    } else {
+      message.textContent = "QQ 扫码桌面已打开，但没有检测到 SnowLuma 兼容启动配置；OneBot 桥接尚未启动。";
+      throw new Error("SnowLuma 兼容启动配置缺失，已停止后续 QQ 启动，避免只登录原版 QQ。");
+    }
+    await refreshAstrBotRuntimeStatus();
+    await refreshSnowLumaRuntimeStatus();
+  } catch (error) {
+    message.textContent = error.message || "启动 QQ 扫码桌面失败";
+  } finally { button.disabled = false; button.textContent = "启动 QQ 酒馆 · 扫码登录"; }
+});
+$("#qq-linux-desktop-install")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  const message = $("#qq-message");
+  if (!isNative() || !plugin?.installLinuxQQDesktop) { message.textContent = "请在 Android App 中安装桌面。"; return; }
+  try {
+    const state = await plugin.linuxQQDesktopStatus();
+    if (!state.ubuntuAvailable) throw new Error("请先安装 Ubuntu。");
+    if (state.qqInstalled && state.desktopReady) { message.textContent = "Linux QQ 与桌面依赖已安装。"; return; }
+    await plugin.installLinuxQQDesktop();
+    message.textContent = "已开始安装桌面依赖与腾讯官方 Linux QQ。请稍后查看状态或日志。";
+  } catch (error) { message.textContent = error.message || "安装失败"; }
+});
+$("#qq-linux-desktop-log")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  try {
+    const result = await plugin.readLinuxQQDesktopLog();
+    $("#qq-runtime-log").textContent = result.log || "暂无 Linux QQ 桌面日志。";
+    $("#qq-message").textContent = "已读取本机 Linux QQ 桌面日志。";
+  } catch (error) { $("#qq-message").textContent = error.message || "读取日志失败"; }
+});
+$("#qq-linux-desktop-stop")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  try {
+    await plugin.stopLinuxQQDesktop();
+    $("#qq-status").textContent = "桌面已停止";
+    $("#qq-message").textContent = "已请求停止 Linux QQ 与桌面。";
+  } catch (error) { $("#qq-message").textContent = error.message || "停止失败"; }
+});
+$("#qq-open-personal")?.addEventListener("click", async () => {
+  const button = $("#qq-open-personal");
+  const message = $("#qq-message");
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin?.openPersonalQQConsole) {
+    message.textContent = "个人 QQ 协议端内嵌窗口需要在 API Hub Android App 中运行。";
+    return;
+  }
+  button.disabled = true;
+  message.textContent = "正在检查本机个人 QQ 协议端（127.0.0.1:5099）…";
+  try {
+    const port = Number($("#qq-protocol-port")?.value || 5099);
+    await plugin.openPersonalQQConsole({ port });
+    $("#qq-protocol-area")?.classList.add("active");
+    $("#qq-status").textContent = "个人 QQ 协议端已打开";
+    message.textContent = "协议端 WebUI 已打开。只有完成 QQ 原生客户端接入后，才会出现实际扫码登录流程。登录态由协议端本机保存。";
+  } catch (error) {
+    message.textContent = error.message || "无法打开个人 QQ 协议端";
+    $("#qq-status").textContent = "未连接";
+  } finally { button.disabled = false; }
+});
+$("#qq-open-console")?.addEventListener("click", async () => {
+  const button = $("#qq-open-console");
+  const message = $("#qq-message");
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin?.openQQConsole) {
+    message.textContent = "AstrBot 内嵌控制台需要在 API Hub Android App 中运行。";
+    return;
+  }
+  button.disabled = true;
+  message.textContent = "正在检查并打开本机 AstrBot 控制台…";
+  try {
+    await plugin.openQQConsole();
+    $("#qq-status").textContent = "控制台已打开";
+    message.textContent = "已在 API Hub 内打开本机 AstrBot 控制台。请创建 OneBot v11 平台，再让个人 QQ 协议端连接 ws://127.0.0.1:6199/ws。";
+  } catch (error) {
+    $("#qq-status").textContent = "未连接";
+    message.textContent = error.message || "无法打开 AstrBot 控制台";
+  } finally { button.disabled = false; }
+});
+$("#qq-check-status")?.addEventListener("click", async () => {
+  const message = $("#qq-message");
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin?.qqConsoleStatus || !plugin?.personalQQStatus) {
+    message.textContent = "当前运行环境不支持完整的个人 QQ 状态检测。";
+    return;
+  }
+  try {
+    const port = Number($("#qq-protocol-port")?.value || 5099);
+    const [astrbot, protocol, snowLuma] = await Promise.all([
+      plugin.qqConsoleStatus(),
+      plugin.personalQQStatus({ port }),
+      plugin.snowLumaRuntimeStatus ? plugin.snowLumaRuntimeStatus() : Promise.resolve({ running: false })
+    ]);
+    let sync = null;
+    if (snowLuma.running && protocol.available && plugin.syncSnowLumaOneBot) {
+      sync = await plugin.syncSnowLumaOneBot({ port, wsUrl: "ws://127.0.0.1:6199/ws" });
+    }
+    $("#qq-protocol-port").value = String(protocol.port || port);
+    $("#qq-status").textContent = astrbot.onebotConnected ? "OneBot 已连接" : (astrbot.available && protocol.available ? "控制台可访问" : "部分服务未启动");
+    const bridgeState = astrbot.onebotConnected ? "AstrBot 日志已确认 OneBot v11 适配器连接" : (astrbot.onebotListener ? "6199 端口正在监听，但尚未发现协议端连接日志" : "6199 端口未监听");
+    if (sync?.consentRequired) {
+      $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
+      $("#qq-snowluma-consent").hidden = false;
+    } else if (sync?.ok) {
+      $("#qq-snowluma-consent").hidden = true;
+    }
+    const syncState = sync?.consentRequired ? sync.message
+      : sync?.waitingForQrLogin ? sync.message
+      : sync?.ok ? sync.message
+      : sync?.message ? sync.message : "";
+    message.textContent = "AstrBot：" + (astrbot.available ? "运行中" : "未启动") + "；" + bridgeState + "；SnowLuma：" + (snowLuma.running ? "进程运行中" : "未运行") + "；协议端 WebUI：" + (protocol.available ? "可访问" : "不可访问") + "。" + (syncState ? "账号同步：" + syncState + "。" : "") + "连接日志不等于消息已送达，仍需实际私聊验证消息往返。" + (astrbot.connectionLog ? " 最近连接日志：" + astrbot.connectionLog : "");
+  } catch (error) {
+    $("#qq-status").textContent = "未检测";
+    message.textContent = error.message || "检查个人 QQ 连接状态失败";
+  }
+});
+
+
+async function refreshAstrBotRuntimeStatus() {
+  const plugin = providerPlugin();
+  const output = $("#qq-astrbot-runtime-status");
+  if (!output) return;
+  if (!isNative() || !plugin?.astrBotRuntimeStatus) {
+    output.textContent = "仅 Android 原生 App 支持本机 PRoot 运行环境。";
+    return;
+  }
+  try {
+    const state = await plugin.astrBotRuntimeStatus();
+    output.textContent = "PRoot：" + (state.prootAvailable ? "已就绪" : "缺少 Android ARM64 可执行文件")
+      + "；Ubuntu：" + (state.ubuntuAvailable ? "已就绪" : "未安装")
+      + "；AstrBot：" + (state.astrbotAvailable ? "已安装" : "未安装")
+      + "；安装：" + (state.installing ? "进行中" : "空闲")
+      + "；进程：" + (state.running ? "运行中" : "已停止")
+      + "；日志：" + (state.logPath || "不可用");
+  } catch (error) { output.textContent = error.message || "读取运行环境失败"; }
+}
+$("#qq-astrbot-start")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  const button = $("#qq-astrbot-start");
+  button.disabled = true;
+  try {
+    const result = await plugin.startAstrBotRuntime();
+    $("#qq-message").textContent = result.message || "已请求启动 AstrBot。";
+    await new Promise(resolve => setTimeout(resolve, 900));
+    await refreshAstrBotRuntimeStatus();
+  } catch (error) { $("#qq-message").textContent = error.message || "启动 AstrBot 失败"; }
+  finally { button.disabled = false; }
+});
+$("#qq-astrbot-stop")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  const button = $("#qq-astrbot-stop");
+  button.disabled = true;
+  try {
+    await plugin.stopAstrBotRuntime();
+    $("#qq-message").textContent = "已请求停止 API Hub 管理的 AstrBot 进程。";
+    await refreshAstrBotRuntimeStatus();
+  } catch (error) { $("#qq-message").textContent = error.message || "停止 AstrBot 失败"; }
+  finally { button.disabled = false; }
+});
+$("#qq-astrbot-runtime-check")?.addEventListener("click", refreshAstrBotRuntimeStatus);
+if (isNative()) { refreshAstrBotRuntimeStatus(); refreshSnowLumaRuntimeStatus(); }
+
+
+$("#qq-ubuntu-install")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  const button = $("#qq-ubuntu-install");
+  const output = $("#qq-astrbot-runtime-status");
+  button.disabled = true;
+  button.textContent = "正在下载并校验 Ubuntu…";
+  if (output) output.textContent = "正在下载约 64 MB 的 Ubuntu ARM64 rootfs，随后进行 SHA-256 校验和安全解压。请保持 API Hub 在前台。";
+  try {
+    const result = await plugin.installUbuntuRuntime();
+    $("#qq-message").textContent = result.message || "Ubuntu 环境安装完成。";
+    await refreshAstrBotRuntimeStatus();
+  } catch (error) {
+    $("#qq-message").textContent = error.message || "Ubuntu 安装失败";
+    if (output) output.textContent = error.message || "Ubuntu 安装失败";
+  } finally {
+    button.disabled = false;
+    button.textContent = "安装 Ubuntu 运行环境";
+  }
+});
+
+$("#qq-astrbot-install")?.addEventListener("click", async () => {
+  const plugin = providerPlugin();
+  const button = $("#qq-astrbot-install");
+  const output = $("#qq-astrbot-runtime-status");
+  button.disabled = true;
+  button.textContent = "正在安装 AstrBot…";
+  if (output) output.textContent = "正在 Ubuntu 中安装 curl、证书、uv、Python 3.12 和 AstrBot。请保持 API Hub 在前台，过程可能需要较长时间。";
+  try {
+    const result = await plugin.installAstrBotRuntime();
+    $("#qq-message").textContent = result.message || "AstrBot 安装已启动。";
+    await new Promise(resolve => setTimeout(resolve, 900));
+    for (let attempt = 0; attempt < 1800; attempt++) {
+      const state = await plugin.astrBotRuntimeStatus();
+      if (!state.installing) break;
+      if (output && attempt % 5 === 0) output.textContent = "AstrBot 正在安装中…日志：" + (state.logPath || "本机日志");
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+  } catch (error) {
+    $("#qq-message").textContent = error.message || "AstrBot 安装启动失败";
+  } finally {
+    button.disabled = false;
+    button.textContent = "安装 AstrBot";
+    await refreshAstrBotRuntimeStatus();
+  }
+});
+
+async function refreshSnowLumaRuntimeStatus() {
+  const plugin = providerPlugin();
+  if (!isNative() || !plugin?.snowLumaRuntimeStatus) return;
+  try {
+    const state = await plugin.snowLumaRuntimeStatus();
+    const output = $("#qq-snowluma-runtime-status");
+    const portInput = $("#qq-protocol-port");
+    if (portInput && state.webUiPort) portInput.value = String(state.webUiPort);
+    if (output) output.textContent = "SnowLuma：" + (state.installing ? "安装中" : state.running ? "运行中" : state.installed ? "已安装" : "未安装") + "（WebUI 端口 " + (state.webUiPort || 5099) + "）";
+  } catch {}
+}
+$("#qq-snowluma-install")?.addEventListener("click", async () => {
+  const button = $("#qq-snowluma-install");
+  button.disabled = true;
+  button.textContent = "正在下载 SnowLuma…";
+  $("#qq-message").textContent = "正在下载并校验 SnowLuma v2.2.1 ARM64 版本与 Node.js 24.24.0 ARM64 运行时，然后在 Ubuntu 中解压。";
+  try {
+    const plugin = providerPlugin();
+    const result = await plugin.installSnowLumaRuntime();
+    $("#qq-message").textContent = result.message || "SnowLuma 安装已启动。";
+    await new Promise(resolve => setTimeout(resolve, 900));
+    for (let attempt = 0; attempt < 600; attempt++) {
+      const state = await plugin.snowLumaRuntimeStatus();
+      if (!state.installing) break;
+      if (attempt % 5 === 0) $("#qq-message").textContent = "SnowLuma 正在安装，已完成下载校验并解压…";
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    const desktop = await plugin.linuxQQDesktopStatus();
+    if (!desktop.compatProfileAvailable) {
+      const log = await plugin.readSnowLumaRuntimeLog().catch(() => null);
+      throw new Error(log?.text?.split("\n").slice(-10).join("\n") || "SnowLuma 已解压，但 QQ 原生兼容配置未生成。请先安装 Linux 桌面依赖后重试。");
+    }
+  } catch (error) { $("#qq-message").textContent = error.message || "SnowLuma 安装失败"; }
+  finally { button.disabled = false; button.textContent = "安装个人 QQ 协议端"; await refreshAstrBotRuntimeStatus(); await refreshSnowLumaRuntimeStatus(); }
+});
+$("#qq-snowluma-start")?.addEventListener("click", async () => {
+  const button = $("#qq-snowluma-start");
+  button.disabled = true;
+  try {
+    await providerPlugin().startSnowLumaRuntime();
+    $("#qq-message").textContent = "已请求启动 SnowLuma，正在等待 5099 WebUI。";
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    await refreshSnowLumaRuntimeStatus();
+    let opened = false;
+    let lastError = null;
+    for (let attempt = 0; attempt < 12 && !opened; attempt++) {
+      try {
+        await providerPlugin().openPersonalQQConsole({ port: Number($("#qq-protocol-port")?.value || 5099) });
+        opened = true;
+      } catch (error) {
+        lastError = error;
+        await new Promise(resolve => setTimeout(resolve, 700));
+      }
+    }
+    if (!opened) throw lastError || new Error("SnowLuma WebUI 尚未就绪");
+    $("#qq-protocol-area")?.classList.add("active");
+  } catch (error) { $("#qq-message").textContent = error.message || "SnowLuma 启动失败"; }
+  finally { button.disabled = false; }
+});
+$("#qq-snowluma-consent")?.addEventListener("click", async () => {
+  const button = $("#qq-snowluma-consent");
+  const plugin = providerPlugin();
+  button.disabled = true;
+  try {
+    const port = Number($("#qq-protocol-port")?.value || 5099);
+    const accepted = await plugin.acceptSnowLumaAgreements({ port });
+    button.hidden = true;
+    $("#qq-message").textContent = accepted.message || "协议确认已记录，正在等待 QQ 扫码登录。";
+    let completed = false;
+    for (let attempt = 0; attempt < 180; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const sync = await plugin.syncSnowLumaOneBot({ port, wsUrl: "ws://127.0.0.1:6199/ws" });
+      if (sync.waitingForQrLogin) {
+        if (attempt % 5 === 0) $("#qq-message").textContent = "协议已确认，正在等待 QQ 扫码登录…";
+        continue;
+      }
+      if (sync.consentRequired) {
+        $("#qq-runtime-log").textContent = JSON.stringify(sync.agreements || {}, null, 2);
+        $("#qq-message").textContent = sync.message || "SnowLuma 协议已更新，请重新阅读。";
+        break;
+      }
+      if (sync.ok) {
+        $("#qq-message").textContent = "账号已发现，正在等待 AstrBot 确认 OneBot 连接…";
+        let connected = false;
+        for (let check = 0; check < 30; check++) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          const live = await plugin.qqConsoleStatus();
+          if (live.onebotConnected) { connected = true; break; }
+        }
+        completed = connected;
+        $("#qq-message").textContent = connected
+          ? "QQ 账号已接入，AstrBot 已确认 OneBot 连接。请再进行一次真实私聊往返验证。"
+          : "账号配置已保存，但 AstrBot 尚未确认适配器连接，请检查日志。";
+        break;
+      }
+      $("#qq-message").textContent = sync.message || "QQ 自动接入失败。";
+      break;
+    }
+    if (completed) button.hidden = true;
+  } catch (error) {
+    $("#qq-message").textContent = error.message || "SnowLuma 协议确认失败";
+  } finally { button.disabled = false; }
+});
+$("#qq-snowluma-stop")?.addEventListener("click", async () => {
+  try {
+    await providerPlugin().stopSnowLumaRuntime();
+    $("#qq-message").textContent = "已请求停止 API Hub 管理的 SnowLuma 进程。";
+    await refreshSnowLumaRuntimeStatus();
+  } catch (error) { $("#qq-message").textContent = error.message || "停止 SnowLuma 失败"; }
+});
+
+$("#qq-read-astrbot-log")?.addEventListener("click", async () => {
+  try {
+    const result = await providerPlugin().readAstrBotRuntimeLog();
+    $("#qq-runtime-log").textContent = result.text || "暂无 AstrBot 日志";
+  } catch (error) { $("#qq-runtime-log").textContent = error.message || "读取 AstrBot 日志失败"; }
+});
+$("#qq-read-snowluma-log")?.addEventListener("click", async () => {
+  try {
+    const result = await providerPlugin().readSnowLumaRuntimeLog();
+    $("#qq-runtime-log").textContent = result.text || "暂无 SnowLuma 日志";
+  } catch (error) { $("#qq-runtime-log").textContent = error.message || "读取 SnowLuma 日志失败"; }
+});

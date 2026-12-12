@@ -5,3 +5,112 @@
 .provider-login-panel{margin-top:20px;padding:14px;border:1px solid var(--line);border-radius:10px;background:#fbfaf8}.provider-login-panel h3{margin:0 0 4px;font-size:13px;font-weight:650}.provider-login-panel select{width:100%;height:39px;margin-top:7px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text)}
 
 .inline-toggle{display:flex!important;align-items:center;gap:9px;margin:14px 0 4px;font-weight:600}.inline-toggle input{width:17px;height:17px;accent-color:var(--accent)}
+
+/* Compact Wenku8-inspired navigation and QQ console */
+.qq-account-row{display:flex;align-items:center;gap:13px;padding:17px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.qq-avatar{width:44px;height:44px;border-radius:13px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:750;letter-spacing:.4px}
+.qq-account-copy b,.qq-account-copy small{display:block}.qq-account-copy small{margin-top:3px;color:var(--muted);font-size:11px}
+@media(max-width:800px){.sidebar nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Quiet disclosure panels keep primary actions visible while retaining every advanced control. */
+.api-advanced,.settings-advanced,.provider-advanced{margin:12px 0 16px}
+.api-advanced>summary,.settings-advanced>summary,.provider-advanced>summary{cursor:pointer;list-style:none;padding:13px 15px;border:1px solid var(--line);border-radius:11px;background:#fff;color:#716b7b;font-size:12px;font-weight:650}
+.api-advanced>summary::-webkit-details-marker,.settings-advanced>summary::-webkit-details-marker,.provider-advanced>summary::-webkit-details-marker{display:none}
+.api-advanced[open]>summary,.settings-advanced[open]>summary,.provider-advanced[open]>summary{border-radius:11px 11px 0 0;background:var(--accent-soft);color:var(--accent)}
+.api-advanced>.card{margin-top:0;border-top:0;border-radius:0 0 11px 11px;box-shadow:none}
+.settings-advanced-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;padding-top:12px}
+.provider-advanced>summary{padding:9px 11px;background:#fff}
+.provider-advanced .settings-actions{margin-top:9px}
+@media(max-width:800px){.settings-advanced-grid{grid-template-columns:1fr}}
+
+.qq-console-area{position:relative;min-height:520px;height:calc(100vh - 360px);min-height:420px;margin-top:16px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#fff}
+.qq-console-placeholder{display:grid;place-items:center;min-height:100%;padding:24px;text-align:center;color:var(--muted);font-size:12px}
+.qq-console-area.active .qq-console-placeholder{display:none}
+@media(max-width:800px){.qq-console-area{height:calc(100vh - 330px);min-height:360px}}
+
+.onebot-setup{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft,#f8f7f5)}
+.onebot-setup>b{display:block;margin-bottom:6px}
+.onebot-setup p{margin:7px 0;color:var(--muted);font-size:12px;line-height:1.65}
+.onebot-endpoint{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0}
+.onebot-endpoint code{padding:8px 10px;border-radius:7px;background:#eeedf0;color:var(--text);font-size:12px;overflow-wrap:anywhere}
+
+
+/* QQ 酒馆 · light-novel-library inspired reading-room layout */
+:root{--bg:#f5f2ee;--surface:#fffdfb;--text:#302b35;--muted:#89818e;--line:#e9e1e8;--accent:#8066a8;--accent-soft:#f1eaf7;--shadow:0 12px 34px rgba(58,42,66,.055)}
+body{background:radial-gradient(ellipse at 92% 0%,rgba(191,169,211,.13),transparent 34%),var(--bg)}
+.sidebar{background:rgba(255,253,251,.96);backdrop-filter:blur(14px)}
+.brand b{letter-spacing:.04em}
+.nav{border-radius:11px;text-align:left;padding:11px 13px;color:#77707d}
+.nav.active{background:linear-gradient(110deg,#f1eaf7,#f8f3fa);color:#654b88;font-weight:650}
+.page#page-qq .settings-intro{padding:18px 22px 20px;border:1px solid #e8dfeb;border-radius:18px;background:linear-gradient(120deg,#fffdfb 0%,#f8f2fa 72%,#f2ebf6 100%);box-shadow:var(--shadow);position:relative;overflow:hidden}
+.page#page-qq .settings-intro:after{content:"";position:absolute;right:24px;top:-35px;width:150px;height:150px;border:1px solid rgba(128,102,168,.14);border-radius:50%;box-shadow:0 0 0 18px rgba(128,102,168,.035),0 0 0 38px rgba(128,102,168,.025)}
+.page#page-qq .settings-intro h2{font-family:Georgia,"Noto Serif SC",serif;font-size:25px;letter-spacing:.06em;color:#493b55}
+.page#page-qq .card{border-radius:16px;border-color:#e9e1e8;background:var(--surface);box-shadow:var(--shadow)}
+.page#page-qq .card-head h2,.page#page-qq .card h2{font-family:Georgia,"Noto Serif SC",serif;letter-spacing:.025em}
+#page-qq .qq-account-row{padding:15px 16px;border:1px solid #eee6f0;border-radius:14px;background:linear-gradient(105deg,#fbf8fc,#fffdfb);margin:14px 0}
+#page-qq .qq-avatar{border-radius:14px;background:linear-gradient(145deg,#8c75b1,#b7a3ca);box-shadow:0 6px 15px rgba(110,83,145,.2)}
+#page-qq .quick-actions{gap:9px}
+#page-qq .button.primary{background:#8066a8;border-color:#8066a8;box-shadow:0 4px 12px rgba(128,102,168,.16)}
+#page-qq .button.secondary{background:#faf7fb;border-color:#e8dfed;color:#665775}
+#page-qq .qq-console-area{display:none}
+#page-qq .qq-console-area.active{display:none}
+#page-qq .onebot-setup{border-radius:14px;background:#faf7fb;border-color:#eee6f0}
+#page-qq .onebot-setup p{line-height:1.75}
+#page-qq .safety-list{color:#77707d}
+#page-qq #qq-runtime-log{max-height:220px;border-radius:12px}
+#page-qq .status-chip{border-radius:99px;background:#f3eef7;color:#70598b;border:1px solid #e9dff0;padding:5px 11px}
+@media(max-width:800px){.sidebar{inset:auto 0 0;width:100%;height:64px;padding:7px 10px;border-right:0;border-top:1px solid var(--line);flex-direction:row;align-items:center}.brand{padding:0 8px}.brand img{width:30px;height:30px}.brand small{display:none}.sidebar nav{display:flex;flex:1;justify-content:flex-end;gap:5px}.nav{font-size:12px;padding:9px 10px}.sidebar-foot{display:none}.main{margin-left:0;padding:18px 14px 84px}.page#page-qq .settings-intro h2{font-size:22px}}
+
+/* Keep the QQ Tavern focused: one action starts the stack; diagnostics stay secondary. */
+#astrbot-android-runtime-note{display:none!important}
+#page-qq #qq-linux-desktop-install,
+#page-qq #qq-snowluma-install,
+#page-qq #qq-snowluma-start,
+#page-qq #qq-snowluma-stop,
+#page-qq #qq-open-personal,
+#page-qq #qq-protocol-port{display:none!important}
+#page-qq label:has(#qq-protocol-port){display:none!important}
+#page-qq #qq-one-click-start{min-width:150px;min-height:44px;font-weight:700;letter-spacing:.04em}
+#page-qq .card-head{align-items:center}
+#page-qq .qq-account-copy b{font-size:15px;color:#4d4057}
+#page-qq .qq-account-copy small{color:#928a96}
+#page-qq #qq-message{padding:10px 12px;border-radius:10px;background:#faf7fb;color:#74677c;line-height:1.7}
+#page-qq #qq-snowluma-consent:not([hidden]){display:inline-flex!important;background:#8066a8;color:white;border-color:#8066a8}
+#page-qq #qq-linux-desktop-log,#page-qq #qq-read-astrbot-log,#page-qq #qq-read-snowluma-log{font-size:12px}
+
+/* QQ Tavern: progressive disclosure and thumb-friendly mobile actions */
+#page-qq .qq-primary-actions{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(112px,.65fr);gap:10px;margin:17px 0 12px}
+#page-qq .qq-primary-actions .button{min-height:48px;border-radius:13px;font-size:13px}
+#page-qq #qq-one-click-start{font-size:14px;letter-spacing:.02em}
+#page-qq .qq-advanced{margin:10px 0 15px}
+#page-qq .qq-advanced>summary{list-style:none;cursor:pointer;padding:11px 13px;border:1px solid #ece4ef;border-radius:11px;background:#fcf9fd;color:#81758a;font-size:11px;text-align:center}
+#page-qq .qq-advanced>summary::-webkit-details-marker{display:none}
+#page-qq .qq-advanced[open]>summary{border-radius:11px 11px 0 0;background:#f3edf7;color:#70558b}
+#page-qq .qq-advanced>.quick-actions{padding:12px;border:1px solid #ece4ef;border-top:0;border-radius:0 0 11px 11px;background:#fffdfb;margin:0}
+#page-qq .qq-advanced #qq-linux-desktop-install,
+#page-qq .qq-advanced #qq-linux-desktop-stop,
+#page-qq .qq-advanced #qq-linux-desktop-log,
+#page-qq .qq-advanced #qq-snowluma-install,
+#page-qq .qq-advanced #qq-snowluma-start,
+#page-qq .qq-advanced #qq-snowluma-stop,
+#page-qq .qq-advanced #qq-open-personal{display:inline-flex!important}
+#page-qq .qq-advanced label:has(#qq-protocol-port){display:block!important;flex-basis:100%}
+#page-qq #qq-open-console{display:inline-flex!important}
+#page-qq .onebot-setup{margin-top:12px}
+#page-qq #qq-message{margin-top:13px;min-height:42px}
+@media(max-width:800px){
+ #page-qq .qq-primary-actions{grid-template-columns:1fr 1fr;gap:8px}
+ #page-qq .qq-primary-actions .button{white-space:normal;padding:10px 8px;line-height:1.35}
+ #page-qq .qq-advanced .quick-actions .button{flex:1 1 calc(50% - 8px);white-space:normal}
+}
+
+#page-qq .qq-advanced #qq-protocol-port{display:block!important;width:100%;max-width:180px;margin-top:6px}
+#page-qq .qq-advanced>.onebot-setup{padding:12px;border:1px solid #ece4ef;border-top:0;border-radius:0 0 11px 11px;background:#fffdfb;margin:0}
+#page-qq .qq-advanced>.onebot-setup .onebot-endpoint{align-items:center}
+
+
+/* Center the mobile bottom navigation items evenly, including the active QQ Tavern tab. */
+@media(max-width:800px){
+ .sidebar nav{justify-content:center;align-items:stretch;gap:6px;width:100%;min-width:0}
+ .sidebar nav .nav{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;white-space:nowrap}
+}

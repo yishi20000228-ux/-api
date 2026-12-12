@@ -38,3 +38,6 @@
 - tanxena llmgw：https://github.com/tanxena/llmgw
 
 本项目代码采用 MIT License；第三方组件保留各自许可证。
+
+
+- [Android PRoot research](docs/ANDROID-PROOT-QQ-RESEARCH.md): verified upstream PRoot, Ubuntu bootstrap and SnowLuma ARM64 integration findings.
